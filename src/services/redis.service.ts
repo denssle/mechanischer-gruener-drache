@@ -52,7 +52,7 @@ class RedisService {
     }
 
     async get(key: string): Promise<string | null> {
-        return await this.#client.get(key);
+        return this.#client.get(key);
     }
 
     async setSortedSet(key: string, value: string, score: number): Promise<void> {

@@ -15,6 +15,13 @@ export function beschreibeFehler(error: unknown): string {
     return String(error);
 }
 
+// Für console.error an Stellen, die auch echte Programmfehler fangen (Auffangnetze, catch-Blöcke der
+// Button-Handler): ein DiscordAPIError wird zur Kurzbeschreibung, alles andere bleibt das
+// Fehlerobjekt - bei einem TypeError will man den Stacktrace in /config/logs sehen.
+export function fehlerFuersLog(error: unknown): unknown {
+    return error instanceof DiscordAPIError ? beschreibeFehler(error) : error;
+}
+
 // Für `.catch(...)` an Stellen, die einen Fehler bewusst nicht weiterreichen (Ersatz-Antwort nach
 // einem schon geloggten Fehler, Kanal nicht abrufbar, …): der Ablauf geht mit `null` weiter, aber
 // der Grund landet im Log, statt still zu verschwinden. `kontext` sagt, was nicht ging und was

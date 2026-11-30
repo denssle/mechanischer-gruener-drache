@@ -5,6 +5,8 @@ import bashHandler from "./bash.handler.js";
 import buttonRoleHandler from "./buttonRole.handler.js";
 import pingPongHandler from "./pingPong.handler.js";
 import tippService, {kommtTippInFrage} from "../services/tipp.service.js";
+import {fehlerFuersLog} from "../services/fehler.service.js";
+import {beschreibeVerspaetung, interaktionsKennung} from "../services/verspaetung.service.js";
 
 declare module 'discord.js' {
     interface Client {
@@ -15,6 +17,11 @@ declare module 'discord.js' {
 // Exportiert (statt inline im client.on-Callback), damit die Dispatch-Logik testbar ist -
 // der zentrale Verteiler für alle Interactions soll nicht die einzige ungetestete Stelle sein.
 export async function handleInteractionCreate(interaction: Interaction): Promise<void> {
+    // Als Erstes, bevor irgendetwas wartet: misst, wie spät die Interaction ankommt (siehe
+    // verspaetung.service). warn statt error, das gehört ins Log, nicht in den Admin-Kanal.
+    const verspaetung = beschreibeVerspaetung(interaction);
+    if (verspaetung) console.warn(verspaetung);
+
     // Alle Button-Handler prüfen anhand des customId-Prefix selbst, ob sie zuständig sind.
     if (interaction.isButton()) {
         await buttonRoleHandler.handleButton(interaction);
@@ -88,7 +95,7 @@ export async function meldeFehler(interaction: RepliableInteraction): Promise<vo
 // CLAUDE.md) - z.B. wenn ein Button-Handler wirft, der Command-Pfad fängt selbst.
 client.on(Events.InteractionCreate, (interaction: Interaction) => {
     handleInteractionCreate(interaction).catch((error) => {
-        console.error('Fehler im Interaction-Handler:', error);
+        console.error(`Fehler im Interaction-Handler (${interaktionsKennung(interaction)}):`, fehlerFuersLog(error));
     });
 });
 

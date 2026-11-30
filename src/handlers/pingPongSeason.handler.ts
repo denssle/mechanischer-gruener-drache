@@ -178,7 +178,7 @@ class PingPongSeasonHandler {
             const eintraege = await pingPongService.getRuhmeshalle();
 
             if (eintraege.length === 0) {
-                return interaction.reply({
+                return await interaction.reply({
                     content: 'Die Ruhmeshalle ist noch leer – die erste Season läuft gerade.',
                     allowedMentions: {parse: []},
                 });
@@ -195,7 +195,7 @@ class PingPongSeasonHandler {
                 zeilen.push(zeile);
             }
 
-            return interaction.reply({content: zeilen.join('\n'), allowedMentions: {parse: []}});
+            return await interaction.reply({content: zeilen.join('\n'), allowedMentions: {parse: []}});
         } catch (error) {
             console.error('Fehler beim Abrufen der Ping-Pong-Ruhmeshalle:', error);
             return interaction.reply({

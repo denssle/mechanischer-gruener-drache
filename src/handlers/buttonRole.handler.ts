@@ -100,14 +100,14 @@ class ButtonRoleHandler {
 
             const me = guild.members.me;
             if (!me?.permissions.has(PermissionFlagsBits.ManageRoles)) {
-                return interaction.reply({
+                return await interaction.reply({
                     content: 'Mir fehlt die Berechtigung **Rollen verwalten**. Bitte melde dich bei einem Admin.',
                     flags: MessageFlags.Ephemeral
                 });
             }
 
             if (role && me.roles.highest.comparePositionTo(role) <= 0) {
-                return interaction.reply({
+                return await interaction.reply({
                     content: `Ich kann die Rolle **${roleName}** nicht vergeben, weil sie in der Hierarchie über meiner Bot-Rolle steht. `
                         + 'Bitte melde dich bei einem Admin.',
                     flags: MessageFlags.Ephemeral

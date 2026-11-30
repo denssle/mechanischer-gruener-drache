@@ -1,6 +1,6 @@
 import {describe, it, expect, vi, afterEach} from 'vitest';
 import {DiscordAPIError, RESTJSONErrorCodes} from 'discord.js';
-import {beschreibeFehler, holeOderWarne, warneUndWeiter} from './fehler.service.js';
+import {beschreibeFehler, fehlerFuersLog, holeOderWarne, warneUndWeiter} from './fehler.service.js';
 
 function discordFehler(code: number, message: string, inhalt: string): DiscordAPIError {
     return new DiscordAPIError(
@@ -27,6 +27,21 @@ describe('beschreibeFehler', () => {
     it('nimmt bei normalen Fehlern die Meldung und kommt mit Nicht-Fehlern klar', () => {
         expect(beschreibeFehler(new Error('kaputt'))).toBe('kaputt');
         expect(beschreibeFehler('roh')).toBe('roh');
+    });
+});
+
+describe('fehlerFuersLog', () => {
+    it('macht aus einem Discord-Fehler die Kurzbeschreibung ohne Anfrageinhalt', () => {
+        const fuersLog = fehlerFuersLog(discordFehler(10062, 'Unknown interaction', 'geheimer Nachrichtentext'));
+
+        expect(fuersLog).toBe('Unknown interaction (Discord-Code 10062, HTTP 404)');
+    });
+
+    // Ein Programmfehler soll mit Stacktrace im Log landen, sonst sucht man ihn blind.
+    it('lässt jeden anderen Fehler unverändert', () => {
+        const fehler = new TypeError('x is undefined');
+
+        expect(fehlerFuersLog(fehler)).toBe(fehler);
     });
 });
 
