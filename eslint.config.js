@@ -25,6 +25,10 @@ export default tseslint.config(
             // der billigste Schritt im Gate bleibt und nur meldet, was wirklich gefährlich ist.
             '@typescript-eslint/no-floating-promises': 'error',
             '@typescript-eslint/no-misused-promises': 'error',
+            // Ein `return promise` ohne await innerhalb von try rutscht am eigenen catch vorbei: die
+            // Ablehnung landet beim Aufrufer, mit falschem Fehlertext und ohne Ersatzmeldung. So liefen
+            // gescheiterte Ping-Pong-Klicks bis 2026-11 ins Auffangnetz von interaction.handler.ts.
+            '@typescript-eslint/return-await': ['error', 'in-try-catch'],
         }
     }
 );

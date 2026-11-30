@@ -30,6 +30,11 @@ vi.mock('./pingPong.handler.js', () => ({
     }
 }));
 
+vi.mock('../services/verspaetung.service.js', () => ({
+    beschreibeVerspaetung: vi.fn(() => null),
+    interaktionsKennung: vi.fn(() => 'kennung'),
+}));
+
 vi.mock('../services/tipp.service.js', () => ({
     default: {
         merkeBenutztenBefehl: vi.fn(),
@@ -43,6 +48,7 @@ import bashHandler from './bash.handler.js';
 import buttonRoleHandler from './buttonRole.handler.js';
 import pingPongHandler from './pingPong.handler.js';
 import tippService, { kommtTippInFrage } from '../services/tipp.service.js';
+import { beschreibeVerspaetung } from '../services/verspaetung.service.js';
 import { handleInteractionCreate, meldeFehler, zeigeGelegentlichEinenTipp } from './interaction.handler.js';
 
 const buttonInteraction = () => ({
@@ -94,6 +100,28 @@ describe('interaction.handler', () => {
             expect(pingPongHandler.handleTaktikButton).toHaveBeenCalledWith(interaction);
             expect(pingPongHandler.handleRundlaufButton).toHaveBeenCalledWith(interaction);
             expect(pingPongHandler.handleDoppelButton).toHaveBeenCalledWith(interaction);
+        });
+
+        it('meldet eine verspätete Interaction als Warnung und verteilt sie trotzdem', async () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            vi.mocked(beschreibeVerspaetung).mockReturnValueOnce('Interaction kam 3200 ms nach dem Klick an');
+            const interaction = buttonInteraction();
+
+            await handleInteractionCreate(interaction);
+
+            expect(beschreibeVerspaetung).toHaveBeenCalledWith(interaction);
+            expect(warn).toHaveBeenCalledWith('Interaction kam 3200 ms nach dem Klick an');
+            expect(pingPongHandler.handleDoppelButton).toHaveBeenCalledWith(interaction);
+            warn.mockRestore();
+        });
+
+        it('meldet nichts, wenn die Interaction rechtzeitig kam', async () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+            await handleInteractionCreate(buttonInteraction());
+
+            expect(warn).not.toHaveBeenCalled();
+            warn.mockRestore();
         });
 
         it('führt den passenden Command aus und merkt die Benutzung für die Tipp-Auswahl', async () => {

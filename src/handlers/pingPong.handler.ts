@@ -18,7 +18,7 @@ import pingPongService, {PING_PONG_KEYS} from "../services/pingPong.service.js";
 // Nur für das persönliche Morgengruß-Emoji in der Bestenliste. greeting.handler nutzt client
 // ausschließlich in Methodenkörpern - die Zirkular-Import-Falle greift also nicht.
 import greetingHandler, {emojiFuerNachricht} from "./greeting.handler.js";
-import {warneUndWeiter} from "../services/fehler.service.js";
+import {fehlerFuersLog, warneUndWeiter} from "../services/fehler.service.js";
 import {holeAnzeigenamen, UNBEKANNTER_NAME} from "../services/anzeigename.service.js";
 
 // Nach jeder Herausforderung darf man erst nach Ablauf dieser Zeit wieder aufschlagen -
@@ -412,14 +412,14 @@ class PingPongHandler {
 
             const abfuhr = await this.pruefeUndSetzeCooldown(herausforderer.id, gegner);
             if (abfuhr) {
-                return interaction.reply({content: abfuhr, flags: MessageFlags.Ephemeral});
+                return await interaction.reply({content: abfuhr, flags: MessageFlags.Ephemeral});
             }
 
             const row = this.baueDuellButtons(`${prefix}annehmen:${herausforderer.id}:${gegner.id}`,
                 `${prefix}ablehnen:${herausforderer.id}:${gegner.id}`);
 
             // Die Herausforderung soll genau die herausgeforderte Person erreichen.
-            return interaction.reply({
+            return await interaction.reply({
                 content: baueText(herausforderer.id, gegner.id),
                 components: [row],
                 allowedMentions: {users: [gegner.id]},
@@ -487,14 +487,14 @@ class PingPongHandler {
 
             // Nur der Herausgeforderte darf über die Herausforderung entscheiden.
             if (interaction.user.id !== gegnerId) {
-                return interaction.reply({
+                return await interaction.reply({
                     content: 'Diese Herausforderung gilt nicht dir.',
                     flags: MessageFlags.Ephemeral
                 });
             }
 
             if (aktion === 'ablehnen') {
-                return bearbeite(interaction, {
+                return await bearbeite(interaction, {
                     content: `<@${gegnerId}> lehnt die Herausforderung von <@${herausfordererId}> ab. Kein Duell heute.`,
                     components: []
                 });
@@ -503,7 +503,7 @@ class PingPongHandler {
             return await this.spieleEinmal(interaction, {belegt: 'Das Duell läuft schon.', laeuft: 'Das Duell läuft ...'},
                 () => this.werteDuellAus(herausfordererId, gegnerId, istAnsageDuell));
         } catch (error) {
-            console.error('Fehler beim Austragen des Ping-Pong-Duells:', error);
+            console.error('Fehler beim Austragen des Ping-Pong-Duells:', fehlerFuersLog(error));
             if (!interaction.replied) {
                 await interaction.reply({
                     content: 'Das Duell konnte nicht ausgetragen werden.',
@@ -576,7 +576,7 @@ class PingPongHandler {
 
             const abfuhr = await this.pruefeUndSetzeCooldown(herausforderer.id, gegner);
             if (abfuhr) {
-                return interaction.reply({content: abfuhr, flags: MessageFlags.Ephemeral});
+                return await interaction.reply({content: abfuhr, flags: MessageFlags.Ephemeral});
             }
 
             const buttons = TAKTIK_AKTIONEN.map(a => new ButtonBuilder()
@@ -591,7 +591,7 @@ class PingPongHandler {
 
             const row = new ActionRowBuilder<ButtonBuilder>().addComponents(...buttons);
 
-            return interaction.reply({
+            return await interaction.reply({
                 content: `<@${herausforderer.id}> fordert <@${gegner.id}> zu einem Taktikduell heraus `
                     + `und hat sich verdeckt für eine Aktion entschieden.\n`
                     + `<@${gegner.id}>, wähle deine Antwort: **Schmetterball** übertrumpft den Lupfer, `
@@ -618,14 +618,14 @@ class PingPongHandler {
                 interaction.customId.slice(TAKTIK_PREFIX.length).split(':');
 
             if (interaction.user.id !== gegnerId) {
-                return interaction.reply({
+                return await interaction.reply({
                     content: 'Diese Herausforderung gilt nicht dir.',
                     flags: MessageFlags.Ephemeral
                 });
             }
 
             if (gegnerAktion === 'ablehnen') {
-                return bearbeite(interaction, {
+                return await bearbeite(interaction, {
                     content: `<@${gegnerId}> lehnt die Herausforderung von <@${herausfordererId}> ab. Kein Duell heute.`,
                     components: []
                 });
@@ -635,7 +635,7 @@ class PingPongHandler {
                 () => this.werteTaktikAus(herausfordererId, gegnerId,
                     herausfordererAktion as TaktikAktion, gegnerAktion as TaktikAktion));
         } catch (error) {
-            console.error('Fehler beim Austragen des Ping-Pong-Taktikduells:', error);
+            console.error('Fehler beim Austragen des Ping-Pong-Taktikduells:', fehlerFuersLog(error));
             if (!interaction.replied) {
                 await interaction.reply({
                     content: 'Das Duell konnte nicht ausgetragen werden.',
@@ -688,7 +688,7 @@ class PingPongHandler {
         try {
             const abfuhr = await this.pruefeCooldown(interaction.user.id);
             if (abfuhr) {
-                return interaction.reply({content: abfuhr, flags: MessageFlags.Ephemeral});
+                return await interaction.reply({content: abfuhr, flags: MessageFlags.Ephemeral});
             }
 
             const antwort = await interaction.reply({
@@ -774,7 +774,7 @@ class PingPongHandler {
                 : 'Gerade ist kein Rundlauf offen. Mit `/pingpong rundlauf` machst du selbst einen auf.';
 
             // Ephemer (eine Nachschlage-Antwort, kein Kanalpost) - die Mentions zeigen nur Namen.
-            return interaction.editReply({content, allowedMentions: {parse: []}});
+            return await interaction.editReply({content, allowedMentions: {parse: []}});
         } catch (error) {
             console.error('Fehler beim Auflisten der offenen Rundläufe:', error);
             return interaction.editReply('Es gab einen Fehler beim Ausführen des Befehls.');
@@ -855,7 +855,7 @@ class PingPongHandler {
 
             if (aktion === 'abbrechen') {
                 if (!istEroeffner) {
-                    return interaction.reply({
+                    return await interaction.reply({
                         content: 'Nur wer den Rundlauf eröffnet hat, kann ihn absagen.',
                         flags: MessageFlags.Ephemeral
                     });
@@ -864,23 +864,23 @@ class PingPongHandler {
                     content: `<@${eroeffnerId}> sagt den Rundlauf ab. Die Platte bleibt heute leer.`,
                     components: []
                 });
-                return this.vergissOffenenRundlauf(interaction.message);
+                return await this.vergissOffenenRundlauf(interaction.message);
             }
 
             if (aktion === 'beitreten') {
                 if (teilnehmer.includes(interaction.user.id)) {
-                    return interaction.reply({
+                    return await interaction.reply({
                         content: 'Du stehst schon an der Platte.',
                         flags: MessageFlags.Ephemeral
                     });
                 }
                 if (teilnehmer.length >= MAX_RUNDLAUF) {
-                    return interaction.reply({
+                    return await interaction.reply({
                         content: `An der Platte ist kein Platz mehr – mehr als ${MAX_RUNDLAUF} Leute werden zum Gedränge.`,
                         flags: MessageFlags.Ephemeral
                     });
                 }
-                return bearbeite(interaction, {
+                return await bearbeite(interaction, {
                     content: this.baueLobbyText(eroeffnerId, [...teilnehmer, interaction.user.id]),
                     components: [this.baueRundlaufButtons(eroeffnerId)],
                 });
@@ -890,31 +890,31 @@ class PingPongHandler {
                 // Der Eröffner ist der Gastgeber: ginge er, bliebe eine Runde stehen, die niemand
                 // mehr starten kann (der Start hängt an seiner ID in der customId).
                 if (istEroeffner) {
-                    return interaction.reply({
+                    return await interaction.reply({
                         content: 'Du hast die Runde eröffnet – wenn du nicht mehr magst, sag sie über **Abbrechen** ab.',
                         flags: MessageFlags.Ephemeral
                     });
                 }
                 if (!teilnehmer.includes(interaction.user.id)) {
-                    return interaction.reply({
+                    return await interaction.reply({
                         content: 'Du stehst gar nicht an der Platte.',
                         flags: MessageFlags.Ephemeral
                     });
                 }
-                return bearbeite(interaction, {
+                return await bearbeite(interaction, {
                     content: this.baueLobbyText(eroeffnerId, teilnehmer.filter(id => id !== interaction.user.id)),
                     components: [this.baueRundlaufButtons(eroeffnerId)],
                 });
             }
 
             if (!istEroeffner) {
-                return interaction.reply({
+                return await interaction.reply({
                     content: 'Nur wer den Rundlauf eröffnet hat, startet ihn auch.',
                     flags: MessageFlags.Ephemeral
                 });
             }
             if (teilnehmer.length < MIN_RUNDLAUF) {
-                return interaction.reply({
+                return await interaction.reply({
                     content: `Zu zweit ist das ein Duell, kein Rundlauf – es braucht mindestens **${MIN_RUNDLAUF}** Leute `
                         + `(\`/pingpong herausfordern\` wäre der richtige Befehl).`,
                     flags: MessageFlags.Ephemeral
@@ -926,7 +926,7 @@ class PingPongHandler {
                 () => this.spieleUndWerteRundlaufAus(teilnehmer),
                 () => this.vergissOffenenRundlauf(interaction.message));
         } catch (error) {
-            console.error('Fehler beim Austragen des Ping-Pong-Rundlaufs:', error);
+            console.error('Fehler beim Austragen des Ping-Pong-Rundlaufs:', fehlerFuersLog(error));
             if (!interaction.replied) {
                 await interaction.reply({
                     content: 'Der Rundlauf konnte nicht ausgetragen werden.',
@@ -963,7 +963,7 @@ class PingPongHandler {
             const ergebnis = await auswerten();
             await interaction.editReply({...ergebnis, allowedMentions: erwaehnteUser(ergebnis.content)});
         } catch (error) {
-            console.error('Fehler beim Auswerten eines Ping-Pong-Spiels:', error);
+            console.error('Fehler beim Auswerten eines Ping-Pong-Spiels:', fehlerFuersLog(error));
             await interaction.editReply(
                 'Beim Auswerten ist etwas schiefgelaufen, das Spiel ist beendet. '
                 + 'Ein Teil der Punkte kann schon gebucht sein.'
@@ -1022,7 +1022,7 @@ class PingPongHandler {
                 .filter(user => user !== null);
 
             if (!partner && gegner.length > 0) {
-                return interaction.reply({
+                return await interaction.reply({
                     content: 'Gegner lassen sich nur zusammen mit einem festen `partner` festlegen – '
                         + 'ohne Partner lost der Bot die Teams aus.',
                     flags: MessageFlags.Ephemeral
@@ -1032,18 +1032,18 @@ class PingPongHandler {
             const abfuhr = this.pruefeDoppelBesetzung(eroeffnerId, partner ? [partner, ...gegner] : [])
                 ?? await this.pruefeCooldown(eroeffnerId);
             if (abfuhr) {
-                return interaction.reply({content: abfuhr, flags: MessageFlags.Ephemeral});
+                return await interaction.reply({content: abfuhr, flags: MessageFlags.Ephemeral});
             }
 
             if (!partner) {
-                return interaction.reply({
+                return await interaction.reply({
                     content: this.baueOffenenDoppelText(eroeffnerId, [eroeffnerId]),
                     components: [this.baueDoppelButtons(eroeffnerId, 'offen')],
                 });
             }
 
             const gegnerIds = gegner.map(user => user.id);
-            return interaction.reply({
+            return await interaction.reply({
                 content: this.baueFestenDoppelText(eroeffnerId, {
                     team1: [eroeffnerId, partner.id],
                     team2: gegnerIds,
@@ -1125,12 +1125,12 @@ class PingPongHandler {
 
             if (aktion === 'abbrechen') {
                 if (userId !== eroeffnerId) {
-                    return interaction.reply({
+                    return await interaction.reply({
                         content: 'Nur wer das Doppel eröffnet hat, kann es absagen.',
                         flags: MessageFlags.Ephemeral
                     });
                 }
-                return bearbeite(interaction, {
+                return await bearbeite(interaction, {
                     content: `<@${eroeffnerId}> sagt das Doppel ab. Die Platte bleibt heute leer.`,
                     components: []
                 });
@@ -1138,7 +1138,7 @@ class PingPongHandler {
 
             // Wie beim Rundlauf: ginge der Eröffner, bliebe eine Lobby stehen, die niemand absagen kann.
             if (aktion === 'raus' && userId === eroeffnerId) {
-                return interaction.reply({
+                return await interaction.reply({
                     content: 'Du hast das Doppel eröffnet – wenn du nicht mehr magst, sag es über **Abbrechen** ab.',
                     flags: MessageFlags.Ephemeral
                 });
@@ -1148,7 +1148,7 @@ class PingPongHandler {
                 ? await this.bearbeiteOffenesDoppel(interaction, aktion, eroeffnerId)
                 : await this.bearbeiteFestesDoppel(interaction, aktion, eroeffnerId);
         } catch (error) {
-            console.error('Fehler beim Austragen des Ping-Pong-Doppels:', error);
+            console.error('Fehler beim Austragen des Ping-Pong-Doppels:', fehlerFuersLog(error));
             if (!interaction.replied) {
                 await interaction.reply({
                     content: 'Das Doppel konnte nicht ausgetragen werden.',
@@ -1353,7 +1353,7 @@ class PingPongHandler {
         const score = await redisService.get(PING_PONG_KEYS.score(userId));
 
         if (!score) {
-            return await this.updateScore(userId, 0);
+            return this.updateScore(userId, 0);
         }
         return this.convertScoreToNumber(score);
     }
@@ -1387,7 +1387,7 @@ class PingPongHandler {
             const ueberschrift = `**Bestenliste ${formatMonat(monatsSchluessel(new Date()))}**`;
 
             if (highscore.length === 0) {
-                return interaction.reply(`${ueberschrift}\nNoch keine Punkte in dieser Season – fordert euch heraus!`);
+                return await interaction.reply(`${ueberschrift}\nNoch keine Punkte in dieser Season – fordert euch heraus!`);
             }
 
             const namen = await holeAnzeigenamen(interaction.guild, highscore.map(item => item.value), 'Bestenliste');
@@ -1414,7 +1414,7 @@ class PingPongHandler {
             // bei jedem Aufruf der Bestenliste jemanden anpingen (Nutzer-Mentions brauchen dafür
             // keinerlei Sonderrechte). Hier ist keine einzige Mention gewollt, also alles aus -
             // dasselbe Muster wie in der Ruhmeshalle nebenan.
-            return interaction.reply({
+            return await interaction.reply({
                 content: `${ueberschrift}\n${message}\n`
                     + `Am Monatsende gewinnt Platz eins die Champion-Rolle, danach starten alle wieder bei 0 `
                     + `(frühere Sieger: \`/pingpong ruhmeshalle\`).`,
@@ -1464,7 +1464,7 @@ class PingPongHandler {
             const rekorde = (await liste.lade()).filter(eintrag => eintrag.score >= MIN_SERIE);
 
             if (rekorde.length === 0) {
-                return interaction.reply({
+                return await interaction.reply({
                     content: `${liste.ueberschrift}\n${liste.leer}`,
                     allowedMentions: {parse: []},
                 });
@@ -1484,7 +1484,7 @@ class PingPongHandler {
 
             // allowedMentions ist PFLICHT wie in der Bestenliste: die Zeilen tragen den selbst
             // gewählten `displayName`, ein Name wie `<@…>` würde sonst bei jedem Aufruf jemanden anpingen.
-            return interaction.reply({
+            return await interaction.reply({
                 content: `${liste.ueberschrift}\n${message}\n`
                     + `Die Bestmarke bleibt vom Monatswechsel unberührt – anders als die Punkte in \`/pingpong bestenliste\`.`,
                 allowedMentions: {parse: []},

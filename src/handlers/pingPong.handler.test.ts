@@ -1727,6 +1727,20 @@ describe('PingPongHandler', () => {
                 expect(eroeffner.update).toHaveBeenCalledWith(expect.objectContaining({components: []}));
             });
 
+            // Bis 2026-11 stand dort `return bearbeite(...)` ohne await: ein gescheitertes update (z.B.
+            // 10062, Klick kam zu spät an) rutschte am catch vorbei ins Auffangnetz des Verteilers.
+            it('fängt ein gescheitertes Absagen im eigenen catch ab', async () => {
+                const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+                const interaction = mockButton('pingpong-doppel:abbrechen:111:offen', '111', offenerInhalt(['111']));
+                interaction.update.mockRejectedValueOnce(new Error('Unknown interaction'));
+
+                await expect(pingPongHandler.handleDoppelButton(interaction)).resolves.toBeUndefined();
+
+                expect(error).toHaveBeenCalledWith('Fehler beim Austragen des Ping-Pong-Doppels:', expect.any(Error));
+                expect(interaction.reply.mock.calls[0][0].content).toContain('Doppel konnte nicht ausgetragen werden');
+                error.mockRestore();
+            });
+
             it('verweist den Eröffner beim Verlassen auf Abbrechen', async () => {
                 const interaction = mockButton('pingpong-doppel:raus:111:fest', '111',
                     festerInhalt(['111', '222'], [], ['222']));
