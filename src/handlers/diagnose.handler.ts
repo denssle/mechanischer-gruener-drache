@@ -145,6 +145,11 @@ class DiagnoseHandler {
         await this.pruefeMitglieder(lines);
 
         lines.push('\n**Ping-Pong-Season**');
+        // Optional: ohne Kanal gelten Aufgaben und Regeln trotzdem, nur wird das Türchen nicht gepostet.
+        const pingPongKanal = await pingPongService.getKanal();
+        lines.push(pingPongKanal
+            ? `Ping-Pong-Kanal (Adventskalender): ${await this.pruefeKanal(pingPongKanal)}`
+            : 'Ping-Pong-Kanal (Adventskalender): ℹ️ nicht gesetzt (optional)');
         await this.pruefeChampionRolle(lines);
 
         lines.push('\n**Verknüpfte Charaktere**');

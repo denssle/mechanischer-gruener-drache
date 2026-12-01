@@ -141,4 +141,17 @@ describe('pingPongService', () => {
             expect(redisService.getSortedSet).toHaveBeenCalledWith('PING_PONG:PECHREKORD_HIGHSCORE');
         });
     });
+
+    describe('Ping-Pong-Kanal', () => {
+        it('liest, setzt und entfernt den Ping-Pong-Kanal', async () => {
+            vi.mocked(redisService.get).mockResolvedValue('kanal-1');
+            expect(await pingPongService.getKanal()).toBe('kanal-1');
+            await pingPongService.setKanal('kanal-2');
+            await pingPongService.removeKanal();
+
+            expect(redisService.get).toHaveBeenCalledWith('PING_PONG:KANAL');
+            expect(redisService.set).toHaveBeenCalledWith('PING_PONG:KANAL', 'kanal-2');
+            expect(redisService.delete).toHaveBeenCalledWith('PING_PONG:KANAL');
+        });
+    });
 });

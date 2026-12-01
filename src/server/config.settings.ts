@@ -122,6 +122,12 @@ const KANAL_SERVICES: Record<string, KanalService> = {
         speichere: (id) => rollenhinweisService.setWillkommensKanal(id),
         entferne: () => rollenhinweisService.removeWillkommensKanal(),
     },
+    'pingpong-kanal': {
+        label: 'Ping-Pong-Kanal',
+        lade: () => pingPongService.getKanal(),
+        speichere: (id) => pingPongService.setKanal(id),
+        entferne: () => pingPongService.removeKanal(),
+    },
 };
 
 export interface KanalFeld {

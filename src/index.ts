@@ -20,6 +20,7 @@ import rollenhinweisHandler from "./handlers/rollenhinweis.handler.js";
 import anstupserHandler from "./handlers/anstupser.handler.js";
 import geburtstagHandler from "./handlers/geburtstag.handler.js";
 import pingPongSeasonHandler from "./handlers/pingPongSeason.handler.js";
+import tuerchenPost from "./adventskalender/tuerchenPost.js";
 import onlinePollHandler from "./handlers/onlinePoll.handler.js";
 import fehlerMeldungHandler from "./handlers/fehlerMeldung.handler.js";
 
@@ -181,6 +182,11 @@ async function starteNachLogin(): Promise<void> {
             // Deploy), setzt der Aufruf ihn selbst - deshalb braucht es hier keinen Init-Schritt.
             pingPongSeasonHandler.rechneSeasonAb().catch((error) => {
                 console.error('Fehler beim Abrechnen der Ping-Pong-Season:', error);
+            });
+            // Ping-Pong-Adventskalender: prüft selbst, ob 1. bis 24. Dezember und schon 6 Uhr ist,
+            // und postet das Türchen einmal am Tag. Holt einen Neustart am selben Tag nach.
+            tuerchenPost.posteTuerchen().catch((error) => {
+                console.error('Fehler beim Posten des Adventstürchens:', error);
             });
             // Tut nichts, solange die Runde nicht von Hand auf /config gestartet wurde.
             rollenDmHandler.sendeNaechste().catch((error) => {

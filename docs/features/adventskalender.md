@@ -1,0 +1,43 @@
+# Ping-Pong-Adventskalender (seit 2026-12-01, 1.108.0)
+
+Community-Wunsch: ein Adventskalender für Ping-Pong. Vom 1. bis 24. Dezember geht jeden Morgen um 6 Uhr ein Türchen auf, als Post im **Ping-Pong-Kanal** (`/config`, Bereich Ping-Pong, optional).
+
+## Was ein Türchen ist
+- **Werktags eine Aufgabe** („Gewinne ein Taktikduell“, „Verliere knapp 2:3“, …). Wer sie mit einem Spiel schafft, bekommt einen **Stern**, höchstens einen pro Türchen. Die Sterne zählen getrennt von der Season, die Punktewertung bleibt sauber.
+- **Am Wochenende eine Regel**, die die Punkte aller Spiele verändert („Doppelt oder nichts“, „Trostpreis“, …). User-Entscheidung: auch kleine Geschenke (Extrapunkte) sind erlaubt, die Dezember-Season verschiebt sich dadurch ein wenig.
+- **Am 24. immer die Bescherung**: niemand verliert Punkte, jeder Sieg bringt einen extra, und der Post zeigt den **Endstand der Sterne** mit Gratulation (Gleichstand teilt sich den Platz). Am 24. gibt es deshalb keine Aufgabe mehr, sonst kämen nach dem Endstand noch Sterne dazu.
+- Verworfen: „Punkte in Höhe des Tages“ (User: zu unkreativ; außerdem 300 Gratispunkte, die Season ginge an den fleißigsten Türchen-Öffner). Kein eigener Befehl (User-Entscheidung): Hilfe und Tipps bleiben unverändert, alles läuft über den Post und die Ergebniszeilen.
+
+## Generisch über die Jahre
+- Welches Türchen wann dran ist, ergibt sich **nur aus dem Datum**: Werktage ziehen der Reihe nach aus den gemischten Aufgaben, Wochenenden aus den gemischten Regeln. Gemischt wird deterministisch mit dem Jahr als Startwert (`mische`, mulberry32): gleiche Reihenfolge bei jedem Neustart, jedes Jahr eine andere.
+- **Jeden Tag etwas anderes** (User-Wunsch): die Türchen 1 bis 23 haben höchstens 17 Werktage und 8 Wochenendtage. Deshalb mindestens 17 Aufgaben und 8 Regeln in `inhalte.ts`; ein Test prüft für 25 Jahre, dass sich kein Türchen wiederholt.
+- **Besondere Tage:** Nikolaus (6.12.) und die vier Adventssonntage bekommen eine eigene Zeile im Post. Die Adventssonntage werden berechnet (vierter Advent = Sonntag vor dem 25., ist Heiligabend ein Sonntag, ist er es selbst).
+- Gespeichert wird je Jahr in eigenen Keys (`ADVENTSKALENDER:<jahr>:…`, siehe `docs/datenhaltung.md`). Nichts muss zurückgesetzt werden.
+
+## Fallbacks
+- **Post scheitert:** das Türchen gilt erst als gepostet, wenn `send` geklappt hat. Der nächste Lauf des 60-s-Timers versucht es erneut. Ohne Kanal kein Marker, wird er im Lauf des Tages gesetzt, kommt das Türchen noch.
+- **Post kommt spät** (ab `NACHHOL_STUNDE`, 12 Uhr, z.B. Deploy am Nachmittag wie am 2026-12-01): die Aufgabe gilt **am Folgetag noch**, der Post sagt das dazu. Grundlage ist der gespeicherte Post-Zeitpunkt je Türchen (`istVerlaengert`).
+- **Ein Tag fällt ganz aus** (Bot down): der nächste Post holt das gestrige Aufgaben-Türchen nach („Nachgeholt: …“), es gilt dann heute noch. Nur das direkt vorherige Türchen, ältere sind verloren; Regel-Tage werden nicht nachgeholt.
+- Verlängert wird höchstens bis zum 23., am 24. steht der Endstand.
+- Eine verlängerte Aufgabe ist ein **eigenes Türchen**: wer am Folgetag beide schafft, bekommt zwei Sterne (der Stern hängt am Türchen, nicht am Tag).
+
+## Nachvollziehbarkeit
+- Im **Spielergebnis** steht, wer welches Türchen geschafft hat, mit dem neuen Stand („bekommt einen Stern, jetzt 4 Sterne“). An Regel-Tagen nennt das Ergebnis die Regel, damit niemand über ungewohnte Punkte rätselt.
+- Der **Post am Folgetag** sagt, wer das gestrige Türchen bisher geschafft hat, und zeigt den Zwischenstand (Top 10).
+- Jeder Stern schreibt eine Logzeile (`Adventskalender: Stern für Türchen N an <userId>, jetzt M`), nur IDs.
+
+## Kapselung (User-Wunsch: „so gekapselt wie möglich“)
+Alles liegt in **`src/adventskalender/`**, der Ping-Pong-Code kennt nur eine Schnittstelle:
+- `inhalte.ts`: Texte (Aufgaben, Regeln, Bescherung, besondere Tage). Neue Einträge hier, die Logik dazu in `kalender.ts` – der Typ `Record<AufgabeId, …>` erzwingt sie.
+- `kalender.ts`: reine Logik ohne Discord und Redis (Türchen, Regeln, Aufgaben-Prüfung, Fallback-Regeln, Texte).
+- `adventskalender.service.ts`: Redis.
+- `runde.ts`: **die einzige Schnittstelle für Ping-Pong**. `starteAdventRunde(spiel)` liefert `passeAn(userId, delta)` (vor dem Clamp auf 0) und `abschluss()` (Regel- und Sterne-Zeilen fürs Ergebnis). Außerhalb des Advents wirkungslos. Ohne `client`-Import, weil `pingPong.handler` über `commands/index.js` erreichbar ist (Zirkular-Import-Falle, CLAUDE.md).
+- `tuerchenPost.ts`: der tägliche Post, nur von `index.ts` importiert (Minuten-Timer).
+
+Der Ping-Pong-Code beschreibt jedes Spiel als `AdventSpiel` (Art, Teilnehmer, Sieger, Verlierer, Satz, beim Doppel `gelost`, Punkte vor dem Spiel) – in `trageErgebnisEin` (alle drei Duell-Arten), im Rundlauf (Sieger/Verlierer = Finalisten) und im Doppel. Dafür liest Rundlauf und Doppel jetzt **erst alle Stände, dann schreibt es**: der Außenseiter-Vergleich braucht die Stände vor dem Spiel. Ein Taktikduell, das die Aktionen entschieden haben, hat keinen Satz (`satz: null`), zählt also nicht für „zu null“/„knapp“.
+
+Die Ping-Pong-Tests mocken `runde.ts` neutral: sonst würde im Dezember eine Wochenend-Regel ihre erwarteten Punkte verändern. Die Anbindung prüft dort „Adventskalender-Anbindung“, den Kalender selbst `src/adventskalender/*.test.ts`.
+
+## Fehler
+- `abschluss()` fängt alles ab und loggt per `console.error`: ein Fehler beim Speichern kostet höchstens die Sterne-Zeile, nie das Spiel.
+- Der Stern-Marker (SADD) wird **vor** dem Zähler gesetzt: scheitert der Zähler, fehlt ein Stern, es gibt nie zwei.

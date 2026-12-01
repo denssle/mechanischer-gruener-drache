@@ -47,6 +47,10 @@ steht in [Betrieb](betrieb.md); es enthält dieselben Daten und landet in `~/bac
 | `PING_PONG:PECHSTRAEHNE:<userId>`, `PING_PONG:PECHREKORD:<userId>` | Laufende Niederlagenserie (bei einem Sieg gelöscht) und längste je erlittene | dauerhaft | Duell-Ergebnis |
 | `PING_PONG:PECHREKORD_HIGHSCORE` (Sorted Set) | Dieselben Pech-Rekorde ranglistenfähig (Quelle bleibt `PING_PONG:PECHREKORD:<userId>`) | dauerhaft, **nicht** vom Season-Reset betroffen | `/pingpong pechstraehnen` |
 | `PING_PONG:RUNDLAUF_OFFEN` (Sorted Set) | Wo offene Rundlauf-Lobbys liegen (`guildId:channelId:messageId`, Score = Eröffnungszeit) – nur IDs, Teilnehmer stehen in der Nachricht | bis Start/Absage der Runde, sonst bis zur nächsten Abfrage nach 7 Tagen oder nachdem die Nachricht gelöscht wurde | `/pingpong rundlaeufe` |
+| `PING_PONG:KANAL` | Admin-Konfiguration: Ping-Pong-Kanal (dort postet der Adventskalender) | bis zum Überschreiben/Entfernen | `/config` |
+| `ADVENTSKALENDER:<jahr>:GEPOSTET` (Hash) | je Türchennummer der Zeitpunkt des Posts | dauerhaft (je Jahr eigener Key) | Doppelpost-Schutz, Nachholen/Verlängern |
+| `ADVENTSKALENDER:<jahr>:GESCHAFFT` (Set) | `<Türchen>:<userId>`: wer welches Türchen geschafft hat | dauerhaft (je Jahr eigener Key) | ein Stern je Türchen, „geschafft haben bisher“ im Post |
+| `ADVENTSKALENDER:<jahr>:STERNE` (Sorted Set) | Sterne je User-ID | dauerhaft (je Jahr eigener Key), **nicht** vom Season-Reset betroffen | Zwischenstand und Endstand im Post |
 | `PING_PONG:SPIEL_START:{messageId}` | Lock, dass das Spiel dieser Nachricht schon läuft (alle Spielarten, gegen Doppelklicks und gleichzeitige Klicks) | 60 Sekunden (TTL) | `spieleEinmal` |
 | `TIPP:COOLDOWN:<userId>` | Marker, dass die Person heute schon einen Tipp gesehen hat | 24 Stunden (TTL) | gelegentliche Tipps/Nettigkeiten |
 | `TIPP:USED_COMMANDS:<userId>` | Set der Slash-Command-**Namen**, die die Person je benutzt hat (keine Argumente, keine Inhalte, keine Zeitpunkte) | dauerhaft | Tipps nur zu noch nie benutzten Befehlen |
