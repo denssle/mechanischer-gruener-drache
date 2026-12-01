@@ -12,6 +12,9 @@ const KEYS = {
     geschafft: (jahr: number) => `ADVENTSKALENDER:${jahr}:GESCHAFFT`,
     // Sorted Set userId -> Sterne.
     sterne: (jahr: number) => `ADVENTSKALENDER:${jahr}:STERNE`,
+    // Set der User-IDs, deren Sterne an Heiligabend schon zu Punkten wurden. Je Person, damit ein
+    // abgebrochenes Einlösen beim nächsten Versuch weitermacht, ohne jemanden doppelt zu bedenken.
+    eingeloest: (jahr: number) => `ADVENTSKALENDER:${jahr}:EINGELOEST`,
 };
 
 class AdventskalenderService {
@@ -39,6 +42,11 @@ class AdventskalenderService {
         return (await redisService.getSetMembers(KEYS.geschafft(jahr)))
             .filter(eintrag => eintrag.startsWith(praefix))
             .map(eintrag => eintrag.slice(praefix.length));
+    }
+
+    // true, wenn die Person ihre Sterne in diesem Jahr noch nicht eingelöst hatte (und jetzt markiert ist).
+    async markiereEingeloest(jahr: number, userId: string): Promise<boolean> {
+        return redisService.addToSet(KEYS.eingeloest(jahr), userId);
     }
 
     // Alle Sterne des Jahres, die meisten zuerst (getSortedSetAll liefert aufsteigend).

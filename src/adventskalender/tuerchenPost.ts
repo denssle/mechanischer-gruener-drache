@@ -6,6 +6,7 @@ import adventskalenderService from './adventskalender.service.js';
 import {baueTuerchenText, LETZTES_TUERCHEN, TUERCHEN_STUNDE, tuerchenFuer, tuerchenNummer, istVerlaengert} from './kalender.js';
 import {holeOderWarne} from '../services/fehler.service.js';
 import {holeAnzeigenamen} from '../services/anzeigename.service.js';
+import pingPongHandler from '../handlers/pingPong.handler.js';
 
 // Der tägliche Post des Adventskalenders, angestoßen vom 60-s-Timer in index.ts. Nur index.ts
 // importiert das hier (client-Import, siehe runde.ts).
@@ -22,6 +23,10 @@ class TuerchenPost {
         const jahr = jetzt.getFullYear();
         const postZeiten = await adventskalenderService.getPostZeiten(jahr);
         if (postZeiten.has(tuerchen.nummer)) return;
+
+        // Vor dem Kanal: die Punkte stehen den Leuten auch zu, wenn nichts gepostet wird. Scheitert
+        // es, bleibt der Post aus und der nächste Timer-Lauf macht weiter, wo es aufgehört hat.
+        if (tuerchen.nummer === LETZTES_TUERCHEN) await this.loeseSterneEin(jahr);
 
         // Ohne Kanal kein Post und kein Marker: wird er im Lauf des Tages gesetzt, kommt das Türchen
         // noch. Bewusst ohne Logzeile, der Kanal ist optional und der Timer läuft jede Minute.
@@ -57,6 +62,16 @@ class TuerchenPost {
         await adventskalenderService.setPostZeit(jahr, tuerchen.nummer, jetzt.getTime());
         // Ein nachgeholtes Türchen gilt ab jetzt als heute gepostet - und damit heute noch.
         if (nachholen) await adventskalenderService.setPostZeit(jahr, gesternAufgabe.nummer, jetzt.getTime());
+    }
+
+    // An Heiligabend wird jeder Stern zu einem Punkt in der Season. Erst markieren, dann buchen: bricht
+    // es dazwischen ab, fehlen der Person ihre Punkte, aber niemand bekommt sie doppelt.
+    async loeseSterneEin(jahr: number): Promise<void> {
+        for (const {userId, sterne} of await adventskalenderService.getSterne(jahr)) {
+            if (!await adventskalenderService.markiereEingeloest(jahr, userId)) continue;
+            const stand = await pingPongHandler.schreibeGut(userId, sterne);
+            console.log(`Adventskalender: ${sterne} Sterne von ${userId} als Punkte gutgeschrieben, jetzt ${stand}`);
+        }
     }
 
     private async holeKanal(): Promise<TextChannel | null> {

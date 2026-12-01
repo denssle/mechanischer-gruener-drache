@@ -3,7 +3,7 @@ import {ADVENTS_AUFGABEN, ADVENTS_REGELN, ADVENTSSONNTAG_ZEILEN, NIKOLAUS_ZEILE}
 import {
     AdventSpiel, adventssonntag, baueTuerchenText, besondereZeilen, formatSternZeile, istAussenseiterSieg,
     istVerlaengert, kontextFuer, mische, NACHHOL_STUNDE, offeneAufgaben, passePunkteAn, pruefeAufgabe,
-    PunkteKontext, regelFuer, Tuerchen, TuerchenPost, TUERCHEN_STUNDE, tuerchenFuer, tuerchenNummer,
+    PunkteKontext, regelFuer, STERNE_ZWECK, Tuerchen, TuerchenPost, TUERCHEN_STUNDE, tuerchenFuer, tuerchenNummer,
 } from './kalender.js';
 
 const dezember = (jahr: number, tag: number, stunde = 12) => new Date(jahr, 11, tag, stunde);
@@ -270,6 +270,15 @@ describe('baueTuerchenText', () => {
     it('erklärt am ersten Tag den Kalender', () => {
         expect(baueTuerchenText(post({tuerchen: {...aufgabe, nummer: 1}}))).toContain(`um ${TUERCHEN_STUNDE} Uhr`);
         expect(baueTuerchenText(post({}))).not.toContain(`um ${TUERCHEN_STUNDE} Uhr`);
+    });
+
+    it('sagt ab dem zweiten Tag, wozu die Sterne da sind', () => {
+        expect(baueTuerchenText(post({}))).toContain(STERNE_ZWECK);
+        expect(baueTuerchenText(post({tuerchen: regel}))).toContain(STERNE_ZWECK);
+        // Am ersten Tag steht es in der Einleitung, am 24. im Endstand.
+        const erster = baueTuerchenText(post({tuerchen: {...aufgabe, nummer: 1}}));
+        expect(erster).not.toContain(STERNE_ZWECK);
+        expect(erster).toContain('jeder Stern zu einem Punkt in der Dezember-Season');
     });
 
     it('nennt Aufgabe oder Regel des Tages', () => {

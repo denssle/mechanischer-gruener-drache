@@ -1401,6 +1401,12 @@ class PingPongHandler {
     // Kein Logging hier: der Score wird bei jedem Duell zweimal gelesen, und die Logs sind auf
     // Uberspace persistiert und über /config/logs einsehbar - das war reines Rauschen genau dort,
     // wo man im Problemfall nachsieht.
+    // Punkte ohne Spiel gutschreiben - bisher nur für den Adventskalender (Sterne werden an Heiligabend
+    // zu Punkten). Läuft über getScore/updateScore, damit beide Speicherorte des Scores bedient werden.
+    async schreibeGut(userId: string, punkte: number): Promise<number> {
+        return this.updateScore(userId, Math.max(0, await this.getScore(userId) + punkte));
+    }
+
     async getScore(userId: string): Promise<number> {
         const score = await redisService.get(PING_PONG_KEYS.score(userId));
 

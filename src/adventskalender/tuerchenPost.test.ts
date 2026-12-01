@@ -17,7 +17,12 @@ vi.mock('./adventskalender.service.js', () => ({
         setPostZeit: vi.fn(),
         getGeschafft: vi.fn(),
         getSterne: vi.fn(),
+        markiereEingeloest: vi.fn(),
     },
+}));
+
+vi.mock('../handlers/pingPong.handler.js', () => ({
+    default: {schreibeGut: vi.fn(async (_userId: string, punkte: number) => 10 + punkte)},
 }));
 
 vi.mock('../services/anzeigename.service.js', () => ({
@@ -25,6 +30,7 @@ vi.mock('../services/anzeigename.service.js', () => ({
 }));
 
 import pingPongService from '../services/pingPong.service.js';
+import pingPongHandler from '../handlers/pingPong.handler.js';
 import adventskalenderService from './adventskalender.service.js';
 import {NACHHOL_STUNDE, TUERCHEN_STUNDE, tuerchenNummer} from './kalender.js';
 import tuerchenPost from './tuerchenPost.js';
@@ -113,6 +119,56 @@ describe('posteTuerchen', () => {
         await tuerchenPost.posteTuerchen(um(2, NACHHOL_STUNDE + 3));
 
         expect(gesendet()).toContain('auch morgen noch');
+    });
+
+    describe('Sterne werden an Heiligabend zu Punkten', () => {
+        beforeEach(() => {
+            vi.mocked(adventskalenderService.getSterne).mockResolvedValue([
+                {userId: 'a', sterne: 5}, {userId: 'b', sterne: 2},
+            ]);
+            vi.mocked(adventskalenderService.markiereEingeloest).mockResolvedValue(true);
+        });
+
+        it('schreibt jedem seine Sterne als Punkte gut und sagt es im Post', async () => {
+            const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+            await tuerchenPost.posteTuerchen(um(24, TUERCHEN_STUNDE));
+
+            expect(pingPongHandler.schreibeGut).toHaveBeenCalledWith('a', 5);
+            expect(pingPongHandler.schreibeGut).toHaveBeenCalledWith('b', 2);
+            expect(adventskalenderService.markiereEingeloest).toHaveBeenCalledWith(2026, 'a');
+            expect(log).toHaveBeenCalledWith('Adventskalender: 5 Sterne von a als Punkte gutgeschrieben, jetzt 15');
+            expect(gesendet()).toContain('Jeder Stern ist jetzt ein Punkt in der Dezember-Season.');
+            log.mockRestore();
+        });
+
+        // Ein wiederholter Lauf (Post gescheitert, Neustart) darf niemanden doppelt bedenken.
+        it('überspringt, wer schon eingelöst hat', async () => {
+            vi.mocked(adventskalenderService.markiereEingeloest).mockImplementation(async (_jahr, userId) => userId === 'b');
+
+            await tuerchenPost.posteTuerchen(um(24, TUERCHEN_STUNDE));
+
+            expect(pingPongHandler.schreibeGut).toHaveBeenCalledTimes(1);
+            expect(pingPongHandler.schreibeGut).toHaveBeenCalledWith('b', 2);
+        });
+
+        it('löst auch ohne Kanal ein', async () => {
+            vi.mocked(pingPongService.getKanal).mockResolvedValue(null);
+
+            await tuerchenPost.posteTuerchen(um(24, TUERCHEN_STUNDE));
+
+            expect(pingPongHandler.schreibeGut).toHaveBeenCalledTimes(2);
+            expect(kanal.send).not.toHaveBeenCalled();
+        });
+
+        it('löst vor 6 Uhr, an anderen Tagen und nach dem Post nichts ein', async () => {
+            await tuerchenPost.posteTuerchen(um(24, TUERCHEN_STUNDE - 1));
+            await tuerchenPost.posteTuerchen(um(23, 12));
+            vi.mocked(adventskalenderService.getPostZeiten).mockResolvedValue(new Map([[24, 1]]));
+            await tuerchenPost.posteTuerchen(um(24, 12));
+
+            expect(adventskalenderService.markiereEingeloest).not.toHaveBeenCalled();
+        });
     });
 
     it('holt am 24. nichts mehr nach', async () => {
