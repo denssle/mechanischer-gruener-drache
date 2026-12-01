@@ -8,6 +8,14 @@ Community-Wunsch: ein Adventskalender für Ping-Pong. Vom 1. bis 24. Dezember ge
 - **Am 24. immer die Bescherung**: niemand verliert Punkte, jeder Sieg bringt einen extra, und der Post zeigt den **Endstand der Sterne** mit Gratulation (Gleichstand teilt sich den Platz). Am 24. gibt es deshalb keine Aufgabe mehr, sonst kämen nach dem Endstand noch Sterne dazu.
 - Verworfen: „Punkte in Höhe des Tages“ (User: zu unkreativ; außerdem 300 Gratispunkte, die Season ginge an den fleißigsten Türchen-Öffner). Kein eigener Befehl (User-Entscheidung): Hilfe und Tipps bleiben unverändert, alles läuft über den Post und die Ergebniszeilen.
 
+## Wozu die Sterne sind (seit 2026-12-01, 1.109.0)
+- **An Heiligabend wird jeder Stern zu einem Punkt in der Dezember-Season** (User-Entscheidung). Vorher zählten die Sterne nur für den Endstand, das trieb nur die Spitze an. Mit Punkten zählt jeder Stern für den Dezember-Champion, der am Monatswechsel ohnehin gekürt wird. Ein Werktags-Fleißiger kommt auf höchstens 17 Punkte; der User hält das für unkritisch (Monatssieger lagen schon bei 80 Punkten).
+- Verworfen bzw. offen gelassen: „Adventsmeister“ dauerhaft in der Ruhmeshalle (Anreiz nur für Platz eins), ein Punkt je zwei Sterne.
+- Jeder Post ab Türchen 2 sagt, wozu die Sterne da sind (`STERNE_ZWECK`); am ersten Tag steht es in der Einleitung, am 24. im Endstand („Jeder Stern ist jetzt ein Punkt …“).
+- **Einlösen** (`tuerchenPost.loeseSterneEin`) läuft am 24. ab 6 Uhr **vor** dem Post und **unabhängig vom Kanal** – die Punkte stehen den Leuten auch zu, wenn nichts gepostet wird. Je Person erst markieren (`ADVENTSKALENDER:<jahr>:EINGELOEST`), dann buchen: ein abgebrochener Lauf macht beim nächsten Timer-Lauf weiter, doppelt bedacht wird niemand (im schlimmsten Fall fehlen einer Person die Punkte). Logzeile je Person.
+- Gebucht wird über **`pingPongHandler.schreibeGut(userId, punkte)`** – die einzige Stelle, an der der Kalender in den Ping-Pong-Code greift (Gegenrichtung zu `runde.ts`). Sie läuft über `getScore`/`updateScore`, bedient also beide Speicherorte des Scores. `tuerchenPost.ts` darf `pingPong.handler` importieren, weil es nur von `index.ts` geladen wird.
+- Bis Heiligabend kommen danach keine Sterne mehr dazu: am 24. gibt es keine Aufgabe, und verlängert wird höchstens bis zum 23.
+
 ## Generisch über die Jahre
 - Welches Türchen wann dran ist, ergibt sich **nur aus dem Datum**: Werktage ziehen der Reihe nach aus den gemischten Aufgaben, Wochenenden aus den gemischten Regeln. Gemischt wird deterministisch mit dem Jahr als Startwert (`mische`, mulberry32): gleiche Reihenfolge bei jedem Neustart, jedes Jahr eine andere.
 - **Jeden Tag etwas anderes** (User-Wunsch): die Türchen 1 bis 23 haben höchstens 17 Werktage und 8 Wochenendtage. Deshalb mindestens 17 Aufgaben und 8 Regeln in `inhalte.ts`; ein Test prüft für 25 Jahre, dass sich kein Türchen wiederholt.

@@ -1964,6 +1964,14 @@ describe('PingPongHandler', () => {
     });
 
     describe('Adventskalender-Anbindung', () => {
+        it('schreibt Punkte ohne Spiel an beiden Speicherorten gut', async () => {
+            vi.mocked(redisService.get).mockImplementation(async (key: string) => key === '7PING_PONG' ? '12' : null as any);
+
+            expect(await pingPongHandler.schreibeGut('7', 5)).toBe(17);
+            expect(redisService.set).toHaveBeenCalledWith('7PING_PONG', '17');
+            expect(redisService.setSortedSet).toHaveBeenCalledWith('PING_PONG', '7', 17);
+        });
+
         const scoresInRedis = (scores: Record<string, string>) => {
             vi.mocked(redisService.get).mockImplementation(async (key: string) => scores[key] ?? null as any);
         };

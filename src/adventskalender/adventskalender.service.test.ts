@@ -44,6 +44,13 @@ describe('adventskalenderService', () => {
         expect(await adventskalenderService.getGeschafft(2026, 2)).toEqual(['a', 'c']);
     });
 
+    it('markiert das Einlösen je Person und Jahr', async () => {
+        vi.mocked(redisService.addToSet).mockResolvedValue(true);
+
+        expect(await adventskalenderService.markiereEingeloest(2026, 'user-1')).toBe(true);
+        expect(redisService.addToSet).toHaveBeenCalledWith('ADVENTSKALENDER:2026:EINGELOEST', 'user-1');
+    });
+
     it('liefert die Sterne des Jahres, die meisten zuerst', async () => {
         vi.mocked(redisService.getSortedSetAll).mockResolvedValue([
             {value: 'wenig', score: 1}, {value: 'viel', score: 4},

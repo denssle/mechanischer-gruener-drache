@@ -227,6 +227,9 @@ export function besondereZeilen(datum: Date): string[] {
     return zeilen;
 }
 
+// Steht in jedem Post (außer am ersten Tag und am 24.), damit auch Spätstarter wissen, wofür sie sammeln.
+export const STERNE_ZWECK = 'Wozu die Sterne? An Heiligabend wird jeder Stern zu einem Punkt in der Dezember-Season.';
+
 function zaehle(sterne: number): string {
     return sterne === 1 ? '1 Stern' : `${sterne} Sterne`;
 }
@@ -272,7 +275,8 @@ export function baueTuerchenText(post: TuerchenPost): string {
     if (tuerchen.nummer === 1) {
         zeilen.push(`Bis Heiligabend geht hier jeden Morgen um ${TUERCHEN_STUNDE} Uhr ein Türchen auf: unter der `
             + 'Woche mit einer Aufgabe, die einen Stern bringt, am Wochenende mit einer Regel für alle Spiele. '
-            + `Am ${LETZTES_TUERCHEN}. steht hier, wer die meisten Sterne gesammelt hat.`);
+            + 'An Heiligabend wird jeder Stern zu einem Punkt in der Dezember-Season, und hier steht, '
+            + 'wer die meisten gesammelt hat.');
     }
 
     if (tuerchen.art === 'aufgabe') {
@@ -303,10 +307,14 @@ export function baueTuerchenText(post: TuerchenPost): string {
     const name = (userId: string) => post.namen.get(userId) ?? 'unbekannt';
     if (tuerchen.nummer === LETZTES_TUERCHEN) {
         zeilen.push('', ...baueEndstand(post.sterne, name));
-    } else if (post.sterne.length > 0) {
-        const stand = post.sterne.slice(0, MAX_STERNE_ZWISCHENSTAND)
-            .map(e => `${name(e.userId)} ${e.sterne}`).join(' · ');
-        zeilen.push('', `Sterne bisher: ${stand}`);
+    } else {
+        if (post.sterne.length > 0) {
+            const stand = post.sterne.slice(0, MAX_STERNE_ZWISCHENSTAND)
+                .map(e => `${name(e.userId)} ${e.sterne}`).join(' · ');
+            zeilen.push('', `Sterne bisher: ${stand}`);
+        }
+        // Am ersten Tag sagt es die Einleitung schon.
+        if (tuerchen.nummer > 1) zeilen.push(STERNE_ZWECK);
     }
 
     return kuerze(zeilen.join('\n'));
@@ -339,6 +347,6 @@ function baueEndstand(sterne: SterneEintrag[], name: (userId: string) => string)
         laenge += zeile.length + 1;
     }
 
-    zeilen.push('', gratulation);
+    zeilen.push('', 'Jeder Stern ist jetzt ein Punkt in der Dezember-Season.', gratulation);
     return zeilen;
 }
