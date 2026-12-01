@@ -56,6 +56,25 @@ vi.mock("./greeting.handler.js", () => ({
     emojiFuerNachricht: (wert: string) => wert,
 }));
 
+// Der Adventskalender hängt am echten Datum: im Dezember würde eine Wochenend-Regel sonst die
+// erwarteten Punkte dieser Tests verändern. Deshalb wird seine Schnittstelle (starteAdventRunde)
+// neutral gemockt; die Anbindung prüft "Adventskalender-Anbindung" unten, den Kalender selbst
+// src/adventskalender/*.test.ts.
+const advent = vi.hoisted(() => ({
+    doppelt: false,
+    zeilen: [] as string[],
+    spiele: [] as any[],
+}));
+vi.mock("../adventskalender/runde.js", () => ({
+    starteAdventRunde: (spiel: unknown) => {
+        advent.spiele.push(spiel);
+        return {
+            passeAn: (_userId: string, delta: number) => advent.doppelt ? delta * 2 : delta,
+            abschluss: async () => advent.zeilen,
+        };
+    },
+}));
+
 import redisService from "../services/redis.service.js";
 import userService from "../services/user.service.js";
 import greetingHandler from "./greeting.handler.js";
@@ -93,6 +112,10 @@ describe('PingPongHandler', () => {
         vi.mocked(redisService.getTimeToLive).mockResolvedValue(-2);
         // Standard: erste Siegesserie (INCR auf einem noch nicht existierenden Key gibt 1).
         vi.mocked(redisService.increment).mockResolvedValue(1);
+        // Standard: kein Advent (keine Regel, keine Sterne).
+        advent.doppelt = false;
+        advent.zeilen = [];
+        advent.spiele = [];
         // Standard: der Doppel-Start-Lock ist frei.
         vi.mocked(redisService.setIfAbsent).mockResolvedValue(true);
     });
@@ -1937,6 +1960,105 @@ describe('PingPongHandler', () => {
                     ['PING_PONG:PECHSTRAEHNE:1', 'PING_PONG:PECHSTRAEHNE:2', 'PING_PONG:SERIE:3', 'PING_PONG:SERIE:4'],
                 ]).toContainEqual(hochgezaehlt);
             });
+        });
+    });
+
+    describe('Adventskalender-Anbindung', () => {
+        const scoresInRedis = (scores: Record<string, string>) => {
+            vi.mocked(redisService.get).mockImplementation(async (key: string) => scores[key] ?? null as any);
+        };
+
+        it('lässt die Regel des Tages die Duell-Punkte verändern und nennt sie im Ergebnis', async () => {
+            scoresInRedis({'1PING_PONG': '5', '2PING_PONG': '5'});
+            advent.doppelt = true;
+            advent.zeilen = ['Adventsregel heute: **Doppelt oder nichts**.'];
+
+            const {content} = await pingPongHandler.werteDuellAus('1', '2', false);
+
+            expect(content).toContain('Adventsregel heute: **Doppelt oder nichts**.');
+            // Sieger 5 + 2, Verlierer 5 - 2, egal wer gewinnt.
+            expect(content).toMatch(/\*\*7\*\* Punkte/);
+            expect(content).toMatch(/\*\*3\*\* Punkte/);
+        });
+
+        it('hängt die Sterne-Zeile an und übergibt das Duell vollständig', async () => {
+            scoresInRedis({'1PING_PONG': '2', '2PING_PONG': '4'});
+            advent.zeilen = ['Türchen 3 geschafft: <@1> bekommt einen Stern, jetzt 1 Stern.'];
+
+            const {content} = await pingPongHandler.werteDuellAus('1', '2', true);
+
+            expect(content).toContain('Türchen 3 geschafft');
+            const spiel = advent.spiele[0];
+            expect(spiel.art).toBe('ansage');
+            expect(spiel.satz.sieger).toBe(3);
+            expect(spiel.satz.verlierer).toBeLessThan(3);
+            expect(spiel.teilnehmer.sort()).toEqual(['1', '2']);
+            expect(spiel.punkteVorher).toEqual(new Map([[spiel.sieger[0], spiel.sieger[0] === '1' ? 2 : 4],
+                [spiel.verlierer[0], spiel.verlierer[0] === '1' ? 2 : 4]]));
+        });
+
+        it('übergibt beim Taktikduell die Art taktik, ohne Satz, wenn die Aktionen entschieden haben', async () => {
+            await pingPongHandler.werteTaktikAus('1', '2', TAKTIK_AKTIONEN[0], TAKTIK_AKTIONEN[1]);
+
+            expect(advent.spiele[0].art).toBe('taktik');
+            expect(advent.spiele[0].satz).toBeNull();
+        });
+
+        it('übergibt beim Taktik-Patt den Satz des Ballwechsels', async () => {
+            await pingPongHandler.werteTaktikAus('1', '2', TAKTIK_AKTIONEN[0], TAKTIK_AKTIONEN[0]);
+
+            expect(advent.spiele[0].satz.sieger).toBe(3);
+        });
+
+        it('sagt beim Doppel, ob die Teams gelost waren', async () => {
+            await pingPongHandler.spieleUndWerteDoppelAus(['1', '2'], ['3', '4'], true);
+
+            expect(advent.spiele[0].gelost).toBe(true);
+        });
+
+        it('übergibt beim Rundlauf alle Teilnehmer und die beiden Finalisten', async () => {
+            await pingPongHandler.spieleUndWerteRundlaufAus(['1', '2', '3']);
+
+            const spiel = advent.spiele[0];
+            expect(spiel.art).toBe('rundlauf');
+            expect(spiel.teilnehmer.sort()).toEqual(['1', '2', '3']);
+            expect(spiel.sieger).toHaveLength(1);
+            expect(spiel.verlierer).toHaveLength(1);
+            expect(spiel.sieger[0]).not.toBe(spiel.verlierer[0]);
+        });
+
+        it('verdoppelt mit der Regel auch die Rundlauf-Punkte', async () => {
+            scoresInRedis({'1PING_PONG': '9', '2PING_PONG': '9', '3PING_PONG': '9'});
+            advent.doppelt = true;
+            advent.zeilen = ['Adventsregel heute: **Doppelt oder nichts**.'];
+
+            const {content} = await pingPongHandler.spieleUndWerteRundlaufAus(['1', '2', '3']);
+
+            // Zu dritt sonst -2 / ±0 / +1, verdoppelt -4 / ±0 / +2.
+            expect(content).toContain('**+2** → 11 Punkte');
+            expect(content).toContain('**-4** → 5 Punkte');
+            expect(content).toContain('Adventsregel heute');
+        });
+
+        it('übergibt beim Doppel beide Teams und verdoppelt mit der Regel die Punkte', async () => {
+            scoresInRedis({'1PING_PONG': '5', '2PING_PONG': '5', '3PING_PONG': '5', '4PING_PONG': '5'});
+            advent.doppelt = true;
+            advent.zeilen = ['Adventsregel heute: **Doppelt oder nichts**.'];
+
+            const {content} = await pingPongHandler.spieleUndWerteDoppelAus(['1', '2'], ['3', '4'], false);
+
+            const spiel = advent.spiele[0];
+            expect(spiel.art).toBe('doppel');
+            expect(spiel.teilnehmer.sort()).toEqual(['1', '2', '3', '4']);
+            expect(content.match(/\*\*7\*\*/g)).toHaveLength(2);
+            expect(content.match(/\*\*3\*\*/g)).toHaveLength(2);
+        });
+
+        it('lässt das Ergebnis ohne Advent unverändert', async () => {
+            const {content} = await pingPongHandler.werteDuellAus('1', '2', false);
+
+            expect(content).not.toContain('Adventsregel');
+            expect(content).not.toContain('Türchen');
         });
     });
 });

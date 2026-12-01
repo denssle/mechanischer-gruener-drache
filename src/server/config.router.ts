@@ -250,6 +250,12 @@ export function renderPingPongHinweis(): string {
         stehen – <code>/diagnose</code> prüft beides.</p>`;
 }
 
+export function renderPingPongKanalHinweis(): string {
+    return `<p class="feld-hinweis">Vom 1. bis 24. Dezember postet der Adventskalender hier jeden Morgen
+        um 6 Uhr das Türchen des Tages. Ohne Kanal gelten Aufgaben und Regeln trotzdem, nur sagt es
+        niemand an.</p>`;
+}
+
 // Baut aus nativen <input type="date"> (YYYY-MM-DD) + <input type="time"> (HH:MM, optional) einen
 // Unix-Timestamp (ms) in lokaler TZ (Host = Europe/Berlin). null bei ungültigem/inkonsistentem
 // Datum - Round-Trip-Check wie parseGermanDateTime, damit z.B. 2026-02-31 nicht still normalisiert.
@@ -746,7 +752,7 @@ export function renderConfigSeite(daten: ConfigSeiteDaten): string {
                 (daten.rollenDm ? renderRollenDm(daten.rollenDm, csrf) : ''),
             meldungFuer('rollenhinweis')) +
         renderBereich('pingpong', 'Ping-Pong',
-            rolle('pingpong-champion') + renderPingPongHinweis(),
+            rolle('pingpong-champion') + renderPingPongHinweis() + kanal('pingpong-kanal') + renderPingPongKanalHinweis(),
             meldungFuer('pingpong')) +
         renderBereich('bash', 'Zitatsammlung',
             renderBashLink(daten.anzahlZitate) + renderBashHinweis(),
@@ -875,6 +881,8 @@ const MELDUNGEN: Record<string, {bereich: string; text: string}> = {
     'twitch-rolle-entfernt': {bereich: 'twitch', text: 'Twitch-Benachrichtigungsrolle entfernt.'},
     'pingpong-champion': {bereich: 'pingpong', text: 'Champion-Rolle gespeichert.'},
     'pingpong-champion-entfernt': {bereich: 'pingpong', text: 'Champion-Rolle entfernt.'},
+    'pingpong-kanal': {bereich: 'pingpong', text: 'Ping-Pong-Kanal gespeichert.'},
+    'pingpong-kanal-entfernt': {bereich: 'pingpong', text: 'Ping-Pong-Kanal entfernt, der Adventskalender postet nicht mehr.'},
     'event': {bereich: 'event', text: 'Event gespeichert.'},
     'event-entfernt': {bereich: 'event', text: 'Event entfernt.'},
     'kilometer-setzen': {bereich: 'sport', text: 'Kilometerstand gesetzt.'},

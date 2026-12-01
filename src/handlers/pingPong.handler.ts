@@ -19,6 +19,8 @@ import pingPongService, {PING_PONG_KEYS} from "../services/pingPong.service.js";
 // ausschließlich in Methodenkörpern - die Zirkular-Import-Falle greift also nicht.
 import greetingHandler, {emojiFuerNachricht} from "./greeting.handler.js";
 import {fehlerFuersLog, warneUndWeiter} from "../services/fehler.service.js";
+import {starteAdventRunde} from "../adventskalender/runde.js";
+import {AdventSpiel, Spielart} from "../adventskalender/kalender.js";
 import {holeAnzeigenamen, UNBEKANNTER_NAME} from "../services/anzeigename.service.js";
 
 // Nach jeder Herausforderung darf man erst nach Ablauf dieser Zeit wieder aufschlagen -
@@ -37,6 +39,11 @@ const COOLDOWN_SECONDS = 30;
 // Freigegeben werden nur die User-IDs, die im Text stehen - Rollen und @everyone bleiben zu.
 export function erwaehnteUser(content: string): MessageMentionOptions {
     return {users: [...new Set([...content.matchAll(/<@!?(\d+)>/g)].map(treffer => treffer[1]))]};
+}
+
+// Hängt die Zeilen des Adventskalenders an ein Ergebnis, jede auf eine eigene Zeile.
+function haengeAn(zeilen: string[]): string {
+    return zeilen.length > 0 ? `\n${zeilen.join('\n')}` : '';
 }
 
 // Jede Bearbeitung einer Ping-Pong-Nachricht läuft hierüber, siehe erwaehnteUser.
@@ -526,8 +533,12 @@ class PingPongHandler {
         const bonusFuerSieger = istAnsageDuell && herausfordererGewinnt ? ANSAGE_BONUS : 0;
         const malusFuerVerlierer = istAnsageDuell && !herausfordererGewinnt ? ANSAGE_MALUS : 0;
 
-        const {punkteZeile, serienZeile} = await this.trageErgebnisEin(siegerId, verliererId,
-            bonusFuerSieger, -malusFuerVerlierer);
+        const {punkteZeile, serienZeile, adventZeilen} = await this.trageErgebnisEin(siegerId, verliererId, {
+            art: istAnsageDuell ? 'ansage' : 'duell',
+            bonusFuerSieger,
+            zusatzFuerVerlierer: -malusFuerVerlierer,
+            satz: {sieger: Math.max(herausfordererPunkte, gegnerPunkte), verlierer: Math.min(herausfordererPunkte, gegnerPunkte)},
+        });
 
         const satz = herausfordererGewinnt
             ? `${herausfordererPunkte}:${gegnerPunkte}`
@@ -540,30 +551,42 @@ class PingPongHandler {
                 + `${randomDuellFlavor()}\n`
                 + (ansageZeile ? `${ansageZeile}\n` : '')
                 + punkteZeile
-                + (serienZeile ? `\n${serienZeile}` : ''),
+                + (serienZeile ? `\n${serienZeile}` : '')
+                + haengeAn(adventZeilen),
             components: []
         };
     }
 
     // Punkte + Siegesserie nach einem entschiedenen Match - von allen drei Duell-Arten geteilt.
     // `zusatzFuerVerlierer` ist der (negative) Ansage-Malus; der Clamp auf 0 greift erst danach,
-    // damit auch ein doppelter Abzug niemanden ins Minus spielt.
-    async trageErgebnisEin(siegerId: string, verliererId: string, bonusFuerSieger = 0, zusatzFuerVerlierer = 0)
-        : Promise<{punkteZeile: string, serienZeile: string | null}> {
+    // damit auch ein doppelter Abzug niemanden ins Minus spielt. Der Adventskalender verändert die
+    // Punkte ebenfalls vor dem Clamp (starteAdventRunde, außerhalb des Advents ohne Wirkung).
+    async trageErgebnisEin(siegerId: string, verliererId: string, optionen: {
+        art: Spielart, bonusFuerSieger?: number, zusatzFuerVerlierer?: number, satz: AdventSpiel['satz'],
+    }): Promise<{punkteZeile: string, serienZeile: string | null, adventZeilen: string[]}> {
+        const {art, bonusFuerSieger = 0, zusatzFuerVerlierer = 0, satz} = optionen;
         const siegerScore = await this.getScore(siegerId);
         const verliererScore = await this.getScore(verliererId);
+        const advent = starteAdventRunde({
+            art, teilnehmer: [siegerId, verliererId], sieger: [siegerId], verlierer: [verliererId], satz,
+            punkteVorher: new Map([[siegerId, siegerScore], [verliererId, verliererScore]]),
+        });
 
-        const neuerSiegerScore = await this.updateScore(siegerId, siegerScore + DUELL_WIN + bonusFuerSieger);
+        const neuerSiegerScore = await this.updateScore(siegerId,
+            Math.max(0, siegerScore + advent.passeAn(siegerId, DUELL_WIN + bonusFuerSieger)));
         const neuerVerliererScore = await this.updateScore(verliererId,
-            Math.max(0, verliererScore - DUELL_LOSS + zusatzFuerVerlierer));
+            Math.max(0, verliererScore + advent.passeAn(verliererId, -DUELL_LOSS + zusatzFuerVerlierer)));
 
         const serienZeile = formatSerie(await this.verarbeiteSerie(siegerId, verliererId));
+        const adventZeilen = await advent.abschluss();
 
         return {
             punkteZeile: `<@${siegerId}>: **${neuerSiegerScore}** Punkte · <@${verliererId}>: **${neuerVerliererScore}** Punkte`,
-            serienZeile
+            serienZeile,
+            adventZeilen,
         };
     }
+
 
     // Taktikduell: eigener Befehl, bei dem beide Seiten verdeckt eine Aktion wählen. Die Wahl des
     // Herausforderers steht schon in der customId der Buttons, die des Herausgeforderten ergibt sich
@@ -660,7 +683,13 @@ class PingPongHandler {
         const siegerId = herausfordererGewinnt ? herausfordererId : gegnerId;
         const verliererId = herausfordererGewinnt ? gegnerId : herausfordererId;
 
-        const {punkteZeile, serienZeile} = await this.trageErgebnisEin(siegerId, verliererId);
+        const {punkteZeile, serienZeile, adventZeilen} = await this.trageErgebnisEin(siegerId, verliererId, {
+            art: 'taktik',
+            // Nur ein Patt geht über den Ballwechsel; entscheiden die Aktionen, gibt es keinen Satz.
+            satz: ausgang === 'gleich'
+                ? {sieger: Math.max(herausfordererPunkte, gegnerPunkte), verlierer: Math.min(herausfordererPunkte, gegnerPunkte)}
+                : null,
+        });
 
         const wahlZeile = `<@${herausfordererId}>: **${TAKTIK_LABELS[herausfordererAktion]}** `
             + `· <@${gegnerId}>: **${TAKTIK_LABELS[gegnerAktion]}**`;
@@ -676,7 +705,8 @@ class PingPongHandler {
                 + `${entscheidung}\n`
                 + `**<@${siegerId}> gewinnt gegen <@${verliererId}>.**\n`
                 + punkteZeile
-                + (serienZeile ? `\n${serienZeile}` : ''),
+                + (serienZeile ? `\n${serienZeile}` : '')
+                + haengeAn(adventZeilen),
             components: []
         };
     }
@@ -981,20 +1011,32 @@ class PingPongHandler {
         const finalVerliererId = reihenfolge[reihenfolge.length - 2];
 
         // Bewusst der Reihe nach statt parallel: getScore legt fehlende Einzelkeys selbst an, und
-        // zwei gleichzeitige Schreibvorgänge auf denselben Key sind unnötiges Risiko.
+        // zwei gleichzeitige Schreibvorgänge auf denselben Key sind unnötiges Risiko. Erst alle
+        // Stände lesen, dann schreiben: der Adventskalender vergleicht die Stände VOR dem Spiel.
+        const punkteVorher = new Map<string, number>();
+        for (const userId of reihenfolge) {
+            punkteVorher.set(userId, await this.getScore(userId));
+        }
+
+        const advent = starteAdventRunde({
+            art: 'rundlauf', teilnehmer: reihenfolge, sieger: [siegerId], verlierer: [finalVerliererId],
+            satz: {sieger: finalSatz.siegerPunkte, verlierer: finalSatz.verliererPunkte}, punkteVorher,
+        });
         const zeilen: string[] = [];
         for (let platz = reihenfolge.length - 1; platz >= 0; platz--) {
             const userId = reihenfolge[platz];
-            const alterScore = await this.getScore(userId);
-            const neuerScore = await this.updateScore(userId, Math.max(0, alterScore + punkte[platz]));
+            const delta = advent.passeAn(userId, punkte[platz]);
+            const neuerScore = await this.updateScore(userId, Math.max(0, punkteVorher.get(userId)! + delta));
 
-            zeilen.push(`${reihenfolge.length - platz}. <@${userId}> **${formatDelta(punkte[platz])}** → ${neuerScore} Punkte`);
+            zeilen.push(`${reihenfolge.length - platz}. <@${userId}> **${formatDelta(delta)}** → ${neuerScore} Punkte`);
         }
 
         // Die Serie richtet sich nach dem Finale: das ist das einzige echte Match im Rundlauf.
         // Wer vorher rausgeflogen ist, verliert seine laufende Serie also nicht - er hat auch
         // gegen niemanden verloren.
         const serienZeile = formatSerie(await this.verarbeiteSerie(siegerId, finalVerliererId));
+
+        const adventZeilen = await advent.abschluss();
 
         // Discord zeigt an der Nachricht nur, wann die Lobby eröffnet wurde - bis zum Start
         // können Stunden vergehen. Der Timestamp rendert beim Betrachter in dessen Ortszeit.
@@ -1006,6 +1048,7 @@ class PingPongHandler {
                 + `${randomDuellFlavor()}\n\n`
                 + zeilen.join('\n')
                 + (serienZeile ? `\n\n${serienZeile}` : '')
+                + (adventZeilen.length > 0 ? `\n\n${adventZeilen.join('\n')}` : '')
                 + `\n\n_Gespielt <t:${gespieltUm}:f>._`,
             components: []
         };
@@ -1256,13 +1299,21 @@ class PingPongHandler {
         const sieger = team1Gewinnt ? team1 : team2;
         const verlierer = team1Gewinnt ? team2 : team1;
 
-        // Der Reihe nach wie beim Rundlauf - getScore legt fehlende Einzelkeys selbst an.
-        const punkte: string[] = [];
-        for (const id of sieger) {
-            punkte.push(`<@${id}>: **${await this.updateScore(id, await this.getScore(id) + DUELL_WIN)}**`);
+        // Der Reihe nach wie beim Rundlauf - getScore legt fehlende Einzelkeys selbst an. Erst lesen,
+        // dann schreiben, damit der Adventskalender die Stände vor dem Spiel vergleichen kann.
+        const punkteVorher = new Map<string, number>();
+        for (const id of [...sieger, ...verlierer]) {
+            punkteVorher.set(id, await this.getScore(id));
         }
-        for (const id of verlierer) {
-            punkte.push(`<@${id}>: **${await this.updateScore(id, Math.max(0, await this.getScore(id) - DUELL_LOSS))}**`);
+
+        const advent = starteAdventRunde({
+            art: 'doppel', teilnehmer: [...sieger, ...verlierer], sieger, verlierer, gelost, punkteVorher,
+            satz: {sieger: Math.max(herausfordererPunkte, gegnerPunkte), verlierer: Math.min(herausfordererPunkte, gegnerPunkte)},
+        });
+        const punkte: string[] = [];
+        for (const id of [...sieger, ...verlierer]) {
+            const delta = advent.passeAn(id, sieger.includes(id) ? DUELL_WIN : -DUELL_LOSS);
+            punkte.push(`<@${id}>: **${await this.updateScore(id, Math.max(0, punkteVorher.get(id)! + delta))}**`);
         }
 
         // Die Serie zählt wie im Duell (User-Entscheidung): beide Sieger zählen hoch, beide Verlierer
@@ -1281,7 +1332,8 @@ class PingPongHandler {
                 + `**${team(sieger)} gewinnen ${satz} gegen ${team(verlierer)}.**\n`
                 + `${randomDuellFlavor()}\n`
                 + `Punkte: ${punkte.join(' · ')}`
-                + (serienZeilen.length > 0 ? `\n${serienZeilen.join('\n')}` : ''),
+                + (serienZeilen.length > 0 ? `\n${serienZeilen.join('\n')}` : '')
+                + haengeAn(await advent.abschluss()),
             components: []
         };
     }

@@ -1,0 +1,125 @@
+import {describe, it, expect, vi, beforeEach} from 'vitest';
+
+const kanal = vi.hoisted(() => ({send: vi.fn(async (_nachricht: {content: string, allowedMentions: unknown}) => ({}))}));
+
+vi.mock('../client.js', () => ({
+    default: {
+        channels: {fetch: vi.fn(async () => kanal)},
+        guilds: {cache: {get: vi.fn(() => undefined)}},
+    },
+}));
+
+vi.mock('../services/pingPong.service.js', () => ({default: {getKanal: vi.fn()}}));
+
+vi.mock('./adventskalender.service.js', () => ({
+    default: {
+        getPostZeiten: vi.fn(),
+        setPostZeit: vi.fn(),
+        getGeschafft: vi.fn(),
+        getSterne: vi.fn(),
+    },
+}));
+
+vi.mock('../services/anzeigename.service.js', () => ({
+    holeAnzeigenamen: vi.fn(async (_guild: unknown, ids: string[]) => new Map(ids.map(id => [id, `Name${id}`]))),
+}));
+
+import pingPongService from '../services/pingPong.service.js';
+import adventskalenderService from './adventskalender.service.js';
+import {NACHHOL_STUNDE, TUERCHEN_STUNDE, tuerchenNummer} from './kalender.js';
+import tuerchenPost from './tuerchenPost.js';
+
+const um = (tag: number, stunde: number) => new Date(2026, 11, tag, stunde);
+const gesendet = () => kanal.send.mock.calls[0][0].content;
+
+// 2026: der 1. bis 4. Dezember sind Werktage (Aufgaben), der 5. ein Samstag (Regel).
+describe('posteTuerchen', () => {
+    beforeEach(() => {
+        vi.mocked(pingPongService.getKanal).mockResolvedValue('kanal-1');
+        vi.mocked(adventskalenderService.getPostZeiten).mockResolvedValue(new Map());
+        vi.mocked(adventskalenderService.getGeschafft).mockResolvedValue([]);
+        vi.mocked(adventskalenderService.getSterne).mockResolvedValue([{userId: '1', sterne: 2}]);
+    });
+
+    it('postet das Türchen ohne Ping und merkt sich die Zeit', async () => {
+        const jetzt = um(2, TUERCHEN_STUNDE);
+        vi.mocked(adventskalenderService.getPostZeiten).mockResolvedValue(new Map([[1, um(1, TUERCHEN_STUNDE).getTime()]]));
+
+        await tuerchenPost.posteTuerchen(jetzt);
+
+        expect(kanal.send).toHaveBeenCalledWith(expect.objectContaining({allowedMentions: {parse: []}}));
+        expect(gesendet()).toContain('Türchen 2');
+        expect(gesendet()).toContain('Name1 2');
+        expect(adventskalenderService.setPostZeit).toHaveBeenCalledWith(2026, 2, jetzt.getTime());
+    });
+
+    it('wartet bis zur Türchen-Stunde und postet außerhalb des Advents nichts', async () => {
+        await tuerchenPost.posteTuerchen(um(2, TUERCHEN_STUNDE - 1));
+        await tuerchenPost.posteTuerchen(um(25, 12));
+        await tuerchenPost.posteTuerchen(new Date(2026, 6, 1, 12));
+        expect(kanal.send).not.toHaveBeenCalled();
+    });
+
+    it('postet jedes Türchen nur einmal', async () => {
+        vi.mocked(adventskalenderService.getPostZeiten).mockResolvedValue(new Map([[2, 1]]));
+        await tuerchenPost.posteTuerchen(um(2, 12));
+        expect(kanal.send).not.toHaveBeenCalled();
+    });
+
+    // Fallback: wird der Kanal im Lauf des Tages gesetzt, soll das Türchen noch kommen.
+    it('setzt ohne Kanal keinen Marker', async () => {
+        vi.mocked(pingPongService.getKanal).mockResolvedValue(null);
+        await tuerchenPost.posteTuerchen(um(2, 12));
+        expect(kanal.send).not.toHaveBeenCalled();
+        expect(adventskalenderService.setPostZeit).not.toHaveBeenCalled();
+    });
+
+    // Fallback: der nächste Timer-Lauf versucht es erneut.
+    it('setzt keinen Marker, wenn das Senden scheitert', async () => {
+        kanal.send.mockRejectedValueOnce(new Error('Discord weg'));
+        await expect(tuerchenPost.posteTuerchen(um(2, 12))).rejects.toThrow('Discord weg');
+        expect(adventskalenderService.setPostZeit).not.toHaveBeenCalled();
+    });
+
+    it('holt ein ausgefallenes Aufgaben-Türchen nach und markiert es als heute gepostet', async () => {
+        const jetzt = um(3, TUERCHEN_STUNDE);
+        vi.mocked(adventskalenderService.getPostZeiten).mockResolvedValue(new Map([[1, um(1, TUERCHEN_STUNDE).getTime()]]));
+
+        await tuerchenPost.posteTuerchen(jetzt);
+
+        expect(gesendet()).toContain(`Nachgeholt: Türchen 2 ist gestern ausgefallen. Seine Aufgabe gilt heute noch: ${
+            (tuerchenNummer(2026, 2) as {text: string}).text}`);
+        expect(adventskalenderService.setPostZeit).toHaveBeenCalledWith(2026, 3, jetzt.getTime());
+        expect(adventskalenderService.setPostZeit).toHaveBeenCalledWith(2026, 2, jetzt.getTime());
+        // Ein ausgefallenes Türchen hat niemand geschafft, die Zeile wäre nur Lärm.
+        expect(gesendet()).not.toContain('geschafft haben');
+    });
+
+    it('nennt eine verlängerte Aufgabe von gestern und wer sie geschafft hat', async () => {
+        vi.mocked(adventskalenderService.getPostZeiten).mockResolvedValue(
+            new Map([[1, um(1, NACHHOL_STUNDE + 2).getTime()]]));
+        vi.mocked(adventskalenderService.getGeschafft).mockResolvedValue(['7', '8']);
+
+        await tuerchenPost.posteTuerchen(um(2, TUERCHEN_STUNDE));
+
+        expect(gesendet()).toContain('Türchen 1 gilt heute auch noch');
+        expect(gesendet()).toContain('Türchen 1 geschafft haben bisher: Name7 und Name8.');
+        expect(adventskalenderService.getGeschafft).toHaveBeenCalledWith(2026, 1);
+    });
+
+    it('sagt bei einem späten Post, dass die Aufgabe morgen noch gilt', async () => {
+        vi.mocked(adventskalenderService.getPostZeiten).mockResolvedValue(new Map([[1, um(1, TUERCHEN_STUNDE).getTime()]]));
+
+        await tuerchenPost.posteTuerchen(um(2, NACHHOL_STUNDE + 3));
+
+        expect(gesendet()).toContain('auch morgen noch');
+    });
+
+    it('holt am 24. nichts mehr nach', async () => {
+        await tuerchenPost.posteTuerchen(um(24, TUERCHEN_STUNDE));
+
+        expect(gesendet()).toContain('Endstand');
+        expect(gesendet()).not.toContain('Nachgeholt');
+        expect(adventskalenderService.setPostZeit).toHaveBeenCalledTimes(1);
+    });
+});

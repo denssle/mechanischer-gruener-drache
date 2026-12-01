@@ -95,8 +95,9 @@ class RedisService {
         return this.#client.lRange(key, 0, -1);
     }
 
-    async incrementSortedSet(key: string, value: string, increment: number): Promise<void> {
-        await this.#client.zIncrBy(key, increment, value);
+    // Liefert den neuen Wert (ZINCRBY gibt ihn ohnehin zurück).
+    async incrementSortedSet(key: string, value: string, increment: number): Promise<number> {
+        return Number(await this.#client.zIncrBy(key, increment, value));
     }
 
     async removeFromSortedSet(key: string, value: string): Promise<void> {

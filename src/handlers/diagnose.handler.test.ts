@@ -22,7 +22,7 @@ const rollenhinweis = vi.hoisted(() => ({
     getHingewiesene: vi.fn(async (): Promise<string[]> => []),
 }));
 const session = vi.hoisted(() => ({ sessionConfigured: vi.fn() }));
-const pingPong = vi.hoisted(() => ({ getLastSeason: vi.fn(), getChampionRole: vi.fn() }));
+const pingPong = vi.hoisted(() => ({ getLastSeason: vi.fn(), getChampionRole: vi.fn(), getKanal: vi.fn(async (): Promise<string | null> => null) }));
 const gesundheit = vi.hoisted(() => ({ holePersistenz: vi.fn() }));
 const channelsFetch = vi.hoisted(() => vi.fn());
 const guildsCache = vi.hoisted(() => new Map<string, unknown>());
@@ -320,6 +320,16 @@ describe('DiagnoseHandler', () => {
                 },
             });
         };
+
+        // Optional: ohne Kanal laufen Aufgaben und Regeln trotzdem, nur der Post fehlt.
+        it('nennt einen fehlenden Ping-Pong-Kanal als optional, keinen Fehler', async () => {
+            pingPong.getKanal.mockResolvedValue(null);
+            const interaction = makeInteraction();
+
+            await diagnoseHandler.handleDiagnose(interaction);
+
+            expect(report(interaction)).toContain('Ping-Pong-Kanal (Adventskalender): ℹ️ nicht gesetzt (optional)');
+        });
 
         it('meldet eine fehlende Champion-Rolle als ❌', async () => {
             const interaction = makeInteraction();

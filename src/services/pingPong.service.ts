@@ -52,6 +52,9 @@ const KEYS = {
     rekordBestenliste: 'PING_PONG:REKORD_HIGHSCORE',
     // Dasselbe für die längsten Pechsträhnen - ebenfalls nie vom Season-Reset angefasst.
     pechRekordBestenliste: 'PING_PONG:PECHREKORD_HIGHSCORE',
+    // Kanal für Ping-Pong-Posts (über /config, optional). Bisher postet nur der Adventskalender
+    // (src/adventskalender/) dort; der Kanal gehört trotzdem zu Ping-Pong, nicht zum Kalender.
+    kanal: 'PING_PONG:KANAL',
 };
 
 class PingPongService {
@@ -73,6 +76,18 @@ class PingPongService {
 
     async removeChampionRole(): Promise<void> {
         await redisService.delete(KEYS.championRolle);
+    }
+
+    async getKanal(): Promise<string | null> {
+        return redisService.get(KEYS.kanal);
+    }
+
+    async setKanal(kanalId: string): Promise<void> {
+        await redisService.set(KEYS.kanal, kanalId);
+    }
+
+    async removeKanal(): Promise<void> {
+        await redisService.delete(KEYS.kanal);
     }
 
     // Trägt den Champion eines Monats ein - aber nur, wenn für diesen Monat noch keiner feststeht.
