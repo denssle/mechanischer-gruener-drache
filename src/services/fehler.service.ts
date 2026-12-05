@@ -22,6 +22,17 @@ export function fehlerFuersLog(error: unknown): unknown {
     return error instanceof DiscordAPIError ? beschreibeFehler(error) : error;
 }
 
+// Ob eine Ersatz-Antwort auf dieselbe Interaction noch Sinn hat. Nein bei 40060 (Discord hat schon
+// eine Antwort angenommen, z.B. weil discord.js nach einem Timeout erneut gesendet hat, obwohl der
+// erste Versuch angekommen war) und 10062 (Token abgelaufen): ein weiterer Versuch scheitert mit
+// demselben Code und schreibt nur noch einen Stacktrace ins Log. Am 2026-12-05 so gewesen, drei
+// Einträge für einen einzigen langsamen /pingpong doppel.
+export const ANTWORT_VERBRAUCHT_CODES: readonly number[] = [40060, 10062];
+export function istAntwortVerbraucht(error: unknown): boolean {
+    return error instanceof DiscordAPIError && typeof error.code === 'number'
+        && ANTWORT_VERBRAUCHT_CODES.includes(error.code);
+}
+
 // Für `.catch(...)` an Stellen, die einen Fehler bewusst nicht weiterreichen (Ersatz-Antwort nach
 // einem schon geloggten Fehler, Kanal nicht abrufbar, …): der Ablauf geht mit `null` weiter, aber
 // der Grund landet im Log, statt still zu verschwinden. `kontext` sagt, was nicht ging und was

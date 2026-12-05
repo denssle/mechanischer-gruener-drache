@@ -1,6 +1,6 @@
 import {describe, it, expect, vi, afterEach} from 'vitest';
 import {DiscordAPIError, RESTJSONErrorCodes} from 'discord.js';
-import {beschreibeFehler, fehlerFuersLog, holeOderWarne, warneUndWeiter} from './fehler.service.js';
+import {beschreibeFehler, fehlerFuersLog, holeOderWarne, istAntwortVerbraucht, warneUndWeiter} from './fehler.service.js';
 
 function discordFehler(code: number, message: string, inhalt: string): DiscordAPIError {
     return new DiscordAPIError(
@@ -81,5 +81,20 @@ describe('holeOderWarne', () => {
 
         expect(await holeOderWarne(Promise.reject(discordFehler(50001, 'Missing Access', 'x')), 'Kanal 1')).toBeNull();
         expect(warn).toHaveBeenCalledWith('Kanal 1: Missing Access (Discord-Code 50001, HTTP 404)');
+    });
+});
+
+describe('istAntwortVerbraucht', () => {
+    it.each([
+        [RESTJSONErrorCodes.InteractionHasAlreadyBeenAcknowledged, 'Interaction has already been acknowledged.'],
+        [RESTJSONErrorCodes.UnknownInteraction, 'Unknown interaction'],
+    ])('erkennt Discord-Code %s', (code, meldung) => {
+        expect(istAntwortVerbraucht(discordFehler(code, meldung, 'egal'))).toBe(true);
+    });
+
+    it('lässt andere Fehler durch, dort lohnt die Ersatz-Antwort', () => {
+        expect(istAntwortVerbraucht(discordFehler(50001, 'Missing Access', 'egal'))).toBe(false);
+        expect(istAntwortVerbraucht(new Error('Redis kaputt'))).toBe(false);
+        expect(istAntwortVerbraucht(undefined)).toBe(false);
     });
 });
