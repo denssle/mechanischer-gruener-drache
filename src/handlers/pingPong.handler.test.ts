@@ -1786,6 +1786,22 @@ describe('PingPongHandler', () => {
                 error.mockRestore();
             });
 
+            // 2026-12-05, 20:37: Klick pünktlich, Discord nahm das update zu spät an. Die Ersatz-Antwort
+            // auf den abgelaufenen Token scheiterte mit demselben Code und brachte nur eine zweite Logzeile.
+            it('versucht nach 10062 keine Ersatz-Antwort mehr', async () => {
+                const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+                const interaction = mockButton('pingpong-doppel:abbrechen:111:offen', '111', offenerInhalt(['111']));
+                interaction.update.mockRejectedValueOnce(new DiscordAPIError(
+                    {code: RESTJSONErrorCodes.UnknownInteraction, message: 'Unknown interaction'},
+                    RESTJSONErrorCodes.UnknownInteraction, 404, 'POST', 'x', {}));
+
+                await expect(pingPongHandler.handleDoppelButton(interaction)).resolves.toBeUndefined();
+
+                expect(error.mock.calls[0][1]).toContain('Discord-Code 10062');
+                expect(interaction.reply).not.toHaveBeenCalled();
+                error.mockRestore();
+            });
+
             it('verweist den Eröffner beim Verlassen auf Abbrechen', async () => {
                 const interaction = mockButton('pingpong-doppel:raus:111:fest', '111',
                     festerInhalt(['111', '222'], [], ['222']));

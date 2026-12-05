@@ -521,7 +521,7 @@ class PingPongHandler {
                 () => this.werteDuellAus(herausfordererId, gegnerId, istAnsageDuell));
         } catch (error) {
             console.error('Fehler beim Austragen des Ping-Pong-Duells:', fehlerFuersLog(error));
-            if (!interaction.replied) {
+            if (!interaction.replied && !istAntwortVerbraucht(error)) {
                 await interaction.reply({
                     content: 'Das Duell konnte nicht ausgetragen werden.',
                     flags: MessageFlags.Ephemeral
@@ -665,7 +665,7 @@ class PingPongHandler {
                     herausfordererAktion as TaktikAktion, gegnerAktion as TaktikAktion));
         } catch (error) {
             console.error('Fehler beim Austragen des Ping-Pong-Taktikduells:', fehlerFuersLog(error));
-            if (!interaction.replied) {
+            if (!interaction.replied && !istAntwortVerbraucht(error)) {
                 await interaction.reply({
                     content: 'Das Duell konnte nicht ausgetragen werden.',
                     flags: MessageFlags.Ephemeral
@@ -957,7 +957,7 @@ class PingPongHandler {
                 () => this.vergissOffenenRundlauf(interaction.message));
         } catch (error) {
             console.error('Fehler beim Austragen des Ping-Pong-Rundlaufs:', fehlerFuersLog(error));
-            if (!interaction.replied) {
+            if (!interaction.replied && !istAntwortVerbraucht(error)) {
                 await interaction.reply({
                     content: 'Der Rundlauf konnte nicht ausgetragen werden.',
                     flags: MessageFlags.Ephemeral
@@ -1188,7 +1188,7 @@ class PingPongHandler {
                 : await this.bearbeiteFestesDoppel(interaction, aktion, eroeffnerId);
         } catch (error) {
             console.error('Fehler beim Austragen des Ping-Pong-Doppels:', fehlerFuersLog(error));
-            if (!interaction.replied) {
+            if (!interaction.replied && !istAntwortVerbraucht(error)) {
                 await interaction.reply({
                     content: 'Das Doppel konnte nicht ausgetragen werden.',
                     flags: MessageFlags.Ephemeral
