@@ -18,7 +18,7 @@ import pingPongService, {PING_PONG_KEYS} from "../services/pingPong.service.js";
 // Nur für das persönliche Morgengruß-Emoji in der Bestenliste. greeting.handler nutzt client
 // ausschließlich in Methodenkörpern - die Zirkular-Import-Falle greift also nicht.
 import greetingHandler, {emojiFuerNachricht} from "./greeting.handler.js";
-import {fehlerFuersLog, warneUndWeiter} from "../services/fehler.service.js";
+import {fehlerFuersLog, istAntwortVerbraucht, warneUndWeiter} from "../services/fehler.service.js";
 import {starteAdventRunde} from "../adventskalender/runde.js";
 import {AdventSpiel, Spielart} from "../adventskalender/kalender.js";
 import {holeAnzeigenamen, UNBEKANNTER_NAME} from "../services/anzeigename.service.js";
@@ -49,6 +49,20 @@ function haengeAn(zeilen: string[]): string {
 // Jede Bearbeitung einer Ping-Pong-Nachricht läuft hierüber, siehe erwaehnteUser.
 function bearbeite(interaction: ButtonInteraction, inhalt: InteractionUpdateOptions & {content: string}) {
     return interaction.update({...inhalt, allowedMentions: erwaehnteUser(inhalt.content)});
+}
+
+// Der catch-Block aller Ping-Pong-Slash-Befehle: eine Logzeile (Discord-Fehler kurz, Programmfehler
+// mit Stacktrace) und, wenn das noch geht, eine ephemere Ersatz-Antwort. Scheitert die auch, bleibt
+// es bei einer Warnung; sonst reichte der Handler den zweiten Fehler ans Auffangnetz weiter, und aus
+// einem langsamen Discord wurden drei Stacktraces (2026-12-05, siehe istAntwortVerbraucht).
+export async function meldeBefehlsFehler(interaction: ChatInputCommandInteraction, logText: string,
+                                         error: unknown, antwort: string): Promise<void> {
+    console.error(logText, fehlerFuersLog(error));
+    if (interaction.replied || istAntwortVerbraucht(error)) return;
+    const ersatz = interaction.deferred
+        ? interaction.editReply(antwort)
+        : interaction.reply({content: antwort, flags: MessageFlags.Ephemeral});
+    await ersatz.catch(warneUndWeiter(`Ping-Pong: Ersatz-Antwort nach "${logText.replace(/:$/, '')}" nicht zustellbar`));
 }
 
 // Duell: gespielt wird auf POINTS_TO_WIN gewonnene Ballwechsel (je 50/50, wie das Solo-Spiel).
@@ -432,11 +446,7 @@ class PingPongHandler {
                 allowedMentions: {users: [gegner.id]},
             });
         } catch (error) {
-            console.error(fehlerText, error);
-            return interaction.reply({
-                content: 'Es gab einen Fehler beim Ausführen des Befehls.',
-                flags: MessageFlags.Ephemeral
-            });
+            await meldeBefehlsFehler(interaction, fehlerText, error, 'Es gab einen Fehler beim Ausführen des Befehls.');
         }
     }
 
@@ -511,7 +521,7 @@ class PingPongHandler {
                 () => this.werteDuellAus(herausfordererId, gegnerId, istAnsageDuell));
         } catch (error) {
             console.error('Fehler beim Austragen des Ping-Pong-Duells:', fehlerFuersLog(error));
-            if (!interaction.replied) {
+            if (!interaction.replied && !istAntwortVerbraucht(error)) {
                 await interaction.reply({
                     content: 'Das Duell konnte nicht ausgetragen werden.',
                     flags: MessageFlags.Ephemeral
@@ -625,11 +635,7 @@ class PingPongHandler {
                 allowedMentions: {users: [gegner.id]},
             });
         } catch (error) {
-            console.error('Fehler beim Erstellen des Ping-Pong-Taktikduells:', error);
-            return interaction.reply({
-                content: 'Es gab einen Fehler beim Ausführen des Befehls.',
-                flags: MessageFlags.Ephemeral
-            });
+            await meldeBefehlsFehler(interaction, 'Fehler beim Erstellen des Ping-Pong-Taktikduells:', error, 'Es gab einen Fehler beim Ausführen des Befehls.');
         }
     }
 
@@ -659,7 +665,7 @@ class PingPongHandler {
                     herausfordererAktion as TaktikAktion, gegnerAktion as TaktikAktion));
         } catch (error) {
             console.error('Fehler beim Austragen des Ping-Pong-Taktikduells:', fehlerFuersLog(error));
-            if (!interaction.replied) {
+            if (!interaction.replied && !istAntwortVerbraucht(error)) {
                 await interaction.reply({
                     content: 'Das Duell konnte nicht ausgetragen werden.',
                     flags: MessageFlags.Ephemeral
@@ -731,12 +737,7 @@ class PingPongHandler {
                 await this.merkeOffenenRundlauf(lobby);
             }
         } catch (error) {
-            console.error('Fehler beim Eröffnen des Ping-Pong-Rundlaufs:', error);
-            if (interaction.replied) return;
-            return interaction.reply({
-                content: 'Es gab einen Fehler beim Ausführen des Befehls.',
-                flags: MessageFlags.Ephemeral
-            });
+            await meldeBefehlsFehler(interaction, 'Fehler beim Eröffnen des Ping-Pong-Rundlaufs:', error, 'Es gab einen Fehler beim Ausführen des Befehls.');
         }
     }
 
@@ -806,8 +807,7 @@ class PingPongHandler {
             // Ephemer (eine Nachschlage-Antwort, kein Kanalpost) - die Mentions zeigen nur Namen.
             return await interaction.editReply({content, allowedMentions: {parse: []}});
         } catch (error) {
-            console.error('Fehler beim Auflisten der offenen Rundläufe:', error);
-            return interaction.editReply('Es gab einen Fehler beim Ausführen des Befehls.');
+            await meldeBefehlsFehler(interaction, 'Fehler beim Auflisten der offenen Rundläufe:', error, 'Es gab einen Fehler beim Ausführen des Befehls.');
         }
     }
 
@@ -957,7 +957,7 @@ class PingPongHandler {
                 () => this.vergissOffenenRundlauf(interaction.message));
         } catch (error) {
             console.error('Fehler beim Austragen des Ping-Pong-Rundlaufs:', fehlerFuersLog(error));
-            if (!interaction.replied) {
+            if (!interaction.replied && !istAntwortVerbraucht(error)) {
                 await interaction.reply({
                     content: 'Der Rundlauf konnte nicht ausgetragen werden.',
                     flags: MessageFlags.Ephemeral
@@ -1097,11 +1097,7 @@ class PingPongHandler {
                 allowedMentions: {users: [partner.id, ...gegnerIds]},
             });
         } catch (error) {
-            console.error('Fehler beim Eröffnen des Ping-Pong-Doppels:', error);
-            return interaction.reply({
-                content: 'Es gab einen Fehler beim Ausführen des Befehls.',
-                flags: MessageFlags.Ephemeral
-            });
+            await meldeBefehlsFehler(interaction, 'Fehler beim Eröffnen des Ping-Pong-Doppels:', error, 'Es gab einen Fehler beim Ausführen des Befehls.');
         }
     }
 
@@ -1192,7 +1188,7 @@ class PingPongHandler {
                 : await this.bearbeiteFestesDoppel(interaction, aktion, eroeffnerId);
         } catch (error) {
             console.error('Fehler beim Austragen des Ping-Pong-Doppels:', fehlerFuersLog(error));
-            if (!interaction.replied) {
+            if (!interaction.replied && !istAntwortVerbraucht(error)) {
                 await interaction.reply({
                     content: 'Das Doppel konnte nicht ausgetragen werden.',
                     flags: MessageFlags.Ephemeral
@@ -1479,8 +1475,8 @@ class PingPongHandler {
                 allowedMentions: {parse: []},
             });
         } catch (error) {
-            console.error("Error handling ping pong highscore:", error);
-            return interaction.reply({ content: "Es gab einen Fehler beim Abrufen der Highscores.", flags: MessageFlags.Ephemeral });
+            await meldeBefehlsFehler(interaction, 'Fehler beim Abrufen der Ping-Pong-Bestenliste:', error,
+                'Es gab einen Fehler beim Abrufen der Highscores.');
         }
     }
 
@@ -1548,11 +1544,8 @@ class PingPongHandler {
                 allowedMentions: {parse: []},
             });
         } catch (error) {
-            console.error(`Fehler beim Abrufen der Ping-Pong-Rangliste (${liste.einheit}):`, error);
-            return interaction.reply({
-                content: liste.fehler,
-                flags: MessageFlags.Ephemeral,
-            });
+            await meldeBefehlsFehler(interaction, `Fehler beim Abrufen der Ping-Pong-Rangliste (${liste.einheit}):`, error,
+                liste.fehler);
         }
     }
 

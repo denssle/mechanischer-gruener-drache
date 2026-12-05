@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { MessageFlags } from 'discord.js';
+import { DiscordAPIError, MessageFlags, RESTJSONErrorCodes } from 'discord.js';
 
 vi.mock('../client.js', () => ({
     default: {
@@ -242,13 +242,27 @@ describe('interaction.handler', () => {
         });
 
         it('wirft nie, auch wenn die Interaction abgelaufen ist', async () => {
-            const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+            const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
             const interaction = antworten({deferred: false, replied: false});
             interaction.reply.mockRejectedValue(new Error('Unknown interaction'));
 
             await expect(meldeFehler(interaction)).resolves.toBeUndefined();
 
-            consoleError.mockRestore();
+            expect(consoleWarn.mock.calls[0][0]).toContain('Unknown interaction');
+            consoleWarn.mockRestore();
+        });
+
+        // Der Versuch scheiterte mit demselben Code und brächte nur einen weiteren Logeintrag.
+        it.each([
+            RESTJSONErrorCodes.InteractionHasAlreadyBeenAcknowledged,
+            RESTJSONErrorCodes.UnknownInteraction,
+        ])('versucht es nach Discord-Code %s gar nicht erst', async (code) => {
+            const interaction = antworten({deferred: false, replied: false});
+
+            await meldeFehler(interaction, new DiscordAPIError({code, message: 'egal'}, code, 400, 'POST', 'x', {}));
+
+            expect(interaction.reply).not.toHaveBeenCalled();
+            expect(interaction.followUp).not.toHaveBeenCalled();
         });
     });
 

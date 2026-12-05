@@ -80,6 +80,7 @@ import userService from "../services/user.service.js";
 import greetingHandler from "./greeting.handler.js";
 import pingPongHandler, {
     erwaehnteUser,
+    meldeBefehlsFehler,
     DUELL_FLAVORS,
     entscheideTaktik,
     formatDoppelZeilen,
@@ -628,7 +629,7 @@ describe('PingPongHandler', () => {
     });
 
     describe('handleSerienrekorde', () => {
-        const interaction = () => ({reply: vi.fn(), guild: {}} as any);
+        const interaction = () => ({reply: vi.fn().mockResolvedValue(undefined), guild: {}} as any);
 
         it('listet die Rekorde absteigend mit Emoji und ohne Mentions', async () => {
             vi.mocked(redisService.getSortedSet).mockResolvedValue([
@@ -692,7 +693,7 @@ describe('PingPongHandler', () => {
 
     // Dieselbe Anzeige wie handleSerienrekorde (zeigeSerienRangliste), nur aus der Pech-Rangliste.
     describe('handlePechstraehnen', () => {
-        const interaction = () => ({reply: vi.fn(), guild: {}} as any);
+        const interaction = () => ({reply: vi.fn().mockResolvedValue(undefined), guild: {}} as any);
 
         it('listet die Pechsträhnen aus der eigenen Rangliste, ohne Mentions', async () => {
             vi.mocked(redisService.getSortedSet).mockResolvedValue([
@@ -964,7 +965,7 @@ describe('PingPongHandler', () => {
     });
 
     describe('handlePingPongHighscore', () => {
-        const mockInteraction = () => ({ reply: vi.fn() } as any);
+        const mockInteraction = () => ({ reply: vi.fn().mockResolvedValue(undefined) } as any);
 
         it('meldet wenn es noch keine Highscores gibt', async () => {
             vi.mocked(redisService.getSortedSet).mockResolvedValue([]);
@@ -1272,12 +1273,15 @@ describe('PingPongHandler', () => {
                     if (nachricht instanceof Error) throw nachricht;
                     return nachricht;
                 });
-                return {
+                // deferred wie bei discord.js: der Fehlerpfad entscheidet daran zwischen reply und editReply.
+                const interaction: any = {
                     guildId: 'g1',
+                    deferred: false,
                     client: {channels: {fetch: vi.fn().mockResolvedValue({isTextBased: () => true, messages: {fetch}})}},
-                    deferReply: vi.fn().mockResolvedValue(undefined),
+                    deferReply: vi.fn(async () => { interaction.deferred = true; }),
                     editReply: vi.fn().mockResolvedValue(undefined),
-                } as any;
+                };
+                return interaction;
             };
 
             const offeneEintraege = (...werte: string[]) =>
@@ -1728,6 +1732,24 @@ describe('PingPongHandler', () => {
 
                 expect(interaction.reply.mock.calls[0][0].content).toContain('12s');
             });
+
+            // 2026-12-05: Discord antwortete erst nach 15 s, discord.js schickte die Lobby ein zweites
+            // Mal. Die erste war angekommen; jeder weitere Antwortversuch scheiterte mit 40060 und
+            // landete als eigener Stacktrace im Log.
+            it('versucht nach 40060 keine Ersatz-Antwort und wirft nicht weiter', async () => {
+                const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+                const interaction = mockCommand('111');
+                interaction.reply.mockRejectedValue(new DiscordAPIError(
+                    {code: RESTJSONErrorCodes.InteractionHasAlreadyBeenAcknowledged, message: 'Interaction has already been acknowledged.'},
+                    RESTJSONErrorCodes.InteractionHasAlreadyBeenAcknowledged, 400, 'POST', 'x', {body: {content: 'Lobbytext'}}));
+
+                await expect(pingPongHandler.handleDoppel(interaction)).resolves.toBeUndefined();
+
+                expect(interaction.reply).toHaveBeenCalledTimes(1);
+                expect(consoleError).toHaveBeenCalledTimes(1);
+                expect(consoleError.mock.calls[0][1]).toContain('Discord-Code 40060');
+                consoleError.mockRestore();
+            });
         });
 
         describe('handleDoppelButton', () => {
@@ -1761,6 +1783,22 @@ describe('PingPongHandler', () => {
 
                 expect(error).toHaveBeenCalledWith('Fehler beim Austragen des Ping-Pong-Doppels:', expect.any(Error));
                 expect(interaction.reply.mock.calls[0][0].content).toContain('Doppel konnte nicht ausgetragen werden');
+                error.mockRestore();
+            });
+
+            // 2026-12-05, 20:37: Klick pünktlich, Discord nahm das update zu spät an. Die Ersatz-Antwort
+            // auf den abgelaufenen Token scheiterte mit demselben Code und brachte nur eine zweite Logzeile.
+            it('versucht nach 10062 keine Ersatz-Antwort mehr', async () => {
+                const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+                const interaction = mockButton('pingpong-doppel:abbrechen:111:offen', '111', offenerInhalt(['111']));
+                interaction.update.mockRejectedValueOnce(new DiscordAPIError(
+                    {code: RESTJSONErrorCodes.UnknownInteraction, message: 'Unknown interaction'},
+                    RESTJSONErrorCodes.UnknownInteraction, 404, 'POST', 'x', {}));
+
+                await expect(pingPongHandler.handleDoppelButton(interaction)).resolves.toBeUndefined();
+
+                expect(error.mock.calls[0][1]).toContain('Discord-Code 10062');
+                expect(interaction.reply).not.toHaveBeenCalled();
                 error.mockRestore();
             });
 
@@ -2067,6 +2105,64 @@ describe('PingPongHandler', () => {
 
             expect(content).not.toContain('Adventsregel');
             expect(content).not.toContain('Türchen');
+        });
+    });
+
+    describe('meldeBefehlsFehler', () => {
+        const befehl = (status: {replied?: boolean, deferred?: boolean} = {}) => ({
+            replied: false, deferred: false, ...status,
+            reply: vi.fn().mockResolvedValue(undefined),
+            editReply: vi.fn().mockResolvedValue(undefined),
+        }) as any;
+        const stumm = () => [
+            vi.spyOn(console, 'error').mockImplementation(() => {}),
+            vi.spyOn(console, 'warn').mockImplementation(() => {}),
+        ] as const;
+
+        it('loggt einen Programmfehler mit Stacktrace und antwortet ephemer', async () => {
+            const [error] = stumm();
+            const interaction = befehl();
+            const fehler = new Error('Redis kaputt');
+
+            await meldeBefehlsFehler(interaction, 'Fehler beim Test:', fehler, 'Ging nicht.');
+
+            expect(error).toHaveBeenCalledWith('Fehler beim Test:', fehler);
+            expect(interaction.reply).toHaveBeenCalledWith({content: 'Ging nicht.', flags: MessageFlags.Ephemeral});
+            vi.restoreAllMocks();
+        });
+
+        it('ersetzt eine aufgeschobene Antwort', async () => {
+            stumm();
+            const interaction = befehl({deferred: true});
+
+            await meldeBefehlsFehler(interaction, 'Fehler beim Test:', new Error('x'), 'Ging nicht.');
+
+            expect(interaction.editReply).toHaveBeenCalledWith('Ging nicht.');
+            expect(interaction.reply).not.toHaveBeenCalled();
+            vi.restoreAllMocks();
+        });
+
+        it('antwortet nicht ein zweites Mal', async () => {
+            stumm();
+            const interaction = befehl({replied: true});
+
+            await meldeBefehlsFehler(interaction, 'Fehler beim Test:', new Error('x'), 'Ging nicht.');
+
+            expect(interaction.reply).not.toHaveBeenCalled();
+            vi.restoreAllMocks();
+        });
+
+        // Sonst ginge die Ablehnung an den Verteiler und dessen Auffangnetz versuchte es ein drittes Mal.
+        it('schluckt eine scheiternde Ersatz-Antwort mit einer Warnung', async () => {
+            const [, warn] = stumm();
+            const interaction = befehl();
+            interaction.reply.mockRejectedValue(new Error('Service Unavailable'));
+
+            await expect(meldeBefehlsFehler(interaction, 'Fehler beim Test:', new Error('x'), 'Ging nicht.'))
+                .resolves.toBeUndefined();
+
+            expect(warn.mock.calls[0][0]).toContain('Service Unavailable');
+            vi.restoreAllMocks();
         });
     });
 });

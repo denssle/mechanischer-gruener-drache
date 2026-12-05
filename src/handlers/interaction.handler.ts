@@ -5,7 +5,7 @@ import bashHandler from "./bash.handler.js";
 import buttonRoleHandler from "./buttonRole.handler.js";
 import pingPongHandler from "./pingPong.handler.js";
 import tippService, {kommtTippInFrage} from "../services/tipp.service.js";
-import {fehlerFuersLog} from "../services/fehler.service.js";
+import {beschreibeFehler, fehlerFuersLog, istAntwortVerbraucht} from "../services/fehler.service.js";
 import {beschreibeVerspaetung, interaktionsKennung} from "../services/verspaetung.service.js";
 
 declare module 'discord.js' {
@@ -37,8 +37,8 @@ export async function handleInteractionCreate(interaction: Interaction): Promise
         try {
             await bashHandler.handleModal(interaction);
         } catch (error) {
-            console.error("modal execution error", error);
-            await meldeFehler(interaction);
+            console.error(`Fehler im Modal (${interaktionsKennung(interaction)}):`, fehlerFuersLog(error));
+            await meldeFehler(interaction, error);
         }
         return;
     }
@@ -52,8 +52,8 @@ export async function handleInteractionCreate(interaction: Interaction): Promise
         try {
             await kontextBefehl.execute(interaction);
         } catch (error) {
-            console.error("context menu execution error", error);
-            await meldeFehler(interaction);
+            console.error(`Fehler im Kontextmenü (${interaktionsKennung(interaction)}):`, fehlerFuersLog(error));
+            await meldeFehler(interaction, error);
         }
         return;
     }
@@ -68,15 +68,17 @@ export async function handleInteractionCreate(interaction: Interaction): Promise
         await command.execute(interaction);
         await zeigeGelegentlichEinenTipp(interaction);
     } catch (error) {
-        console.error("command execution error", error);
-        await meldeFehler(interaction);
+        console.error(`Fehler im Befehl (${interaktionsKennung(interaction)}):`, fehlerFuersLog(error));
+        await meldeFehler(interaction, error);
     }
 }
 
 // Letztes Netz für alles, was ein Handler nicht selbst abfängt (z.B. Redis weg): sonst bliebe es bei
 // "Anwendung reagiert nicht" oder einem ewigen "denkt nach". Bewusst fehlertolerant, die Interaction
-// kann längst abgelaufen sein.
-export async function meldeFehler(interaction: RepliableInteraction): Promise<void> {
+// kann längst abgelaufen sein. Ist die Antwort schon verbraucht (istAntwortVerbraucht), wird es
+// gar nicht erst versucht: der Versuch scheiterte mit demselben Fehler.
+export async function meldeFehler(interaction: RepliableInteraction, ausloeser?: unknown): Promise<void> {
+    if (istAntwortVerbraucht(ausloeser)) return;
     const content = 'Da ist etwas schiefgelaufen. Versuch es gleich nochmal.';
     try {
         if (interaction.deferred && !interaction.replied) {
@@ -87,7 +89,7 @@ export async function meldeFehler(interaction: RepliableInteraction): Promise<vo
             await interaction.reply({content, flags: MessageFlags.Ephemeral});
         }
     } catch (error) {
-        console.error("Fehlermeldung konnte nicht zugestellt werden:", error);
+        console.warn(`Fehlermeldung konnte nicht zugestellt werden: ${beschreibeFehler(error)}`);
     }
 }
 
