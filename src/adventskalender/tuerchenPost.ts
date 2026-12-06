@@ -3,7 +3,7 @@ import client from '../client.js';
 import config from '../../config.json' with {type: 'json'};
 import pingPongService from '../services/pingPong.service.js';
 import adventskalenderService from './adventskalender.service.js';
-import {baueTuerchenText, LETZTES_TUERCHEN, TUERCHEN_STUNDE, tuerchenFuer, tuerchenNummer, istVerlaengert} from './kalender.js';
+import {baueTuerchenText, LETZTES_TUERCHEN, tuerchenFuer, tuerchenNummer, istVerlaengert} from './kalender.js';
 import {holeOderWarne} from '../services/fehler.service.js';
 import {holeAnzeigenamen} from '../services/anzeigename.service.js';
 import pingPongHandler from '../handlers/pingPong.handler.js';
@@ -16,7 +16,6 @@ import pingPongHandler from '../handlers/pingPong.handler.js';
 // Aufgaben-Türchen ganz aus, holt der heutige Post es nach, und es gilt heute noch.
 class TuerchenPost {
     async posteTuerchen(jetzt = new Date()): Promise<void> {
-        if (jetzt.getHours() < TUERCHEN_STUNDE) return;
         const tuerchen = tuerchenFuer(jetzt);
         if (!tuerchen) return;
 

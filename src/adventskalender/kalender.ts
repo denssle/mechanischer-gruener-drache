@@ -6,7 +6,9 @@ import {
 // ist, wer eine Aufgabe schafft, wie eine Regel die Punkte ändert, und die Texte. Ohne Discord und
 // ohne Redis, alles hängt am übergebenen Datum - der Kalender läuft jedes Jahr wieder von selbst.
 
-export const TUERCHEN_STUNDE = 6;
+// Das Türchen geht um Mitternacht auf, also dann, wenn seine Regel bzw. Aufgabe zu gelten beginnt
+// (User-Entscheidung 2026-12-06). Bis 1.110.x kam es erst um 6 Uhr: ein Rundlauf um 00:03 bekam den
+// Außenseiter-Bonus des 6.12., bevor ihn jemand angekündigt hatte.
 // Geht ein Aufgaben-Türchen erst ab dieser Stunde raus (oder an seinem Tag gar nicht), gilt die
 // Aufgabe am Folgetag noch einmal. Sonst bliebe nach einem späten Deploy oder einem Ausfall kaum
 // Zeit, sie zu schaffen.
@@ -238,9 +240,30 @@ function verbinde(teile: string[]): string {
     return teile.length <= 1 ? teile.join('') : `${teile.slice(0, -1).join(', ')} und ${teile[teile.length - 1]}`;
 }
 
-// Die Zeile im Spielergebnis, damit niemand über ungewohnte Punkte rätselt.
-export function formatRegelZeile(regel: {titel: string}): string {
-    return `Adventsregel heute: **${regel.titel}**.`;
+// Die Zeile im Spielergebnis, damit niemand über ungewohnte Punkte rätselt: welche Regel gilt und
+// was sie bei DIESEM Spiel verändert hat. Bis 1.110.0 stand nur der Name da, und am 5./6.12. hieß es
+// "es gibt keine Bonuspunkte", obwohl jeder Bonus gebucht war. `wirkung` je Person, ohne Nullen:
+// `ohne` = Änderung des Stands ohne Regel, `mit` = mit Regel (beide mit Untergrenze 0).
+// Steht in einer bearbeiteten Nachricht, also sind <@id> in Ordnung.
+export interface RegelWirkung {userId: string, ohne: number, mit: number}
+export function formatRegelZeile(regel: {titel: string}, wirkung: RegelWirkung[] = []): string {
+    if (wirkung.length === 0) return `Adventsregel heute: **${regel.titel}**, bei diesem Spiel ohne Wirkung.`;
+    return `Adventsregel heute: **${regel.titel}**, dadurch ${wirkung.map(beschreibeWirkung).join(', ')}.`;
+}
+
+// Bei Verlusten nicht "+1" schreiben: wer am Trostpreis- oder Bescherungstag verliert, bekommt keinen
+// Punkt, er verliert nur keinen. "+1" stünde neben einem unveränderten Stand und läse sich wie ein Fehler.
+function punkte(n: number): string {
+    return n === 1 ? '1 Punkt' : `${n} Punkte`;
+}
+function beschreibeWirkung({userId, ohne, mit}: RegelWirkung): string {
+    const wer = `<@${userId}>`;
+    if (ohne < 0) {
+        if (mit === 0) return `${wer} verliert nichts`;
+        if (mit > 0) return `${wer} **+${mit}** statt eines Verlusts`;
+        return `${wer} verliert ${punkte(Math.abs(mit - ohne))} ${mit > ohne ? 'weniger' : 'mehr'}`;
+    }
+    return mit > ohne ? `${wer} **+${mit - ohne}** extra` : `${wer} bekommt ${punkte(ohne - mit)} weniger`;
 }
 
 // Die Zeile im Spielergebnis, wenn jemand einen Stern bekommen hat, mit dem neuen Stand. Steht in
@@ -273,7 +296,7 @@ export function baueTuerchenText(post: TuerchenPost): string {
     const zeilen = [`**Ping-Pong-Adventskalender, Türchen ${tuerchen.nummer}**`, ...besondereZeilen(datum)];
 
     if (tuerchen.nummer === 1) {
-        zeilen.push(`Bis Heiligabend geht hier jeden Morgen um ${TUERCHEN_STUNDE} Uhr ein Türchen auf: unter der `
+        zeilen.push('Bis Heiligabend geht hier jede Nacht um Mitternacht ein Türchen auf: unter der '
             + 'Woche mit einer Aufgabe, die einen Stern bringt, am Wochenende mit einer Regel für alle Spiele. '
             + 'An Heiligabend wird jeder Stern zu einem Punkt in der Dezember-Season, und hier steht, '
             + 'wer die meisten gesammelt hat.');

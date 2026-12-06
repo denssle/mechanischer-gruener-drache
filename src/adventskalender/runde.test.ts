@@ -8,7 +8,7 @@ vi.mock('./adventskalender.service.js', () => ({
 }));
 
 import adventskalenderService from './adventskalender.service.js';
-import {AdventSpiel, NACHHOL_STUNDE, pruefeAufgabe, tuerchenFuer, tuerchenNummer} from './kalender.js';
+import {AdventSpiel, formatRegelZeile, NACHHOL_STUNDE, pruefeAufgabe, tuerchenFuer, tuerchenNummer} from './kalender.js';
 import {starteAdventRunde} from './runde.js';
 
 const spiel: AdventSpiel = {
@@ -39,12 +39,31 @@ describe('starteAdventRunde', () => {
         expect(adventskalenderService.vergibStern).not.toHaveBeenCalled();
     });
 
-    it('wendet an einem Regel-Tag die Regel an und nennt sie', async () => {
-        const runde = starteAdventRunde(spiel, doppeltTag);
+    it('wendet an einem Regel-Tag die Regel an und nennt, was sie bewirkt hat', async () => {
+        const runde = starteAdventRunde({...spiel, punkteVorher: new Map([['a', 5], ['b', 5]])}, doppeltTag);
 
         expect(runde.passeAn('a', 1)).toBe(2);
         expect(runde.passeAn('b', -1)).toBe(-2);
-        expect(await runde.abschluss()).toEqual(['Adventsregel heute: **Doppelt oder nichts**.']);
+        expect(await runde.abschluss()).toEqual(['Adventsregel heute: **Doppelt oder nichts**, dadurch <@a> **+1** extra, <@b> verliert 1 Punkt mehr.']);
+    });
+
+    // Die Untergrenze 0 rechnet die Wirkung mit: b steht bei 1 und verliert ohne Regel 1, mit Regel
+    // ebenfalls nur 1 (nicht 2). Steht die Wirkung nur in der Rechnung, nicht im Stand, wird sie nicht genannt.
+    it('nennt nur Wirkung, die im Stand ankommt', async () => {
+        const runde = starteAdventRunde({...spiel, punkteVorher: new Map([['a', 0], ['b', 1]])}, doppeltTag);
+
+        runde.passeAn('a', 1);
+        runde.passeAn('b', -1);
+
+        expect(await runde.abschluss()).toEqual(['Adventsregel heute: **Doppelt oder nichts**, dadurch <@a> **+1** extra.']);
+    });
+
+    it('sagt, wenn die Regel bei diesem Spiel nichts bewirkt hat', async () => {
+        const runde = starteAdventRunde({...spiel, punkteVorher: new Map([['a', 0], ['b', 0]])}, doppeltTag);
+
+        runde.passeAn('b', -1);
+
+        expect(await runde.abschluss()).toEqual(['Adventsregel heute: **Doppelt oder nichts**, bei diesem Spiel ohne Wirkung.']);
     });
 
     it('vergibt an einem Aufgaben-Tag Sterne mit Stand und Logzeile', async () => {
@@ -91,5 +110,26 @@ describe('starteAdventRunde', () => {
         expect(await starteAdventRunde(spiel, mitspielTag).abschluss()).toEqual([]);
         expect(error).toHaveBeenCalledWith('Fehler beim Vergeben der Adventssterne:', expect.any(Error));
         error.mockRestore();
+    });
+});
+
+describe('formatRegelZeile', () => {
+    // Bescherung und Trostpreis: wer verliert, bekommt keinen Punkt, er verliert nur keinen.
+    it('schreibt bei verhinderten Verlusten "verliert nichts" statt "+1"', () => {
+        expect(formatRegelZeile({titel: 'Bescherung'}, [
+            {userId: 'a', ohne: 1, mit: 2},
+            {userId: 'b', ohne: -1, mit: 0},
+        ])).toBe('Adventsregel heute: **Bescherung**, dadurch <@a> **+1** extra, <@b> verliert nichts.');
+    });
+
+    // Heute von keiner Regel erreicht, aber die Zeile soll auch dann stimmen.
+    it('nennt einen Gewinn statt eines Verlusts und einen verkleinerten Gewinn mit Verb', () => {
+        expect(formatRegelZeile({titel: 'X'}, [{userId: 'b', ohne: -1, mit: 1}, {userId: 'a', ohne: 3, mit: 1}]))
+            .toBe('Adventsregel heute: **X**, dadurch <@b> **+1** statt eines Verlusts, <@a> bekommt 2 Punkte weniger.');
+    });
+
+    it('nennt auch teilweise verhinderte Verluste', () => {
+        expect(formatRegelZeile({titel: 'X'}, [{userId: 'b', ohne: -3, mit: -1}]))
+            .toBe('Adventsregel heute: **X**, dadurch <@b> verliert 2 Punkte weniger.');
     });
 });

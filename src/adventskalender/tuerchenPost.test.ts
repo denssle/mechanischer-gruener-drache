@@ -32,7 +32,7 @@ vi.mock('../services/anzeigename.service.js', () => ({
 import pingPongService from '../services/pingPong.service.js';
 import pingPongHandler from '../handlers/pingPong.handler.js';
 import adventskalenderService from './adventskalender.service.js';
-import {NACHHOL_STUNDE, TUERCHEN_STUNDE, tuerchenNummer} from './kalender.js';
+import {NACHHOL_STUNDE, tuerchenNummer} from './kalender.js';
 import tuerchenPost from './tuerchenPost.js';
 
 const um = (tag: number, stunde: number) => new Date(2026, 11, tag, stunde);
@@ -48,8 +48,8 @@ describe('posteTuerchen', () => {
     });
 
     it('postet das Türchen ohne Ping und merkt sich die Zeit', async () => {
-        const jetzt = um(2, TUERCHEN_STUNDE);
-        vi.mocked(adventskalenderService.getPostZeiten).mockResolvedValue(new Map([[1, um(1, TUERCHEN_STUNDE).getTime()]]));
+        const jetzt = um(2, 0);
+        vi.mocked(adventskalenderService.getPostZeiten).mockResolvedValue(new Map([[1, um(1, 0).getTime()]]));
 
         await tuerchenPost.posteTuerchen(jetzt);
 
@@ -59,8 +59,13 @@ describe('posteTuerchen', () => {
         expect(adventskalenderService.setPostZeit).toHaveBeenCalledWith(2026, 2, jetzt.getTime());
     });
 
-    it('wartet bis zur Türchen-Stunde und postet außerhalb des Advents nichts', async () => {
-        await tuerchenPost.posteTuerchen(um(2, TUERCHEN_STUNDE - 1));
+    // Seit 1.110.1 um Mitternacht, wenn die Regel bzw. Aufgabe des Tages zu gelten beginnt.
+    it('postet gleich nach Mitternacht, außerhalb des Advents nichts', async () => {
+        vi.mocked(adventskalenderService.getPostZeiten).mockResolvedValue(new Map([[1, um(1, 0).getTime()]]));
+        await tuerchenPost.posteTuerchen(new Date(2026, 11, 2, 0, 0, 30));
+        expect(gesendet()).toContain('Türchen 2');
+        kanal.send.mockClear();
+
         await tuerchenPost.posteTuerchen(um(25, 12));
         await tuerchenPost.posteTuerchen(new Date(2026, 6, 1, 12));
         expect(kanal.send).not.toHaveBeenCalled();
@@ -88,8 +93,8 @@ describe('posteTuerchen', () => {
     });
 
     it('holt ein ausgefallenes Aufgaben-Türchen nach und markiert es als heute gepostet', async () => {
-        const jetzt = um(3, TUERCHEN_STUNDE);
-        vi.mocked(adventskalenderService.getPostZeiten).mockResolvedValue(new Map([[1, um(1, TUERCHEN_STUNDE).getTime()]]));
+        const jetzt = um(3, 0);
+        vi.mocked(adventskalenderService.getPostZeiten).mockResolvedValue(new Map([[1, um(1, 0).getTime()]]));
 
         await tuerchenPost.posteTuerchen(jetzt);
 
@@ -106,7 +111,7 @@ describe('posteTuerchen', () => {
             new Map([[1, um(1, NACHHOL_STUNDE + 2).getTime()]]));
         vi.mocked(adventskalenderService.getGeschafft).mockResolvedValue(['7', '8']);
 
-        await tuerchenPost.posteTuerchen(um(2, TUERCHEN_STUNDE));
+        await tuerchenPost.posteTuerchen(um(2, 0));
 
         expect(gesendet()).toContain('Türchen 1 gilt heute auch noch');
         expect(gesendet()).toContain('Türchen 1 geschafft haben bisher: Name7 und Name8.');
@@ -114,7 +119,7 @@ describe('posteTuerchen', () => {
     });
 
     it('sagt bei einem späten Post, dass die Aufgabe morgen noch gilt', async () => {
-        vi.mocked(adventskalenderService.getPostZeiten).mockResolvedValue(new Map([[1, um(1, TUERCHEN_STUNDE).getTime()]]));
+        vi.mocked(adventskalenderService.getPostZeiten).mockResolvedValue(new Map([[1, um(1, 0).getTime()]]));
 
         await tuerchenPost.posteTuerchen(um(2, NACHHOL_STUNDE + 3));
 
@@ -132,7 +137,7 @@ describe('posteTuerchen', () => {
         it('schreibt jedem seine Sterne als Punkte gut und sagt es im Post', async () => {
             const log = vi.spyOn(console, 'log').mockImplementation(() => {});
 
-            await tuerchenPost.posteTuerchen(um(24, TUERCHEN_STUNDE));
+            await tuerchenPost.posteTuerchen(um(24, 0));
 
             expect(pingPongHandler.schreibeGut).toHaveBeenCalledWith('a', 5);
             expect(pingPongHandler.schreibeGut).toHaveBeenCalledWith('b', 2);
@@ -146,7 +151,7 @@ describe('posteTuerchen', () => {
         it('überspringt, wer schon eingelöst hat', async () => {
             vi.mocked(adventskalenderService.markiereEingeloest).mockImplementation(async (_jahr, userId) => userId === 'b');
 
-            await tuerchenPost.posteTuerchen(um(24, TUERCHEN_STUNDE));
+            await tuerchenPost.posteTuerchen(um(24, 0));
 
             expect(pingPongHandler.schreibeGut).toHaveBeenCalledTimes(1);
             expect(pingPongHandler.schreibeGut).toHaveBeenCalledWith('b', 2);
@@ -155,15 +160,14 @@ describe('posteTuerchen', () => {
         it('löst auch ohne Kanal ein', async () => {
             vi.mocked(pingPongService.getKanal).mockResolvedValue(null);
 
-            await tuerchenPost.posteTuerchen(um(24, TUERCHEN_STUNDE));
+            await tuerchenPost.posteTuerchen(um(24, 0));
 
             expect(pingPongHandler.schreibeGut).toHaveBeenCalledTimes(2);
             expect(kanal.send).not.toHaveBeenCalled();
         });
 
-        it('löst vor 6 Uhr, an anderen Tagen und nach dem Post nichts ein', async () => {
-            await tuerchenPost.posteTuerchen(um(24, TUERCHEN_STUNDE - 1));
-            await tuerchenPost.posteTuerchen(um(23, 12));
+        it('löst an anderen Tagen und nach dem Post nichts ein', async () => {
+            await tuerchenPost.posteTuerchen(um(23, 23));
             vi.mocked(adventskalenderService.getPostZeiten).mockResolvedValue(new Map([[24, 1]]));
             await tuerchenPost.posteTuerchen(um(24, 12));
 
@@ -172,7 +176,7 @@ describe('posteTuerchen', () => {
     });
 
     it('holt am 24. nichts mehr nach', async () => {
-        await tuerchenPost.posteTuerchen(um(24, TUERCHEN_STUNDE));
+        await tuerchenPost.posteTuerchen(um(24, 0));
 
         expect(gesendet()).toContain('Endstand');
         expect(gesendet()).not.toContain('Nachgeholt');

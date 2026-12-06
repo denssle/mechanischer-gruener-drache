@@ -2131,6 +2131,18 @@ describe('PingPongHandler', () => {
             expect(content).toContain('Adventsregel heute');
         });
 
+        // Die Zeile zeigt, was gebucht wurde: bei 1 Punkt kostet der letzte Platz (verdoppelt -4) nur 1.
+        // Vorher stand dort "-4 → 0" neben einer Regelzeile mit anderer Zahl.
+        it('zeigt im Rundlauf die gebuchte Änderung, nicht die gerechnete', async () => {
+            scoresInRedis({'1PING_PONG': '1', '2PING_PONG': '1', '3PING_PONG': '1'});
+            advent.doppelt = true;
+
+            const {content} = await pingPongHandler.spieleUndWerteRundlaufAus(['1', '2', '3']);
+
+            expect(content).toContain('**-1** → 0 Punkte');
+            expect(content).not.toContain('**-4**');
+        });
+
         it('übergibt beim Doppel beide Teams und verdoppelt mit der Regel die Punkte', async () => {
             scoresInRedis({'1PING_PONG': '5', '2PING_PONG': '5', '3PING_PONG': '5', '4PING_PONG': '5'});
             advent.doppelt = true;

@@ -10,6 +10,10 @@ import {fehlerFuersLog} from '../services/fehler.service.js';
 // Ergebnis. Was ein Türchen ist, welche Regel gilt und wie Sterne vergeben werden, weiß er nicht.
 // Außerhalb des Advents ist passeAn die Identität und abschluss() leer.
 //
+// Vertrag: passeAn genau EINMAL je Person und Spiel, mit der gesamten Änderung (Bonus und Malus
+// schon eingerechnet), und danach auf 0 begrenzen. Darauf beruht die Regelzeile: sie rechnet die
+// Wirkung aus punkteVorher, ein zweiter Aufruf für dieselbe Person überschriebe den ersten.
+//
 // Bewusst ohne client-Import: pingPong.handler ist über commands/index.js erreichbar (siehe
 // CLAUDE.md, Zirkular-Import-Falle). Der Post mit client liegt in tuerchenPost.ts.
 export interface AdventRunde {
@@ -19,10 +23,21 @@ export interface AdventRunde {
 
 export function starteAdventRunde(spiel: AdventSpiel, jetzt = new Date()): AdventRunde {
     const regel = regelFuer(jetzt);
+    // Was die Regel tatsächlich bewirkt hat, für die Regelzeile. Mit der Untergrenze 0 gerechnet, die
+    // der Ping-Pong-Code nach passeAn anwendet: wer bei 0 steht, verliert am Trostpreis-Tag nichts,
+    // hätte aber auch sonst nichts verloren - das ist keine Wirkung.
+    const wirkung = new Map<string, {ohne: number, mit: number}>();
     return {
-        passeAn: (userId, delta) => passePunkteAn(regel?.id ?? null, delta, kontextFuer(spiel, userId)),
+        passeAn: (userId, delta) => {
+            const angepasst = passePunkteAn(regel?.id ?? null, delta, kontextFuer(spiel, userId));
+            const vorher = spiel.punkteVorher.get(userId) ?? 0;
+            const ohne = Math.max(0, vorher + delta) - vorher;
+            const mit = Math.max(0, vorher + angepasst) - vorher;
+            if (mit !== ohne) wirkung.set(userId, {ohne, mit});
+            return angepasst;
+        },
         abschluss: async () => [
-            ...(regel ? [formatRegelZeile(regel)] : []),
+            ...(regel ? [formatRegelZeile(regel, [...wirkung].map(([userId, w]) => ({userId, ...w})))] : []),
             ...await vergebeSterne(spiel, jetzt),
         ],
     };

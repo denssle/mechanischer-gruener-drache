@@ -3,7 +3,7 @@ import {ADVENTS_AUFGABEN, ADVENTS_REGELN, ADVENTSSONNTAG_ZEILEN, NIKOLAUS_ZEILE}
 import {
     AdventSpiel, adventssonntag, baueTuerchenText, besondereZeilen, formatSternZeile, istAussenseiterSieg,
     istVerlaengert, kontextFuer, mische, NACHHOL_STUNDE, offeneAufgaben, passePunkteAn, pruefeAufgabe,
-    PunkteKontext, regelFuer, STERNE_ZWECK, Tuerchen, TuerchenPost, TUERCHEN_STUNDE, tuerchenFuer, tuerchenNummer,
+    PunkteKontext, regelFuer, STERNE_ZWECK, Tuerchen, TuerchenPost, tuerchenFuer, tuerchenNummer,
 } from './kalender.js';
 
 const dezember = (jahr: number, tag: number, stunde = 12) => new Date(jahr, 11, tag, stunde);
@@ -194,11 +194,11 @@ describe('Nachholen und Verlängern', () => {
 
     it('verlängert eine Aufgabe, deren Post erst ab der Nachhol-Stunde kam', () => {
         expect(istVerlaengert(2026, 1, new Map([[1, ms(1, NACHHOL_STUNDE)]]))).toBe(true);
-        expect(istVerlaengert(2026, 1, new Map([[1, ms(1, TUERCHEN_STUNDE)]]))).toBe(false);
+        expect(istVerlaengert(2026, 1, new Map([[1, ms(1, 0)]]))).toBe(false);
     });
 
     it('verlängert eine nachgeholte Aufgabe (am Folgetag gepostet)', () => {
-        expect(istVerlaengert(2026, 1, new Map([[1, ms(2, TUERCHEN_STUNDE)]]))).toBe(true);
+        expect(istVerlaengert(2026, 1, new Map([[1, ms(2, 0)]]))).toBe(true);
     });
 
     it('verlängert nichts, was nie gepostet wurde, und nichts in den 24. hinein', () => {
@@ -263,13 +263,13 @@ describe('baueTuerchenText', () => {
     const regel: Tuerchen = {nummer: 5, art: 'regel', id: 'doppelt', titel: 'Doppelt oder nichts', text: 'Alles doppelt.'};
     const namen = new Map([['1', 'Anna'], ['2', 'Ben'], ['3', 'Cleo']]);
     const post = (teil: Partial<TuerchenPost>): TuerchenPost => ({
-        tuerchen: aufgabe, datum: dezember(2026, 2, TUERCHEN_STUNDE), gestern: null, gesternGeschafft: null,
+        tuerchen: aufgabe, datum: dezember(2026, 2, 0), gestern: null, gesternGeschafft: null,
         sterne: [], namen, ...teil,
     });
 
     it('erklärt am ersten Tag den Kalender', () => {
-        expect(baueTuerchenText(post({tuerchen: {...aufgabe, nummer: 1}}))).toContain(`um ${TUERCHEN_STUNDE} Uhr`);
-        expect(baueTuerchenText(post({}))).not.toContain(`um ${TUERCHEN_STUNDE} Uhr`);
+        expect(baueTuerchenText(post({tuerchen: {...aufgabe, nummer: 1}}))).toContain('um Mitternacht');
+        expect(baueTuerchenText(post({}))).not.toContain('um Mitternacht');
     });
 
     it('sagt ab dem zweiten Tag, wozu die Sterne da sind', () => {
