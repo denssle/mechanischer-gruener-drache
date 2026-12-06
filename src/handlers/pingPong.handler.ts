@@ -1090,10 +1090,13 @@ class PingPongHandler {
         const zeilen: string[] = [];
         for (let platz = reihenfolge.length - 1; platz >= 0; platz--) {
             const userId = reihenfolge[platz];
-            const delta = advent.passeAn(userId, punkte[platz]);
-            const neuerScore = await this.updateScore(userId, Math.max(0, punkteVorher.get(userId)! + delta));
+            const vorher = punkteVorher.get(userId)!;
+            const neuerScore = await this.updateScore(userId,
+                Math.max(0, vorher + advent.passeAn(userId, punkte[platz])));
 
-            zeilen.push(`${reihenfolge.length - platz}. <@${userId}> **${formatDelta(delta)}** → ${neuerScore} Punkte`);
+            // Was wirklich gebucht wurde, nicht die gerechnete Änderung: wer bei 0 steht, las sonst
+            // "-5 → 0", und an Regel-Tagen widersprach die Zeile der Adventsregel-Zeile darunter.
+            zeilen.push(`${reihenfolge.length - platz}. <@${userId}> **${formatDelta(neuerScore - vorher)}** → ${neuerScore} Punkte`);
         }
 
         // Die Serie richtet sich nach dem Finale: das ist das einzige echte Match im Rundlauf.

@@ -8,9 +8,8 @@ vi.mock('./adventskalender.service.js', () => ({
 }));
 
 import adventskalenderService from './adventskalender.service.js';
-import {AdventSpiel, NACHHOL_STUNDE, pruefeAufgabe, tuerchenFuer, tuerchenNummer} from './kalender.js';
+import {AdventSpiel, formatRegelZeile, NACHHOL_STUNDE, pruefeAufgabe, tuerchenFuer, tuerchenNummer} from './kalender.js';
 import {starteAdventRunde} from './runde.js';
-import {formatRegelZeile} from './kalender.js';
 
 const spiel: AdventSpiel = {
     art: 'duell', teilnehmer: ['a', 'b'], sieger: ['a'], verlierer: ['b'], satz: {sieger: 3, verlierer: 1},
@@ -121,6 +120,12 @@ describe('formatRegelZeile', () => {
             {userId: 'a', ohne: 1, mit: 2},
             {userId: 'b', ohne: -1, mit: 0},
         ])).toBe('Adventsregel heute: **Bescherung**, dadurch <@a> **+1** extra, <@b> verliert nichts.');
+    });
+
+    // Heute von keiner Regel erreicht, aber die Zeile soll auch dann stimmen.
+    it('nennt einen Gewinn statt eines Verlusts und einen verkleinerten Gewinn mit Verb', () => {
+        expect(formatRegelZeile({titel: 'X'}, [{userId: 'b', ohne: -1, mit: 1}, {userId: 'a', ohne: 3, mit: 1}]))
+            .toBe('Adventsregel heute: **X**, dadurch <@b> **+1** statt eines Verlusts, <@a> bekommt 2 Punkte weniger.');
     });
 
     it('nennt auch teilweise verhinderte Verluste', () => {

@@ -56,6 +56,8 @@ bewusst Abgelehntes nach ganz unten (mit Begründung, damit es nicht erneut aufk
   - **Noch zu entscheiden:** (1) Geben wir die Teams vor, oder gründen die Leute sie selbst? (2) Sucht man sich sein Team aus, oder wird man zugewiesen? (3) Muss man in einem Team sein, oder darf man alleine bleiben?
   - **Beim Bau mitdenken:** Verhältnis zu den Doppel-Teams (`/pingpong doppel`) und zu den **Völkern und Klassen** weiter oben, falls beide kommen.
 - [ ] **Redis-Backup auf dem Uberspace einrichten** (Idee vom 2026-11-07): Das Skript `scripts/redis-backup.sh` ist da, der Cron-Eintrag aus `docs/betrieb.md` muss noch auf den Host, und das Zurückspielen ist noch nie geübt worden. Offen: Soll der Dump zusätzlich weg vom Host? Er enthält persönliche Daten, also nicht einfach in den Sync-Ordner.
+- [ ] **Adventskalender: Türchen nicht doppelt posten, wenn Redis kurz weg ist** (Review 2026-12-06): `tuerchenPost.posteTuerchen` sendet erst und setzt danach den Marker (`setPostZeit`). Fällt Redis genau dazwischen aus, sieht der 60-s-Timer kein „gepostet“ und postet das Türchen jede Minute neu, bis Redis wieder da ist. Lösung: Marker vor dem Senden setzen und wieder entfernen, wenn das Senden scheitert (oder mindestens den Fehler laut loggen). Unwahrscheinlich, aber peinlich.
+- [ ] **Adventskalender: Kanaltyp prüfen** (Review 2026-12-06): `tuerchenPost.holeKanal` castet das Ergebnis von `channels.fetch` ungeprüft auf `TextChannel`. Ist als Ping-Pong-Kanal eine Kategorie oder ein Forum gesetzt, scheitert der Post jede Minute mit einer unklaren Meldung. Lösung: `isSendable()` (bzw. `isTextBased()`) prüfen, sonst `null` mit verständlicher Logzeile. Gleich mitprüfen, ob `/config` den Kanaltyp schon beim Setzen einschränkt.
 
 ## Erledigt
 

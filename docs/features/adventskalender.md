@@ -1,6 +1,6 @@
 # Ping-Pong-Adventskalender (seit 2026-12-01, 1.108.0)
 
-Community-Wunsch: ein Adventskalender für Ping-Pong. Vom 1. bis 24. Dezember geht jeden Morgen um 6 Uhr ein Türchen auf, als Post im **Ping-Pong-Kanal** (`/config`, Bereich Ping-Pong, optional).
+Community-Wunsch: ein Adventskalender für Ping-Pong. Vom 1. bis 24. Dezember geht jede Nacht um Mitternacht ein Türchen auf (bis 2026-12-06 um 6 Uhr, siehe unten), als Post im **Ping-Pong-Kanal** (`/config`, Bereich Ping-Pong, optional).
 
 ## Was ein Türchen ist
 - **Werktags eine Aufgabe** („Gewinne ein Taktikduell“, „Verliere knapp 2:3“, …). Wer sie mit einem Spiel schafft, bekommt einen **Stern**, höchstens einen pro Türchen. Die Sterne zählen getrennt von der Season, die Punktewertung bleibt sauber.
@@ -12,7 +12,7 @@ Community-Wunsch: ein Adventskalender für Ping-Pong. Vom 1. bis 24. Dezember ge
 - **An Heiligabend wird jeder Stern zu einem Punkt in der Dezember-Season** (User-Entscheidung). Vorher zählten die Sterne nur für den Endstand, das trieb nur die Spitze an. Mit Punkten zählt jeder Stern für den Dezember-Champion, der am Monatswechsel ohnehin gekürt wird. Ein Werktags-Fleißiger kommt auf höchstens 17 Punkte; der User hält das für unkritisch (Monatssieger lagen schon bei 80 Punkten).
 - Verworfen bzw. offen gelassen: „Adventsmeister“ dauerhaft in der Ruhmeshalle (Anreiz nur für Platz eins), ein Punkt je zwei Sterne.
 - Jeder Post ab Türchen 2 sagt, wozu die Sterne da sind (`STERNE_ZWECK`); am ersten Tag steht es in der Einleitung, am 24. im Endstand („Jeder Stern ist jetzt ein Punkt …“).
-- **Einlösen** (`tuerchenPost.loeseSterneEin`) läuft am 24. ab 6 Uhr **vor** dem Post und **unabhängig vom Kanal** – die Punkte stehen den Leuten auch zu, wenn nichts gepostet wird. Je Person erst markieren (`ADVENTSKALENDER:<jahr>:EINGELOEST`), dann buchen: ein abgebrochener Lauf macht beim nächsten Timer-Lauf weiter, doppelt bedacht wird niemand (im schlimmsten Fall fehlen einer Person die Punkte). Logzeile je Person.
+- **Einlösen** (`tuerchenPost.loeseSterneEin`) läuft am 24. ab Mitternacht **vor** dem Post und **unabhängig vom Kanal** – die Punkte stehen den Leuten auch zu, wenn nichts gepostet wird. Je Person erst markieren (`ADVENTSKALENDER:<jahr>:EINGELOEST`), dann buchen: ein abgebrochener Lauf macht beim nächsten Timer-Lauf weiter, doppelt bedacht wird niemand (im schlimmsten Fall fehlen einer Person die Punkte). Logzeile je Person.
 - Gebucht wird über **`pingPongHandler.schreibeGut(userId, punkte)`** – die einzige Stelle, an der der Kalender in den Ping-Pong-Code greift (Gegenrichtung zu `runde.ts`). Sie läuft über `getScore`/`updateScore`, bedient also beide Speicherorte des Scores. `tuerchenPost.ts` darf `pingPong.handler` importieren, weil es nur von `index.ts` geladen wird.
 - Bis Heiligabend kommen danach keine Sterne mehr dazu: am 24. gibt es keine Aufgabe, und verlängert wird höchstens bis zum 23.
 
@@ -24,6 +24,7 @@ Community-Wunsch: ein Adventskalender für Ping-Pong. Vom 1. bis 24. Dezember ge
 
 ## Fallbacks
 - **Post scheitert:** das Türchen gilt erst als gepostet, wenn `send` geklappt hat. Der nächste Lauf des 60-s-Timers versucht es erneut. Ohne Kanal kein Marker, wird er im Lauf des Tages gesetzt, kommt das Türchen noch.
+- **Um Mitternacht, nicht morgens** (User-Entscheidung 2026-12-06): Regel und Aufgabe gelten ab 00:00, also kommt die Ankündigung auch dann. Vorher ging das Türchen um 6 Uhr auf, und ein Rundlauf um 00:03 bekam den Außenseiter-Bonus des 6.12., bevor ihn jemand kannte. Verworfen: Regel und Aufgabe erst ab dem Post gelten lassen (dann hätte nachts die Regel vom Vortag weitergegolten, die laut Post „bis Mitternacht“ gilt).
 - **Post kommt spät** (ab `NACHHOL_STUNDE`, 12 Uhr, z.B. Deploy am Nachmittag wie am 2026-12-01): die Aufgabe gilt **am Folgetag noch**, der Post sagt das dazu. Grundlage ist der gespeicherte Post-Zeitpunkt je Türchen (`istVerlaengert`).
 - **Ein Tag fällt ganz aus** (Bot down): der nächste Post holt das gestrige Aufgaben-Türchen nach („Nachgeholt: …“), es gilt dann heute noch. Nur das direkt vorherige Türchen, ältere sind verloren; Regel-Tage werden nicht nachgeholt.
 - Verlängert wird höchstens bis zum 23., am 24. steht der Endstand.

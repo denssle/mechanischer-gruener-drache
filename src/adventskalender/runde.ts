@@ -10,6 +10,10 @@ import {fehlerFuersLog} from '../services/fehler.service.js';
 // Ergebnis. Was ein Türchen ist, welche Regel gilt und wie Sterne vergeben werden, weiß er nicht.
 // Außerhalb des Advents ist passeAn die Identität und abschluss() leer.
 //
+// Vertrag: passeAn genau EINMAL je Person und Spiel, mit der gesamten Änderung (Bonus und Malus
+// schon eingerechnet), und danach auf 0 begrenzen. Darauf beruht die Regelzeile: sie rechnet die
+// Wirkung aus punkteVorher, ein zweiter Aufruf für dieselbe Person überschriebe den ersten.
+//
 // Bewusst ohne client-Import: pingPong.handler ist über commands/index.js erreichbar (siehe
 // CLAUDE.md, Zirkular-Import-Falle). Der Post mit client liegt in tuerchenPost.ts.
 export interface AdventRunde {
