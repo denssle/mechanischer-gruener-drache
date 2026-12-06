@@ -1,5 +1,8 @@
 import {describe, it, expect, vi, beforeEach} from 'vitest';
-import {DiscordAPIError, MessageFlags, RESTJSONErrorCodes} from 'discord.js';
+import {DiscordAPIError, HTTPError, MessageFlags, RESTJSONErrorCodes} from 'discord.js';
+
+const discordCode = (code: number) => new DiscordAPIError({code, message: `Code ${code}`}, code, 400, 'POST', 'x', {});
+const http503 = () => new HTTPError(503, 'Service Unavailable', 'POST', 'x', {});
 
 // Namensauflösung ist in anzeigename.service.test.ts geprüft. Hier reicht der gespeicherte Name aus
 // dem user.service-Mock, damit die Ranglisten-Tests ihre gewohnten Namen behalten.
@@ -79,6 +82,8 @@ import redisService from "../services/redis.service.js";
 import userService from "../services/user.service.js";
 import greetingHandler from "./greeting.handler.js";
 import pingPongHandler, {
+    bearbeite,
+    bearbeiteErneut,
     erwaehnteUser,
     meldeBefehlsFehler,
     DUELL_FLAVORS,
@@ -273,7 +278,7 @@ describe('PingPongHandler', () => {
         const mockButton = (customId: string, userId: string) => ({
             customId,
             user: {id: userId},
-            message: {id: 'duell-1'},
+            message: {id: 'duell-1', edit: vi.fn().mockResolvedValue(undefined)},
             update: vi.fn(),
             editReply: vi.fn().mockResolvedValue(undefined),
             reply: vi.fn().mockResolvedValue(undefined),
@@ -422,7 +427,7 @@ describe('PingPongHandler', () => {
             await pingPongHandler.handleDuellButton(interaction);
 
             expect(interaction.update.mock.calls[0][0].components).toEqual([]);
-            expect(interaction.editReply.mock.calls[0][0]).toContain('schiefgelaufen');
+            expect(interaction.editReply.mock.calls[0][0].content).toContain('schiefgelaufen');
         });
 
         it('trägt einen Doppelklick nur einmal aus', async () => {
@@ -801,7 +806,7 @@ describe('PingPongHandler', () => {
         const mockButton = (customId: string, userId: string) => ({
             customId,
             user: {id: userId},
-            message: {id: 'duell-1'},
+            message: {id: 'duell-1', edit: vi.fn().mockResolvedValue(undefined)},
             update: vi.fn(),
             editReply: vi.fn().mockResolvedValue(undefined),
             reply: vi.fn().mockResolvedValue(undefined),
@@ -884,7 +889,7 @@ describe('PingPongHandler', () => {
             await pingPongHandler.handleTaktikButton(interaction);
 
             expect(interaction.update.mock.calls[0][0].components).toEqual([]);
-            expect(interaction.editReply.mock.calls[0][0]).toContain('schiefgelaufen');
+            expect(interaction.editReply.mock.calls[0][0].content).toContain('schiefgelaufen');
         });
 
         it('trägt einen Doppelklick nur einmal aus', async () => {
@@ -1101,13 +1106,14 @@ describe('PingPongHandler', () => {
         const mockCommand = (userId: string) => ({
             user: {id: userId},
             reply: vi.fn().mockResolvedValue({resource: {message: lobbyNachricht}}),
+            fetchReply: vi.fn().mockResolvedValue(lobbyNachricht),
             replied: false,
         } as any);
 
         const mockButton = (customId: string, userId: string, inhalt: string) => ({
             customId,
             user: {id: userId},
-            message: {...lobbyNachricht, content: inhalt},
+            message: {...lobbyNachricht, content: inhalt, edit: vi.fn().mockResolvedValue(undefined)},
             update: vi.fn(),
             editReply: vi.fn().mockResolvedValue(undefined),
             reply: vi.fn().mockResolvedValue(undefined),
@@ -1213,6 +1219,23 @@ describe('PingPongHandler', () => {
         });
 
         describe('handleRundlauf', () => {
+            // discord.js hat nach einem Timeout wiederholt, die erste Antwort war angekommen.
+            it('holt die Lobby nach 40060 nach und trägt sie in die Liste ein, ohne Fehlermeldung', async () => {
+                const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+                const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+                const interaction = mockCommand('111');
+                interaction.reply.mockRejectedValue(discordCode(RESTJSONErrorCodes.InteractionHasAlreadyBeenAcknowledged));
+
+                await pingPongHandler.handleRundlauf(interaction);
+
+                expect(interaction.fetchReply).toHaveBeenCalled();
+                expect(redisService.setSortedSet).toHaveBeenCalledWith('PING_PONG:RUNDLAUF_OFFEN', 'g1:c1:m1', 1_000);
+                expect(interaction.reply).toHaveBeenCalledTimes(1);
+                expect(error).not.toHaveBeenCalled();
+                warn.mockRestore();
+                error.mockRestore();
+            });
+
             it('eröffnet die Lobby mit dem Eröffner an der Platte', async () => {
                 const interaction = mockCommand('111');
 
@@ -1604,7 +1627,27 @@ describe('PingPongHandler', () => {
 
                 expect(interaction.update.mock.calls[0][0].components).toEqual([]);
                 expect(redisService.delete).not.toHaveBeenCalled();
-                expect(interaction.editReply.mock.calls[0][0]).toContain('schiefgelaufen');
+                expect(interaction.editReply.mock.calls[0][0].content).toContain('schiefgelaufen');
+            });
+
+            // 2026-12-05: Klicks um 20:46 scheiterten an 503, gespielt wurde erst um 00:03.
+            it('spielt nach einem 503 trotzdem und schreibt das Ergebnis direkt in die Nachricht', async () => {
+                const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+                vi.mocked(redisService.get).mockResolvedValue('5' as any);
+                vi.mocked(redisService.set).mockImplementation(async (_key: string, value: string) => value as any);
+                const interaction = mockButton('pingpong-rundlauf:starten:111', '111',
+                    lobbyInhalt(['111', '222', '333']));
+                interaction.update.mockRejectedValue(http503());
+
+                await pingPongHandler.handleRundlaufButton(interaction);
+
+                const bearbeitungen = interaction.message.edit.mock.calls.map((aufruf: any[]) => aufruf[0]);
+                expect(bearbeitungen[0]).toEqual(expect.objectContaining({content: 'Der Rundlauf läuft ...', components: []}));
+                expect(bearbeitungen[1].content).toContain('gewinnt den Rundlauf');
+                expect(interaction.editReply).not.toHaveBeenCalled();
+                expect(redisService.set).toHaveBeenCalled();
+                expect(redisService.delete).not.toHaveBeenCalledWith('PING_PONG:SPIEL_START:m1');
+                warn.mockRestore();
             });
 
             it('gibt den Lock frei, wenn schon das Entfernen der Buttons scheitert', async () => {
@@ -1632,7 +1675,7 @@ describe('PingPongHandler', () => {
         const mockButton = (customId: string, userId: string, inhalt: string) => ({
             customId,
             user: {id: userId},
-            message: {id: 'msg-1', content: inhalt},
+            message: {id: 'msg-1', content: inhalt, edit: vi.fn().mockResolvedValue(undefined)},
             update: vi.fn(),
             editReply: vi.fn().mockResolvedValue(undefined),
             reply: vi.fn().mockResolvedValue(undefined),
@@ -1786,19 +1829,21 @@ describe('PingPongHandler', () => {
                 error.mockRestore();
             });
 
-            // 2026-12-05, 20:37: Klick pünktlich, Discord nahm das update zu spät an. Die Ersatz-Antwort
-            // auf den abgelaufenen Token scheiterte mit demselben Code und brachte nur eine zweite Logzeile.
-            it('versucht nach 10062 keine Ersatz-Antwort mehr', async () => {
+            // 2026-12-05, 20:37: Klick pünktlich, Discord nahm das update zu spät an. Bis 1.110.0 war die
+            // Absage dann verloren; jetzt bearbeitet der Bot die Nachricht direkt.
+            it('sagt nach 10062 trotzdem ab, über die Nachricht statt die Interaction', async () => {
+                const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
                 const error = vi.spyOn(console, 'error').mockImplementation(() => {});
                 const interaction = mockButton('pingpong-doppel:abbrechen:111:offen', '111', offenerInhalt(['111']));
-                interaction.update.mockRejectedValueOnce(new DiscordAPIError(
-                    {code: RESTJSONErrorCodes.UnknownInteraction, message: 'Unknown interaction'},
-                    RESTJSONErrorCodes.UnknownInteraction, 404, 'POST', 'x', {}));
+                interaction.update.mockRejectedValueOnce(discordCode(RESTJSONErrorCodes.UnknownInteraction));
 
-                await expect(pingPongHandler.handleDoppelButton(interaction)).resolves.toBeUndefined();
+                await pingPongHandler.handleDoppelButton(interaction);
 
-                expect(error.mock.calls[0][1]).toContain('Discord-Code 10062');
+                expect(interaction.message.edit.mock.calls[0][0].content).toContain('sagt das Doppel ab');
+                expect(interaction.message.edit.mock.calls[0][0].components).toEqual([]);
                 expect(interaction.reply).not.toHaveBeenCalled();
+                expect(error).not.toHaveBeenCalled();
+                warn.mockRestore();
                 error.mockRestore();
             });
 
@@ -1958,7 +2003,7 @@ describe('PingPongHandler', () => {
                 await pingPongHandler.handleDoppelButton(interaction);
 
                 expect(interaction.update.mock.calls[0][0].components).toEqual([]);
-                expect(interaction.editReply.mock.calls[0][0]).toContain('schiefgelaufen');
+                expect(interaction.editReply.mock.calls[0][0].content).toContain('schiefgelaufen');
             });
         });
 
@@ -2163,6 +2208,80 @@ describe('PingPongHandler', () => {
 
             expect(warn.mock.calls[0][0]).toContain('Service Unavailable');
             vi.restoreAllMocks();
+        });
+    });
+
+    describe('Ausweg bei Discord-Aussetzern (bearbeite)', () => {
+        const klick = () => ({
+            customId: 'pingpong-rundlauf:beitreten:111',
+            update: vi.fn().mockResolvedValue(undefined),
+            editReply: vi.fn().mockResolvedValue(undefined),
+            message: {edit: vi.fn().mockResolvedValue(undefined)},
+        }) as any;
+        const inhalt = {content: '<@111> und <@222> an der Platte', components: []};
+        let warn: ReturnType<typeof vi.spyOn>;
+        beforeEach(() => { warn = vi.spyOn(console, 'warn').mockImplementation(() => {}); });
+
+        it('antwortet normal über die Interaction', async () => {
+            const interaction = klick();
+
+            expect(await bearbeite(interaction, inhalt)).toBe('interaction');
+            expect(interaction.message.edit).not.toHaveBeenCalled();
+            warn.mockRestore();
+        });
+
+        it.each([
+            ['10062', () => discordCode(RESTJSONErrorCodes.UnknownInteraction)],
+            ['503', http503],
+            ['Zeitüberschreitung', () => Object.assign(new Error('This operation was aborted'), {name: 'AbortError'})],
+        ])('bearbeitet nach %s die Nachricht direkt, mit denselben Freigaben', async (_fall, fehler) => {
+            const interaction = klick();
+            interaction.update.mockRejectedValue(fehler());
+
+            expect(await bearbeite(interaction, inhalt)).toBe('nachricht');
+            expect(interaction.message.edit).toHaveBeenCalledWith({...inhalt, allowedMentions: {users: ['111', '222']}});
+            expect(warn.mock.calls[0][0]).toContain('pingpong-rundlauf:beitreten');
+            warn.mockRestore();
+        });
+
+        // Die erste Antwort war angekommen; ein zweites Bearbeiten wäre unnötig, aber editReply ginge
+        // nicht mehr (discord.js hält die Interaction für unbeantwortet).
+        it('nimmt 40060 als angekommen und lenkt weitere Änderungen auf die Nachricht', async () => {
+            const interaction = klick();
+            interaction.update.mockRejectedValue(discordCode(RESTJSONErrorCodes.InteractionHasAlreadyBeenAcknowledged));
+
+            expect(await bearbeite(interaction, inhalt)).toBe('nachricht');
+            expect(interaction.message.edit).not.toHaveBeenCalled();
+            warn.mockRestore();
+        });
+
+        it('reicht andere Fehler weiter, ohne auszuweichen', async () => {
+            const interaction = klick();
+            interaction.update.mockRejectedValue(discordCode(RESTJSONErrorCodes.MissingPermissions));
+
+            await expect(bearbeite(interaction, inhalt)).rejects.toBeInstanceOf(DiscordAPIError);
+            expect(interaction.message.edit).not.toHaveBeenCalled();
+            warn.mockRestore();
+        });
+
+        it('schreibt nach dem Ausweg auch Folgeänderungen direkt in die Nachricht', async () => {
+            const interaction = klick();
+
+            await bearbeiteErneut(interaction, 'nachricht', 'Ergebnis');
+
+            expect(interaction.editReply).not.toHaveBeenCalled();
+            expect(interaction.message.edit).toHaveBeenCalledWith({content: 'Ergebnis', components: [], allowedMentions: {users: []}});
+            warn.mockRestore();
+        });
+
+        it('weicht aus, wenn editReply an einem Aussetzer scheitert', async () => {
+            const interaction = klick();
+            interaction.editReply.mockRejectedValue(http503());
+
+            await bearbeiteErneut(interaction, 'interaction', inhalt);
+
+            expect(interaction.message.edit).toHaveBeenCalledWith({...inhalt, allowedMentions: {users: ['111', '222']}});
+            warn.mockRestore();
         });
     });
 });
