@@ -1,5 +1,5 @@
 import {describe, it, expect, vi, afterEach} from 'vitest';
-import {DiscordAPIError, RESTJSONErrorCodes} from 'discord.js';
+import {DiscordAPIError, HTTPError, RESTJSONErrorCodes} from 'discord.js';
 import {beschreibeFehler, fehlerFuersLog, holeOderWarne, istAntwortVerbraucht, warneUndWeiter} from './fehler.service.js';
 
 function discordFehler(code: number, message: string, inhalt: string): DiscordAPIError {
@@ -35,6 +35,15 @@ describe('fehlerFuersLog', () => {
         const fuersLog = fehlerFuersLog(discordFehler(10062, 'Unknown interaction', 'geheimer Nachrichtentext'));
 
         expect(fuersLog).toBe('Unknown interaction (Discord-Code 10062, HTTP 404)');
+    });
+
+    // 2026-12-05: Discords 503 kam als HTTPError und landete samt Stacktrace und requestBody im Log.
+    it('kürzt auch einen HTTPError ohne Discord-Code', () => {
+        const fehler = new HTTPError(503, 'Service Unavailable', 'POST', 'https://discord.com/api/v10/x',
+            {files: [], body: {content: 'geheimer Nachrichtentext'}});
+
+        expect(fehlerFuersLog(fehler)).toBe('Service Unavailable (HTTP 503)');
+        expect(beschreibeFehler(fehler)).not.toContain('geheim');
     });
 
     // Ein Programmfehler soll mit Stacktrace im Log landen, sonst sucht man ihn blind.
