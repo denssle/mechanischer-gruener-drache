@@ -1,4 +1,4 @@
-import {DiscordAPIError} from 'discord.js';
+import {DiscordAPIError, HTTPError} from 'discord.js';
 
 // Kurzbeschreibung eines Fehlers fürs (persistierte) Log: Meldung plus Discord-Code und HTTP-Status,
 // daran lässt sich ablesen, WAS schiefging (10007 = Mitglied unbekannt, 50001 = kein Zugriff, …).
@@ -9,6 +9,11 @@ export function beschreibeFehler(error: unknown): string {
     if (error instanceof DiscordAPIError) {
         return `${error.message} (Discord-Code ${error.code}, HTTP ${error.status})`;
     }
+    // Antworten ohne Discord-Fehlercode (503 & Co. bei Discord-Störungen) kommen als HTTPError und
+    // tragen den requestBody ebenso mit.
+    if (error instanceof HTTPError) {
+        return `${error.message} (HTTP ${error.status})`;
+    }
     if (error instanceof Error) {
         return error.message;
     }
@@ -16,10 +21,10 @@ export function beschreibeFehler(error: unknown): string {
 }
 
 // Für console.error an Stellen, die auch echte Programmfehler fangen (Auffangnetze, catch-Blöcke der
-// Button-Handler): ein DiscordAPIError wird zur Kurzbeschreibung, alles andere bleibt das
+// Button-Handler): ein DiscordAPIError oder HTTPError wird zur Kurzbeschreibung, alles andere bleibt das
 // Fehlerobjekt - bei einem TypeError will man den Stacktrace in /config/logs sehen.
 export function fehlerFuersLog(error: unknown): unknown {
-    return error instanceof DiscordAPIError ? beschreibeFehler(error) : error;
+    return error instanceof DiscordAPIError || error instanceof HTTPError ? beschreibeFehler(error) : error;
 }
 
 // Ob eine Ersatz-Antwort auf dieselbe Interaction noch Sinn hat. Nein bei 40060 (Discord hat schon
