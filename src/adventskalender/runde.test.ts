@@ -39,12 +39,31 @@ describe('starteAdventRunde', () => {
         expect(adventskalenderService.vergibStern).not.toHaveBeenCalled();
     });
 
-    it('wendet an einem Regel-Tag die Regel an und nennt sie', async () => {
-        const runde = starteAdventRunde(spiel, doppeltTag);
+    it('wendet an einem Regel-Tag die Regel an und nennt, was sie bewirkt hat', async () => {
+        const runde = starteAdventRunde({...spiel, punkteVorher: new Map([['a', 5], ['b', 5]])}, doppeltTag);
 
         expect(runde.passeAn('a', 1)).toBe(2);
         expect(runde.passeAn('b', -1)).toBe(-2);
-        expect(await runde.abschluss()).toEqual(['Adventsregel heute: **Doppelt oder nichts**.']);
+        expect(await runde.abschluss()).toEqual(['Adventsregel heute: **Doppelt oder nichts**, dadurch <@a> **+1**, <@b> **-1**.']);
+    });
+
+    // Die Untergrenze 0 rechnet die Wirkung mit: b steht bei 1 und verliert ohne Regel 1, mit Regel
+    // ebenfalls nur 1 (nicht 2). Steht die Wirkung nur in der Rechnung, nicht im Stand, wird sie nicht genannt.
+    it('nennt nur Wirkung, die im Stand ankommt', async () => {
+        const runde = starteAdventRunde({...spiel, punkteVorher: new Map([['a', 0], ['b', 1]])}, doppeltTag);
+
+        runde.passeAn('a', 1);
+        runde.passeAn('b', -1);
+
+        expect(await runde.abschluss()).toEqual(['Adventsregel heute: **Doppelt oder nichts**, dadurch <@a> **+1**.']);
+    });
+
+    it('sagt, wenn die Regel bei diesem Spiel nichts bewirkt hat', async () => {
+        const runde = starteAdventRunde({...spiel, punkteVorher: new Map([['a', 0], ['b', 0]])}, doppeltTag);
+
+        runde.passeAn('b', -1);
+
+        expect(await runde.abschluss()).toEqual(['Adventsregel heute: **Doppelt oder nichts**, bei diesem Spiel ohne Wirkung.']);
     });
 
     it('vergibt an einem Aufgaben-Tag Sterne mit Stand und Logzeile', async () => {

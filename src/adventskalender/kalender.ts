@@ -238,9 +238,15 @@ function verbinde(teile: string[]): string {
     return teile.length <= 1 ? teile.join('') : `${teile.slice(0, -1).join(', ')} und ${teile[teile.length - 1]}`;
 }
 
-// Die Zeile im Spielergebnis, damit niemand über ungewohnte Punkte rätselt.
-export function formatRegelZeile(regel: {titel: string}): string {
-    return `Adventsregel heute: **${regel.titel}**.`;
+// Die Zeile im Spielergebnis, damit niemand über ungewohnte Punkte rätselt: welche Regel gilt und
+// was sie bei DIESEM Spiel verändert hat. Bis 1.110.0 stand nur der Name da, und am 5./6.12. hieß es
+// "es gibt keine Bonuspunkte", obwohl jeder Bonus gebucht war. `wirkung`: je Person, um wie viel der
+// neue Stand durch die Regel anders ist als ohne (Untergrenze 0 schon eingerechnet), ohne Nullen.
+// Steht in einer bearbeiteten Nachricht, also sind <@id> in Ordnung.
+export function formatRegelZeile(regel: {titel: string}, wirkung: {userId: string, punkte: number}[] = []): string {
+    if (wirkung.length === 0) return `Adventsregel heute: **${regel.titel}**, bei diesem Spiel ohne Wirkung.`;
+    const liste = wirkung.map(({userId, punkte}) => `<@${userId}> **${punkte > 0 ? '+' : ''}${punkte}**`);
+    return `Adventsregel heute: **${regel.titel}**, dadurch ${liste.join(', ')}.`;
 }
 
 // Die Zeile im Spielergebnis, wenn jemand einen Stern bekommen hat, mit dem neuen Stand. Steht in
