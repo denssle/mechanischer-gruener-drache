@@ -240,13 +240,27 @@ function verbinde(teile: string[]): string {
 
 // Die Zeile im Spielergebnis, damit niemand über ungewohnte Punkte rätselt: welche Regel gilt und
 // was sie bei DIESEM Spiel verändert hat. Bis 1.110.0 stand nur der Name da, und am 5./6.12. hieß es
-// "es gibt keine Bonuspunkte", obwohl jeder Bonus gebucht war. `wirkung`: je Person, um wie viel der
-// neue Stand durch die Regel anders ist als ohne (Untergrenze 0 schon eingerechnet), ohne Nullen.
+// "es gibt keine Bonuspunkte", obwohl jeder Bonus gebucht war. `wirkung` je Person, ohne Nullen:
+// `ohne` = Änderung des Stands ohne Regel, `mit` = mit Regel (beide mit Untergrenze 0).
 // Steht in einer bearbeiteten Nachricht, also sind <@id> in Ordnung.
-export function formatRegelZeile(regel: {titel: string}, wirkung: {userId: string, punkte: number}[] = []): string {
+export interface RegelWirkung {userId: string, ohne: number, mit: number}
+export function formatRegelZeile(regel: {titel: string}, wirkung: RegelWirkung[] = []): string {
     if (wirkung.length === 0) return `Adventsregel heute: **${regel.titel}**, bei diesem Spiel ohne Wirkung.`;
-    const liste = wirkung.map(({userId, punkte}) => `<@${userId}> **${punkte > 0 ? '+' : ''}${punkte}**`);
-    return `Adventsregel heute: **${regel.titel}**, dadurch ${liste.join(', ')}.`;
+    return `Adventsregel heute: **${regel.titel}**, dadurch ${wirkung.map(beschreibeWirkung).join(', ')}.`;
+}
+
+// Bei Verlusten nicht "+1" schreiben: wer am Trostpreis- oder Bescherungstag verliert, bekommt keinen
+// Punkt, er verliert nur keinen. "+1" stünde neben einem unveränderten Stand und läse sich wie ein Fehler.
+function punkte(n: number): string {
+    return n === 1 ? '1 Punkt' : `${n} Punkte`;
+}
+function beschreibeWirkung({userId, ohne, mit}: RegelWirkung): string {
+    const wer = `<@${userId}>`;
+    if (ohne < 0) {
+        if (mit >= 0) return `${wer} verliert nichts`;
+        return mit > ohne ? `${wer} verliert ${punkte(ohne - mit)} weniger` : `${wer} verliert ${punkte(ohne - mit)} mehr`;
+    }
+    return mit > ohne ? `${wer} **+${mit - ohne}** extra` : `${wer} ${punkte(ohne - mit)} weniger`;
 }
 
 // Die Zeile im Spielergebnis, wenn jemand einen Stern bekommen hat, mit dem neuen Stand. Steht in

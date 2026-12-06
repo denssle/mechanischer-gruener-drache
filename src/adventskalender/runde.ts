@@ -22,17 +22,18 @@ export function starteAdventRunde(spiel: AdventSpiel, jetzt = new Date()): Adven
     // Was die Regel tatsächlich bewirkt hat, für die Regelzeile. Mit der Untergrenze 0 gerechnet, die
     // der Ping-Pong-Code nach passeAn anwendet: wer bei 0 steht, verliert am Trostpreis-Tag nichts,
     // hätte aber auch sonst nichts verloren - das ist keine Wirkung.
-    const wirkung = new Map<string, number>();
+    const wirkung = new Map<string, {ohne: number, mit: number}>();
     return {
         passeAn: (userId, delta) => {
             const angepasst = passePunkteAn(regel?.id ?? null, delta, kontextFuer(spiel, userId));
             const vorher = spiel.punkteVorher.get(userId) ?? 0;
-            const unterschied = Math.max(0, vorher + angepasst) - Math.max(0, vorher + delta);
-            if (unterschied !== 0) wirkung.set(userId, (wirkung.get(userId) ?? 0) + unterschied);
+            const ohne = Math.max(0, vorher + delta) - vorher;
+            const mit = Math.max(0, vorher + angepasst) - vorher;
+            if (mit !== ohne) wirkung.set(userId, {ohne, mit});
             return angepasst;
         },
         abschluss: async () => [
-            ...(regel ? [formatRegelZeile(regel, [...wirkung].map(([userId, punkte]) => ({userId, punkte})))] : []),
+            ...(regel ? [formatRegelZeile(regel, [...wirkung].map(([userId, w]) => ({userId, ...w})))] : []),
             ...await vergebeSterne(spiel, jetzt),
         ],
     };

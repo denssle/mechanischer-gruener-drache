@@ -10,6 +10,7 @@ vi.mock('./adventskalender.service.js', () => ({
 import adventskalenderService from './adventskalender.service.js';
 import {AdventSpiel, NACHHOL_STUNDE, pruefeAufgabe, tuerchenFuer, tuerchenNummer} from './kalender.js';
 import {starteAdventRunde} from './runde.js';
+import {formatRegelZeile} from './kalender.js';
 
 const spiel: AdventSpiel = {
     art: 'duell', teilnehmer: ['a', 'b'], sieger: ['a'], verlierer: ['b'], satz: {sieger: 3, verlierer: 1},
@@ -44,7 +45,7 @@ describe('starteAdventRunde', () => {
 
         expect(runde.passeAn('a', 1)).toBe(2);
         expect(runde.passeAn('b', -1)).toBe(-2);
-        expect(await runde.abschluss()).toEqual(['Adventsregel heute: **Doppelt oder nichts**, dadurch <@a> **+1**, <@b> **-1**.']);
+        expect(await runde.abschluss()).toEqual(['Adventsregel heute: **Doppelt oder nichts**, dadurch <@a> **+1** extra, <@b> verliert 1 Punkt mehr.']);
     });
 
     // Die Untergrenze 0 rechnet die Wirkung mit: b steht bei 1 und verliert ohne Regel 1, mit Regel
@@ -55,7 +56,7 @@ describe('starteAdventRunde', () => {
         runde.passeAn('a', 1);
         runde.passeAn('b', -1);
 
-        expect(await runde.abschluss()).toEqual(['Adventsregel heute: **Doppelt oder nichts**, dadurch <@a> **+1**.']);
+        expect(await runde.abschluss()).toEqual(['Adventsregel heute: **Doppelt oder nichts**, dadurch <@a> **+1** extra.']);
     });
 
     it('sagt, wenn die Regel bei diesem Spiel nichts bewirkt hat', async () => {
@@ -110,5 +111,20 @@ describe('starteAdventRunde', () => {
         expect(await starteAdventRunde(spiel, mitspielTag).abschluss()).toEqual([]);
         expect(error).toHaveBeenCalledWith('Fehler beim Vergeben der Adventssterne:', expect.any(Error));
         error.mockRestore();
+    });
+});
+
+describe('formatRegelZeile', () => {
+    // Bescherung und Trostpreis: wer verliert, bekommt keinen Punkt, er verliert nur keinen.
+    it('schreibt bei verhinderten Verlusten "verliert nichts" statt "+1"', () => {
+        expect(formatRegelZeile({titel: 'Bescherung'}, [
+            {userId: 'a', ohne: 1, mit: 2},
+            {userId: 'b', ohne: -1, mit: 0},
+        ])).toBe('Adventsregel heute: **Bescherung**, dadurch <@a> **+1** extra, <@b> verliert nichts.');
+    });
+
+    it('nennt auch teilweise verhinderte Verluste', () => {
+        expect(formatRegelZeile({titel: 'X'}, [{userId: 'b', ohne: -3, mit: -1}]))
+            .toBe('Adventsregel heute: **X**, dadurch <@b> verliert 2 Punkte weniger.');
     });
 });
