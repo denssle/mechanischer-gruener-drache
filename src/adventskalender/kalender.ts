@@ -258,7 +258,7 @@ function beschreibeWirkung({userId, ohne, mit}: RegelWirkung): string {
     const wer = `<@${userId}>`;
     if (ohne < 0) {
         if (mit >= 0) return `${wer} verliert nichts`;
-        return mit > ohne ? `${wer} verliert ${punkte(ohne - mit)} weniger` : `${wer} verliert ${punkte(ohne - mit)} mehr`;
+        return `${wer} verliert ${punkte(Math.abs(mit - ohne))} ${mit > ohne ? 'weniger' : 'mehr'}`;
     }
     return mit > ohne ? `${wer} **+${mit - ohne}** extra` : `${wer} ${punkte(ohne - mit)} weniger`;
 }
