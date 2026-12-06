@@ -6,7 +6,6 @@ import {
     ChatInputCommandInteraction,
     Client,
     DiscordAPIError,
-    InteractionUpdateOptions,
     Message,
     MessageFlags,
     MessageMentionOptions,
@@ -18,7 +17,10 @@ import pingPongService, {PING_PONG_KEYS} from "../services/pingPong.service.js";
 // Nur für das persönliche Morgengruß-Emoji in der Bestenliste. greeting.handler nutzt client
 // ausschließlich in Methodenkörpern - die Zirkular-Import-Falle greift also nicht.
 import greetingHandler, {emojiFuerNachricht} from "./greeting.handler.js";
-import {fehlerFuersLog, istAntwortVerbraucht, warneUndWeiter} from "../services/fehler.service.js";
+import {
+    beschreibeFehler, fehlerFuersLog, istAntwortVerbraucht, istDiscordAussetzer, istSchonBeantwortet, warneUndWeiter,
+} from "../services/fehler.service.js";
+import {interaktionsKennung} from "../services/verspaetung.service.js";
 import {starteAdventRunde} from "../adventskalender/runde.js";
 import {AdventSpiel, Spielart} from "../adventskalender/kalender.js";
 import {holeAnzeigenamen, UNBEKANNTER_NAME} from "../services/anzeigename.service.js";
@@ -46,9 +48,56 @@ function haengeAn(zeilen: string[]): string {
     return zeilen.length > 0 ? `\n${zeilen.join('\n')}` : '';
 }
 
+// Was eine Ping-Pong-Nachricht nach einer Bearbeitung zeigt.
+type PingPongInhalt = {content: string, components: ActionRowBuilder<ButtonBuilder>[]};
+
+// Auf welchem Weg die Nachricht bearbeitet wurde. Nur über die Interaction ist sie danach auch über
+// editReply erreichbar; nach dem Ausweg (siehe bearbeite) gilt die Interaction für discord.js als
+// unbeantwortet, und jede weitere Änderung muss ebenfalls über die Nachricht laufen.
+export type Antwortweg = 'interaction' | 'nachricht';
+
 // Jede Bearbeitung einer Ping-Pong-Nachricht läuft hierüber, siehe erwaehnteUser.
-function bearbeite(interaction: ButtonInteraction, inhalt: InteractionUpdateOptions & {content: string}) {
-    return interaction.update({...inhalt, allowedMentions: erwaehnteUser(inhalt.content)});
+//
+// Ausweg bei Discord-Aussetzern (seit 1.110.0): die Antwort auf einen Klick muss binnen 3 s bei
+// Discord sein. Kam der Klick zu spät an (10062) oder antwortet Discord mit 5xx bzw. gar nicht, ging
+// der Klick bisher verloren - kein Beitritt, kein Start (2026-12-05: ein Rundlauf um 20:46 kam erst
+// um 00:03 zustande). Jetzt bearbeitet der Bot seine eigene Nachricht direkt, das hat keine Frist.
+// Wer geklickt hat, sieht trotzdem "Interaktion fehlgeschlagen", aber der Klick zählt.
+// 40060 heißt: die erste Antwort war doch angekommen (discord.js hat nur wiederholt), es ist alles da.
+export async function bearbeite(interaction: ButtonInteraction, inhalt: PingPongInhalt): Promise<Antwortweg> {
+    const mitFreigabe = {...inhalt, allowedMentions: erwaehnteUser(inhalt.content)};
+    try {
+        await interaction.update(mitFreigabe);
+        return 'interaction';
+    } catch (error) {
+        if (istSchonBeantwortet(error)) {
+            console.warn(`Ping-Pong: Klick-Antwort (${interaktionsKennung(interaction)}) kam trotz Fehler an: ${beschreibeFehler(error)}`);
+            return 'nachricht';
+        }
+        if (!istDiscordAussetzer(error)) throw error;
+        console.warn(`Ping-Pong: Klick-Antwort (${interaktionsKennung(interaction)}) gescheitert, `
+            + `bearbeite die Nachricht direkt: ${beschreibeFehler(error)}`);
+        await interaction.message.edit(mitFreigabe);
+        return 'nachricht';
+    }
+}
+
+// Jede weitere Änderung nach bearbeite (Ergebnis, Hinweis): auf dem Weg, den bearbeite genommen
+// hat. Scheitert editReply an einem Aussetzer, ebenfalls direkt über die Nachricht.
+export async function bearbeiteErneut(interaction: ButtonInteraction, weg: Antwortweg, inhalt: PingPongInhalt | string) {
+    const voll = typeof inhalt === 'string' ? {content: inhalt, components: []} : inhalt;
+    const mitFreigabe = {...voll, allowedMentions: erwaehnteUser(voll.content)};
+    if (weg === 'interaction') {
+        try {
+            await interaction.editReply(mitFreigabe);
+            return;
+        } catch (error) {
+            if (!istDiscordAussetzer(error)) throw error;
+            console.warn(`Ping-Pong: Ergebnis (${interaktionsKennung(interaction)}) nicht über die Interaction `
+                + `zustellbar, bearbeite die Nachricht direkt: ${beschreibeFehler(error)}`);
+        }
+    }
+    await interaction.message.edit(mitFreigabe);
 }
 
 // Der catch-Block aller Ping-Pong-Slash-Befehle: eine Logzeile (Discord-Fehler kurz, Programmfehler
@@ -737,6 +786,15 @@ class PingPongHandler {
                 await this.merkeOffenenRundlauf(lobby);
             }
         } catch (error) {
+            // Die Lobby steht (discord.js hat nach einem Timeout nur wiederholt, siehe
+            // istSchonBeantwortet), es fehlt nur ihr Eintrag für /pingpong rundlaeufe.
+            if (istSchonBeantwortet(error)) {
+                console.warn(`Ping-Pong: Rundlauf-Lobby kam trotz Fehler an, hole sie nach: ${beschreibeFehler(error)}`);
+                const lobby = await interaction.fetchReply()
+                    .catch(warneUndWeiter('Ping-Pong: Rundlauf-Lobby nicht nachladbar, sie fehlt in /pingpong rundlaeufe'));
+                if (lobby) await this.merkeOffenenRundlauf(lobby);
+                return;
+            }
             await meldeBefehlsFehler(interaction, 'Fehler beim Eröffnen des Ping-Pong-Rundlaufs:', error, 'Es gab einen Fehler beim Ausführen des Befehls.');
         }
     }
@@ -980,8 +1038,9 @@ class PingPongHandler {
             return interaction.reply({content: texte.belegt, flags: MessageFlags.Ephemeral});
         }
 
+        let weg: Antwortweg;
         try {
-            await bearbeite(interaction, {content: texte.laeuft, components: []});
+            weg = await bearbeite(interaction, {content: texte.laeuft, components: []});
         } catch (error) {
             await redisService.delete(lock);
             throw error;
@@ -989,16 +1048,22 @@ class PingPongHandler {
 
         await nachButtons?.();
 
+        let ergebnis: {content: string, components: []};
         try {
-            const ergebnis = await auswerten();
-            await interaction.editReply({...ergebnis, allowedMentions: erwaehnteUser(ergebnis.content)});
+            ergebnis = await auswerten();
         } catch (error) {
             console.error('Fehler beim Auswerten eines Ping-Pong-Spiels:', fehlerFuersLog(error));
-            await interaction.editReply(
+            await bearbeiteErneut(interaction, weg,
                 'Beim Auswerten ist etwas schiefgelaufen, das Spiel ist beendet. '
                 + 'Ein Teil der Punkte kann schon gebucht sein.'
             ).catch(warneUndWeiter('Ping-Pong: Hinweis auf gescheiterte Auswertung nicht zustellbar'));
+            return;
         }
+
+        // Gebucht ist ab hier alles. Scheitert nur die Anzeige, darf das nicht wie eine gescheiterte
+        // Auswertung aussehen (bis 1.110.0 stand dann "Ein Teil der Punkte kann schon gebucht sein").
+        await bearbeiteErneut(interaction, weg, ergebnis)
+            .catch(warneUndWeiter(`Ping-Pong: Ergebnis (${interaktionsKennung(interaction)}) gebucht, aber nicht anzeigbar`));
     }
 
     // Spielt die Runde durch, schreibt die Punkte fort und baut die Ergebnisnachricht. Getrennt von

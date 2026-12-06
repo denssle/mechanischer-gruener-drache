@@ -38,6 +38,23 @@ export function istAntwortVerbraucht(error: unknown): boolean {
         && ANTWORT_VERBRAUCHT_CODES.includes(error.code);
 }
 
+// 40060: Discord hat für diese Interaction schon eine Antwort angenommen. Kommt das beim ersten
+// eigenen Versuch, hat discord.js nach einem Timeout erneut gesendet und der erste Versuch war
+// angekommen - die Antwort steht also, nur discord.js weiß es nicht (replied bleibt false).
+export function istSchonBeantwortet(error: unknown): boolean {
+    return error instanceof DiscordAPIError && error.code === 40060;
+}
+
+// Ein Aussetzer auf Discords Seite, nach dem sich eine Klick-Antwort lohnt, die nicht über die
+// Interaction läuft (message.edit hat keine 3-Sekunden-Frist): 10062 (Klick kam zu spät an oder die
+// Antwort zu spät durch), 5xx und Zeitüberschreitung (discord.js hat schon wiederholt). Bei 5xx und
+// Timeout ist offen, ob die erste Antwort doch ankam; das Bearbeiten mit demselben Inhalt schadet nicht.
+export function istDiscordAussetzer(error: unknown): boolean {
+    if (error instanceof DiscordAPIError) return error.code === 10062;
+    if (error instanceof HTTPError) return error.status >= 500;
+    return error instanceof Error && error.name === 'AbortError';
+}
+
 // Für `.catch(...)` an Stellen, die einen Fehler bewusst nicht weiterreichen (Ersatz-Antwort nach
 // einem schon geloggten Fehler, Kanal nicht abrufbar, …): der Ablauf geht mit `null` weiter, aber
 // der Grund landet im Log, statt still zu verschwinden. `kontext` sagt, was nicht ging und was

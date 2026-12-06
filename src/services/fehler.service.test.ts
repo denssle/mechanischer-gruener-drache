@@ -1,6 +1,9 @@
 import {describe, it, expect, vi, afterEach} from 'vitest';
 import {DiscordAPIError, HTTPError, RESTJSONErrorCodes} from 'discord.js';
-import {beschreibeFehler, fehlerFuersLog, holeOderWarne, istAntwortVerbraucht, warneUndWeiter} from './fehler.service.js';
+import {
+    beschreibeFehler, fehlerFuersLog, holeOderWarne, istAntwortVerbraucht, istDiscordAussetzer, istSchonBeantwortet,
+    warneUndWeiter,
+} from './fehler.service.js';
 
 function discordFehler(code: number, message: string, inhalt: string): DiscordAPIError {
     return new DiscordAPIError(
@@ -105,5 +108,26 @@ describe('istAntwortVerbraucht', () => {
         expect(istAntwortVerbraucht(discordFehler(50001, 'Missing Access', 'egal'))).toBe(false);
         expect(istAntwortVerbraucht(new Error('Redis kaputt'))).toBe(false);
         expect(istAntwortVerbraucht(undefined)).toBe(false);
+    });
+});
+
+describe('istDiscordAussetzer / istSchonBeantwortet', () => {
+    const http = (status: number) => new HTTPError(status, 'x', 'POST', 'x', {});
+
+    it('erkennt die Aussetzer, nach denen sich das direkte Bearbeiten lohnt', () => {
+        expect(istDiscordAussetzer(discordFehler(RESTJSONErrorCodes.UnknownInteraction, 'Unknown interaction', ''))).toBe(true);
+        expect(istDiscordAussetzer(http(503))).toBe(true);
+        expect(istDiscordAussetzer(Object.assign(new Error('aborted'), {name: 'AbortError'}))).toBe(true);
+    });
+
+    it('lässt Fehler durch, die beim direkten Bearbeiten genauso kämen', () => {
+        expect(istDiscordAussetzer(discordFehler(50013, 'Missing Permissions', ''))).toBe(false);
+        expect(istDiscordAussetzer(http(400))).toBe(false);
+        expect(istDiscordAussetzer(new Error('Redis kaputt'))).toBe(false);
+    });
+
+    it('erkennt 40060 als schon beantwortet, sonst nichts', () => {
+        expect(istSchonBeantwortet(discordFehler(RESTJSONErrorCodes.InteractionHasAlreadyBeenAcknowledged, 'x', ''))).toBe(true);
+        expect(istSchonBeantwortet(discordFehler(RESTJSONErrorCodes.UnknownInteraction, 'x', ''))).toBe(false);
     });
 });
