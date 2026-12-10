@@ -86,7 +86,7 @@ import pingPongHandler, {
     bearbeiteErneut,
     erwaehnteUser,
     meldeBefehlsFehler,
-    DUELL_FLAVORS,
+    DUELL_FLAVOR_POOLS,
     entscheideTaktik,
     formatDoppelZeilen,
     loseTeams,
@@ -100,6 +100,7 @@ import pingPongHandler, {
     MIN_SERIE,
     parseTeilnehmer,
     randomDuellFlavor,
+    waehleZufaellig,
     rundlaufListenEintrag,
     rundlaufPunkte,
     spieleDuell,
@@ -137,10 +138,37 @@ describe('PingPongHandler', () => {
     });
 
     describe('Flavor-Text', () => {
-        it('randomDuellFlavor liefert immer eine Zeile aus DUELL_FLAVORS', () => {
+        it('randomDuellFlavor wählt den Pool nach dem Spielstand', () => {
             for (let i = 0; i < 50; i++) {
-                expect(DUELL_FLAVORS).toContain(randomDuellFlavor());
+                expect(DUELL_FLAVOR_POOLS.zuNull).toContain(randomDuellFlavor(0));
+                expect(DUELL_FLAVOR_POOLS.klar).toContain(randomDuellFlavor(1));
+                expect(DUELL_FLAVOR_POOLS.knapp).toContain(randomDuellFlavor(2));
             }
+        });
+
+        it('waehleZufaellig liefert nie zweimal hintereinander dieselbe Zeile', () => {
+            const liste = ['a', 'b', 'c'];
+            let vorher = waehleZufaellig(liste);
+            for (let i = 0; i < 200; i++) {
+                const jetzt = waehleZufaellig(liste);
+                expect(liste).toContain(jetzt);
+                expect(jetzt).not.toBe(vorher);
+                vorher = jetzt;
+            }
+        });
+
+        it('waehleZufaellig trifft jeden Eintrag einmal, auch den letzten', () => {
+            // Der Index-Sprung über den zuletzt gewählten darf den letzten Eintrag nicht aushungern.
+            const liste = ['a', 'b', 'c', 'd'];
+            const gesehen = new Set<string>();
+            for (let i = 0; i < 500; i++) gesehen.add(waehleZufaellig(liste));
+            expect(gesehen).toEqual(new Set(liste));
+        });
+
+        it('waehleZufaellig kommt mit einem einzigen Eintrag aus', () => {
+            const liste = ['nur'];
+            expect(waehleZufaellig(liste)).toBe('nur');
+            expect(waehleZufaellig(liste)).toBe('nur');
         });
     });
 
@@ -225,9 +253,16 @@ describe('PingPongHandler', () => {
             expect(formatAnsage(false, 'user-a', true)).toBeNull();
         });
 
-        it('formuliert erfüllte und blamierte Ansage', () => {
-            expect(formatAnsage(true, 'user-a', true)).toContain('Ansage erfüllt');
-            expect(formatAnsage(true, 'user-a', false)).toContain('Große Klappe');
+        it('nennt bei erfüllter und blamierter Ansage Person und Punkte, egal welche Fassung', () => {
+            for (let i = 0; i < 20; i++) {
+                const erfuellt = formatAnsage(true, 'user-a', true);
+                expect(erfuellt).toContain('<@user-a>');
+                expect(erfuellt).toContain('**+1**');
+
+                const geplatzt = formatAnsage(true, 'user-a', false);
+                expect(geplatzt).toContain('<@user-a>');
+                expect(geplatzt).toContain('**-1**');
+            }
         });
     });
 
@@ -316,7 +351,7 @@ describe('PingPongHandler', () => {
             await pingPongHandler.handleDuellButton(interaction);
 
             expect(interaction.update).toHaveBeenCalledWith(expect.objectContaining({
-                content: expect.stringContaining('lehnt die Herausforderung'),
+                content: expect.stringMatching(/<@user-b>.*<@user-a>/),
                 components: [],
             }));
             expect(redisService.set).not.toHaveBeenCalled();
@@ -362,7 +397,7 @@ describe('PingPongHandler', () => {
             // 10 + 1 (Sieg) + 1 (erfüllte Ansage)
             expect(redisService.set).toHaveBeenCalledWith('user-aPING_PONG', '12');
             expect(redisService.set).toHaveBeenCalledWith('user-bPING_PONG', '3');
-            expect(interaction.editReply.mock.calls[0][0].content).toContain('Ansage erfüllt');
+            expect(interaction.editReply.mock.calls[0][0].content).toMatch(/<@user-a>.*\*\*\+1\*\* Punkt extra/);
         });
 
         it('zieht dem Herausforderer bei blamierter Ansage einen zweiten Punkt ab', async () => {
@@ -375,7 +410,7 @@ describe('PingPongHandler', () => {
             // 10 - 1 (Niederlage) - 1 (blamierte Ansage) = 8
             expect(redisService.set).toHaveBeenCalledWith('user-aPING_PONG', '8');
             expect(redisService.set).toHaveBeenCalledWith('user-bPING_PONG', '5');
-            expect(interaction.editReply.mock.calls[0][0].content).toContain('Große Klappe');
+            expect(interaction.editReply.mock.calls[0][0].content).toMatch(/<@user-a>.*\*\*-1\*\* Punkt zusätzlich/);
         });
 
         it('spielt auch mit dem Ansage-Malus niemanden ins Minus', async () => {
@@ -1839,7 +1874,7 @@ describe('PingPongHandler', () => {
 
                 await pingPongHandler.handleDoppelButton(interaction);
 
-                expect(interaction.message.edit.mock.calls[0][0].content).toContain('sagt das Doppel ab');
+                expect(interaction.message.edit.mock.calls[0][0].content).toMatch(/<@111>.*das Doppel/);
                 expect(interaction.message.edit.mock.calls[0][0].components).toEqual([]);
                 expect(interaction.reply).not.toHaveBeenCalled();
                 expect(error).not.toHaveBeenCalled();

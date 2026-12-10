@@ -24,6 +24,17 @@ import {interaktionsKennung} from "../services/verspaetung.service.js";
 import {starteAdventRunde} from "../adventskalender/runde.js";
 import {AdventSpiel, Spielart} from "../adventskalender/kalender.js";
 import {holeAnzeigenamen, UNBEKANNTER_NAME} from "../services/anzeigename.service.js";
+import {
+    ABLEHNUNGEN,
+    ABSAGEN,
+    ANSAGE_ERFUELLT,
+    ANSAGE_GEPLATZT,
+    DUELL_FLAVORS_ALLGEMEIN,
+    DUELL_FLAVORS_KLAR,
+    DUELL_FLAVORS_KNAPP,
+    DUELL_FLAVORS_ZU_NULL,
+    TAKTIK_FLAVORS
+} from "../data/pingpongTexte.js";
 
 // Nach jeder Herausforderung darf man erst nach Ablauf dieser Zeit wieder aufschlagen -
 // verhindert, dass jemand den halben Server in Serie herausfordert.
@@ -175,8 +186,8 @@ export function formatAnsage(istAnsageDuell: boolean, herausfordererId: string, 
     if (!istAnsageDuell) return null;
 
     return herausfordererGewinnt
-        ? `Ansage erfüllt: <@${herausfordererId}> hatte den eigenen Sieg angekündigt – **+${ANSAGE_BONUS}** Punkt extra.`
-        : `Große Klappe: <@${herausfordererId}> hatte den eigenen Sieg angekündigt – **-${ANSAGE_MALUS}** Punkt zusätzlich.`;
+        ? waehleZufaellig(ANSAGE_ERFUELLT)(`<@${herausfordererId}>`, ANSAGE_BONUS)
+        : waehleZufaellig(ANSAGE_GEPLATZT)(`<@${herausfordererId}>`, ANSAGE_MALUS);
 }
 
 // Siegesserie: laufender Zähler pro User (hoch bei Sieg, weg bei Niederlage) plus die längste
@@ -186,18 +197,33 @@ export function formatAnsage(istAnsageDuell: boolean, herausfordererId: string, 
 // Test die Grenze an derselben Zahl prüft, statt sie abzuschreiben.
 export const MIN_SERIE = 2;
 
-// Abschluss-Zeilen fürs Duell, aus Sicht des Siegers formuliert (der Handler setzt die Namen davor).
-// Exportiert + getestet, damit die Auswahl abgesichert ist.
-export const DUELL_FLAVORS = [
-    'Der letzte Ball landet unerreichbar in der Ecke.',
-    'Ein Schmetterball zum Schluss – Spiel, Satz, Sieg.',
-    'Der entscheidende Aufschlag sitzt.',
-    'Der Ballwechsel zieht sich, dann fällt der Punkt.',
-    'Ein Netzroller entscheidet das Match.',
-];
+// Zufällige Zeile aus einer Liste, aber nie zweimal hintereinander dieselbe: bei viel Ping-Pong
+// fällt eine Wiederholung direkt untereinander sofort auf. Gemerkt wird pro Liste (Identität des
+// Arrays), deshalb sind die gemischten Pools unten feste Konstanten statt jedes Mal neu gebaut.
+// Pro Prozess - nach einem Neustart darf es einmal doppelt kommen. Exportiert + getestet.
+const zuletztGewaehlt = new WeakMap<readonly unknown[], number>();
 
-export function randomDuellFlavor(): string {
-    return DUELL_FLAVORS[Math.floor(Math.random() * DUELL_FLAVORS.length)];
+export function waehleZufaellig<T>(liste: readonly T[]): T {
+    const letzter = liste.length > 1 ? zuletztGewaehlt.get(liste) : undefined;
+    let index = Math.floor(Math.random() * (liste.length - (letzter === undefined ? 0 : 1)));
+    if (letzter !== undefined && index >= letzter) index++;
+    zuletztGewaehlt.set(liste, index);
+    return liste[index];
+}
+
+// Abschluss-Zeilen fürs Ergebnis, nach Spielstand: allgemeine plus die zum Abstand passenden
+// (3:0, 3:1, 3:2). Texte in data/pingpongTexte.ts. Exportiert + getestet.
+export const DUELL_FLAVOR_POOLS = {
+    zuNull: [...DUELL_FLAVORS_ALLGEMEIN, ...DUELL_FLAVORS_ZU_NULL],
+    klar: [...DUELL_FLAVORS_ALLGEMEIN, ...DUELL_FLAVORS_KLAR],
+    knapp: [...DUELL_FLAVORS_ALLGEMEIN, ...DUELL_FLAVORS_KNAPP],
+} as const;
+
+export function randomDuellFlavor(verliererPunkte: number): string {
+    const pool = verliererPunkte <= 0 ? DUELL_FLAVOR_POOLS.zuNull
+        : verliererPunkte >= POINTS_TO_WIN - 1 ? DUELL_FLAVOR_POOLS.knapp
+            : DUELL_FLAVOR_POOLS.klar;
+    return waehleZufaellig(pool);
 }
 
 // Simuliert das Match: Ballwechsel für Ballwechsel 50/50, bis einer POINTS_TO_WIN erreicht.
@@ -561,7 +587,7 @@ class PingPongHandler {
 
             if (aktion === 'ablehnen') {
                 return await bearbeite(interaction, {
-                    content: `<@${gegnerId}> lehnt die Herausforderung von <@${herausfordererId}> ab. Kein Duell heute.`,
+                    content: waehleZufaellig(ABLEHNUNGEN)(`<@${gegnerId}>`, `<@${herausfordererId}>`),
                     components: []
                 });
             }
@@ -607,7 +633,7 @@ class PingPongHandler {
 
         return {
             content: `**<@${siegerId}> gewinnt ${satz} gegen <@${verliererId}>.**\n`
-                + `${randomDuellFlavor()}\n`
+                + `${randomDuellFlavor(Math.min(herausfordererPunkte, gegnerPunkte))}\n`
                 + (ansageZeile ? `${ansageZeile}\n` : '')
                 + punkteZeile
                 + (serienZeile ? `\n${serienZeile}` : '')
@@ -704,7 +730,7 @@ class PingPongHandler {
 
             if (gegnerAktion === 'ablehnen') {
                 return await bearbeite(interaction, {
-                    content: `<@${gegnerId}> lehnt die Herausforderung von <@${herausfordererId}> ab. Kein Duell heute.`,
+                    content: waehleZufaellig(ABLEHNUNGEN)(`<@${gegnerId}>`, `<@${herausfordererId}>`),
                     components: []
                 });
             }
@@ -751,9 +777,11 @@ class PingPongHandler {
 
         const entscheidung = ausgang === 'gleich'
             ? `Dieselbe Aktion – der Ballwechsel entscheidet, ${herausfordererGewinnt ? herausfordererPunkte : gegnerPunkte}:`
-                + `${herausfordererGewinnt ? gegnerPunkte : herausfordererPunkte} für <@${siegerId}>.`
+                + `${herausfordererGewinnt ? gegnerPunkte : herausfordererPunkte} für <@${siegerId}>. `
+                + randomDuellFlavor(Math.min(herausfordererPunkte, gegnerPunkte))
             : `**${TAKTIK_LABELS[herausfordererGewinnt ? herausfordererAktion : gegnerAktion]}** `
-                + `übertrumpft **${TAKTIK_LABELS[herausfordererGewinnt ? gegnerAktion : herausfordererAktion]}**.`;
+                + `übertrumpft **${TAKTIK_LABELS[herausfordererGewinnt ? gegnerAktion : herausfordererAktion]}**. `
+                + waehleZufaellig(TAKTIK_FLAVORS[herausfordererGewinnt ? herausfordererAktion : gegnerAktion]);
 
         return {
             content: `${wahlZeile}\n`
@@ -949,7 +977,7 @@ class PingPongHandler {
                     });
                 }
                 await bearbeite(interaction, {
-                    content: `<@${eroeffnerId}> sagt den Rundlauf ab. Die Platte bleibt heute leer.`,
+                    content: waehleZufaellig(ABSAGEN)(`<@${eroeffnerId}>`, 'den Rundlauf'),
                     components: []
                 });
                 return await this.vergissOffenenRundlauf(interaction.message);
@@ -1113,7 +1141,7 @@ class PingPongHandler {
         return {
             content: `**<@${siegerId}> gewinnt den Rundlauf.**\n`
                 + `Im Finale gegen <@${finalVerliererId}> steht es am Ende ${finalSatz.siegerPunkte}:${finalSatz.verliererPunkte}. `
-                + `${randomDuellFlavor()}\n\n`
+                + `${randomDuellFlavor(finalSatz.verliererPunkte)}\n\n`
                 + zeilen.join('\n')
                 + (serienZeile ? `\n\n${serienZeile}` : '')
                 + (adventZeilen.length > 0 ? `\n\n${adventZeilen.join('\n')}` : '')
@@ -1238,7 +1266,7 @@ class PingPongHandler {
                     });
                 }
                 return await bearbeite(interaction, {
-                    content: `<@${eroeffnerId}> sagt das Doppel ab. Die Platte bleibt heute leer.`,
+                    content: waehleZufaellig(ABSAGEN)(`<@${eroeffnerId}>`, 'das Doppel'),
                     components: []
                 });
             }
@@ -1394,7 +1422,7 @@ class PingPongHandler {
         return {
             content: (gelost ? `Das Los stellt die Teams: ${team(team1)} gegen ${team(team2)}.\n` : '')
                 + `**${team(sieger)} gewinnen ${satz} gegen ${team(verlierer)}.**\n`
-                + `${randomDuellFlavor()}\n`
+                + `${randomDuellFlavor(Math.min(herausfordererPunkte, gegnerPunkte))}\n`
                 + `Punkte: ${punkte.join(' · ')}`
                 + (serienZeilen.length > 0 ? `\n${serienZeilen.join('\n')}` : '')
                 + haengeAn(await advent.abschluss()),
