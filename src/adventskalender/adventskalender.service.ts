@@ -27,6 +27,10 @@ class AdventskalenderService {
         await redisService.setHashField(KEYS.gepostet(jahr), String(nummer), String(zeit));
     }
 
+    async entfernePostZeit(jahr: number, nummer: number): Promise<void> {
+        await redisService.deleteHashField(KEYS.gepostet(jahr), String(nummer));
+    }
+
     // Ein Stern je Person und Türchen. Liefert den neuen Stand, oder null, wenn die Person das Türchen
     // schon hatte. Erst der Marker, dann der Zähler: scheitert der zweite Schritt, fehlt höchstens
     // ein Stern, es gibt nie zwei.

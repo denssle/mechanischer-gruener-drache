@@ -4,6 +4,7 @@ vi.mock('../services/redis.service.js', () => ({
     default: {
         getHashAll: vi.fn(),
         setHashField: vi.fn(),
+        deleteHashField: vi.fn(),
         addToSet: vi.fn(),
         getSetMembers: vi.fn(),
         incrementSortedSet: vi.fn(),
@@ -23,6 +24,12 @@ describe('adventskalenderService', () => {
 
         expect(redisService.getHashAll).toHaveBeenCalledWith('ADVENTSKALENDER:2026:GEPOSTET');
         expect(redisService.setHashField).toHaveBeenCalledWith('ADVENTSKALENDER:2026:GEPOSTET', '4', '3000');
+    });
+
+    // Der Schlüssel steht auch im Logtext von tuerchenPost.gibMarkerFrei, zum Löschen von Hand.
+    it('entfernt eine Post-Zeit wieder', async () => {
+        await adventskalenderService.entfernePostZeit(2026, 4);
+        expect(redisService.deleteHashField).toHaveBeenCalledWith('ADVENTSKALENDER:2026:GEPOSTET', '4');
     });
 
     it('vergibt einen Stern je Türchen nur einmal und liefert den neuen Stand', async () => {
