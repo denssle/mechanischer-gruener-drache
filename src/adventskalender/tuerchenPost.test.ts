@@ -1,6 +1,10 @@
 import {describe, it, expect, vi, beforeEach} from 'vitest';
 
-const kanal = vi.hoisted(() => ({send: vi.fn(async (_nachricht: {content: string, allowedMentions: unknown}) => ({}))}));
+const kanal = vi.hoisted(() => ({
+    type: 0,
+    isSendable: vi.fn(() => true),
+    send: vi.fn(async (_nachricht: {content: string, allowedMentions: unknown}) => ({})),
+}));
 
 vi.mock('../client.js', () => ({
     default: {
@@ -15,6 +19,7 @@ vi.mock('./adventskalender.service.js', () => ({
     default: {
         getPostZeiten: vi.fn(),
         setPostZeit: vi.fn(),
+        entfernePostZeit: vi.fn(),
         getGeschafft: vi.fn(),
         getSterne: vi.fn(),
         markiereEingeloest: vi.fn(),
@@ -85,11 +90,59 @@ describe('posteTuerchen', () => {
         expect(adventskalenderService.setPostZeit).not.toHaveBeenCalled();
     });
 
+    // Review 2026-12-06: fiel Redis zwischen Senden und Markieren aus, kam das Türchen doppelt.
+    it('markiert vor dem Senden', async () => {
+        vi.mocked(adventskalenderService.getPostZeiten).mockResolvedValue(new Map([[1, um(1, 0).getTime()]]));
+        vi.mocked(adventskalenderService.setPostZeit).mockImplementationOnce(async () => {
+            expect(kanal.send).not.toHaveBeenCalled();
+        });
+        await tuerchenPost.posteTuerchen(um(2, 12));
+        expect(adventskalenderService.setPostZeit).toHaveBeenCalledTimes(1);
+        expect(kanal.send).toHaveBeenCalledTimes(1);
+    });
+
+    it('sendet nicht, wenn sich das Türchen nicht markieren lässt', async () => {
+        vi.mocked(adventskalenderService.setPostZeit).mockRejectedValueOnce(new Error('Redis weg'));
+        await expect(tuerchenPost.posteTuerchen(um(2, 12))).rejects.toThrow('Redis weg');
+        expect(kanal.send).not.toHaveBeenCalled();
+    });
+
     // Fallback: der nächste Timer-Lauf versucht es erneut.
-    it('setzt keinen Marker, wenn das Senden scheitert', async () => {
+    it('gibt den Marker wieder frei, wenn das Senden scheitert', async () => {
         kanal.send.mockRejectedValueOnce(new Error('Discord weg'));
         await expect(tuerchenPost.posteTuerchen(um(2, 12))).rejects.toThrow('Discord weg');
+        expect(adventskalenderService.entfernePostZeit).toHaveBeenCalledWith(2026, 2);
+    });
+
+    it('gibt beim Nachholen beide Marker frei, wenn das Senden scheitert', async () => {
+        vi.mocked(adventskalenderService.getPostZeiten).mockResolvedValue(new Map([[1, um(1, 0).getTime()]]));
+        kanal.send.mockRejectedValueOnce(new Error('Discord weg'));
+        await expect(tuerchenPost.posteTuerchen(um(3, 0))).rejects.toThrow('Discord weg');
+        expect(adventskalenderService.entfernePostZeit).toHaveBeenCalledWith(2026, 3);
+        expect(adventskalenderService.entfernePostZeit).toHaveBeenCalledWith(2026, 2);
+    });
+
+    it('sagt im Log, was zu tun ist, wenn der Marker nach gescheitertem Senden hängen bleibt', async () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        kanal.send.mockRejectedValueOnce(new Error('Discord weg'));
+        vi.mocked(adventskalenderService.entfernePostZeit).mockRejectedValueOnce(new Error('Redis weg'));
+
+        // Der ursprüngliche Fehler geht weiter nach oben, nicht der beim Aufräumen.
+        await expect(tuerchenPost.posteTuerchen(um(2, 12))).rejects.toThrow('Discord weg');
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('Feld 2 aus ADVENTSKALENDER:2026:GEPOSTET löschen'));
+        error.mockRestore();
+    });
+
+    it('postet nicht in einen Kanal, in den man nicht schreiben kann', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        kanal.isSendable.mockReturnValueOnce(false);
+
+        await tuerchenPost.posteTuerchen(um(2, 12));
+
+        expect(kanal.send).not.toHaveBeenCalled();
         expect(adventskalenderService.setPostZeit).not.toHaveBeenCalled();
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('kein Kanal zum Schreiben'));
+        warn.mockRestore();
     });
 
     it('holt ein ausgefallenes Aufgaben-Türchen nach und markiert es als heute gepostet', async () => {

@@ -1,10 +1,10 @@
-import {TextChannel} from 'discord.js';
+import {SendableChannels} from 'discord.js';
 import client from '../client.js';
 import config from '../../config.json' with {type: 'json'};
 import pingPongService from '../services/pingPong.service.js';
 import adventskalenderService from './adventskalender.service.js';
 import {baueTuerchenText, LETZTES_TUERCHEN, tuerchenFuer, tuerchenNummer, istVerlaengert} from './kalender.js';
-import {holeOderWarne} from '../services/fehler.service.js';
+import {beschreibeFehler, holeOderWarne} from '../services/fehler.service.js';
 import {holeAnzeigenamen} from '../services/anzeigename.service.js';
 import pingPongHandler from '../handlers/pingPong.handler.js';
 
@@ -56,11 +56,34 @@ class TuerchenPost {
             sterne,
             namen,
         });
-        await kanal.send({content: text, allowedMentions: {parse: []}});
 
-        await adventskalenderService.setPostZeit(jahr, tuerchen.nummer, jetzt.getTime());
-        // Ein nachgeholtes Türchen gilt ab jetzt als heute gepostet - und damit heute noch.
-        if (nachholen) await adventskalenderService.setPostZeit(jahr, gesternAufgabe.nummer, jetzt.getTime());
+        // Erst markieren, dann senden: fiele Redis zwischen Senden und Markieren aus, käme das Türchen
+        // beim nächsten Timer-Lauf ein zweites Mal. Scheitert das Senden, wird der Marker wieder
+        // entfernt, der nächste Lauf versucht es erneut. Ein nachgeholtes Türchen gilt ab jetzt als
+        // heute gepostet - und damit heute noch.
+        const nummern = nachholen ? [tuerchen.nummer, gesternAufgabe.nummer] : [tuerchen.nummer];
+        for (const nummer of nummern) await adventskalenderService.setPostZeit(jahr, nummer, jetzt.getTime());
+
+        try {
+            await kanal.send({content: text, allowedMentions: {parse: []}});
+        } catch (error) {
+            await this.gibMarkerFrei(jahr, nummern);
+            throw error;
+        }
+    }
+
+    // Lässt sich der Marker nach einem gescheiterten Post nicht entfernen, gilt das Türchen als
+    // gepostet, ohne es zu sein. Das kann nur ein Mensch reparieren, deshalb steht im Log, was zu tun ist.
+    private async gibMarkerFrei(jahr: number, nummern: number[]): Promise<void> {
+        for (const nummer of nummern) {
+            try {
+                await adventskalenderService.entfernePostZeit(jahr, nummer);
+            } catch (error) {
+                console.error(`Adventskalender: Türchen ${nummer} wurde nicht gepostet, gilt aber als gepostet `
+                    + `(Marker ließ sich nicht entfernen: ${beschreibeFehler(error)}). `
+                    + `Zum Nachholen Feld ${nummer} aus ADVENTSKALENDER:${jahr}:GEPOSTET löschen.`);
+            }
+        }
     }
 
     // An Heiligabend wird jeder Stern zu einem Punkt in der Season. Erst markieren, dann buchen: bricht
@@ -73,11 +96,20 @@ class TuerchenPost {
         }
     }
 
-    private async holeKanal(): Promise<TextChannel | null> {
+    // /config lässt nur Text- und Ankündigungskanäle zu. Die Prüfung hier ist die zweite Linie, falls
+    // doch etwas anderes in Redis steht: lieber eine klare Logzeile als ein Fehler beim Senden.
+    private async holeKanal(): Promise<SendableChannels | null> {
         const kanalId = await pingPongService.getKanal();
         if (!kanalId) return null;
-        return await holeOderWarne(client.channels.fetch(kanalId),
-            `Ping-Pong-Kanal ${kanalId} nicht abrufbar, Adventstürchen wird zurückgestellt`) as TextChannel | null;
+        const kanal = await holeOderWarne(client.channels.fetch(kanalId),
+            `Ping-Pong-Kanal ${kanalId} nicht abrufbar, Adventstürchen wird zurückgestellt`);
+        if (!kanal) return null;
+        if (!kanal.isSendable()) {
+            console.warn(`Ping-Pong-Kanal ${kanalId} ist kein Kanal zum Schreiben (Typ ${kanal.type}), `
+                + 'Adventstürchen wird zurückgestellt. In /config einen Textkanal wählen.');
+            return null;
+        }
+        return kanal;
     }
 }
 
