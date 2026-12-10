@@ -15,7 +15,7 @@ Discord-Bot für den Community-Server von [Legend of the Green Dragon (LotGD)](h
 - src/server/ – Webhook Server (Twitch EventSub) + Web-Konfigurationsseite
 - src/types/ – Interfaces und Types
 - src/adventskalender/ – **Ausnahme von der Schichtung:** der Ping-Pong-Adventskalender liegt gekapselt in einem eigenen Ordner (Inhalte, Logik, Redis, Post). Ping-Pong spricht ihn nur über `runde.ts` an, siehe [Adventskalender](docs/features/adventskalender.md)
-- src/data/ – reine Datenlisten (Tipps/Nettigkeiten, Geburtstags-Glückwünsche, Camp-Stufen, Emoji-Kurznamen – nur wegen ihrer Länge ausgelagert, nicht vorschnell erweitern)
+- src/data/ – reine Datenlisten (Tipps/Nettigkeiten, Geburtstags-Glückwünsche, Camp-Stufen, Emoji-Kurznamen, Ping-Pong-Texte – nur wegen ihrer Länge ausgelagert, nicht vorschnell erweitern)
 - scripts/ – CI-/Lokal-Skripte (Twitch-Integrationstest, Config-Vorschau, Modul-API-Test), kompiliert nach `dist-scripts/` (kein ts-node, siehe Deployment), dazu `redis-backup.sh` für den Host
 - docs/features/ – Detail-Doku je Feature (siehe „Feature-Dokumentation" unten); neue Features bekommen dort eine eigene Datei + eine Zeile im Index, **nicht** einen neuen Abschnitt hier
 - TODO.md – offene Ideen + Historie erledigter/verworfener Punkte (seit 2026-08-01 aus der README ausgelagert; ältere Notizen hier sagen noch „war README-Todo" – gemeint ist diese Datei)
