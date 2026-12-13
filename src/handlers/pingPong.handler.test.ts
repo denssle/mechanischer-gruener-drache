@@ -103,7 +103,6 @@ import pingPongHandler, {
     MIN_SERIE,
     parseTeilnehmer,
     randomDuellFlavor,
-    waehleZufaellig,
     rundlaufListenEintrag,
     rundlaufPunkte,
     spieleDuell,
@@ -150,31 +149,6 @@ describe('PingPongHandler', () => {
                 expect(DUELL_FLAVOR_POOLS.klar).toContain(randomDuellFlavor(1));
                 expect(DUELL_FLAVOR_POOLS.knapp).toContain(randomDuellFlavor(2));
             }
-        });
-
-        it('waehleZufaellig liefert nie zweimal hintereinander dieselbe Zeile', () => {
-            const liste = ['a', 'b', 'c'];
-            let vorher = waehleZufaellig(liste);
-            for (let i = 0; i < 200; i++) {
-                const jetzt = waehleZufaellig(liste);
-                expect(liste).toContain(jetzt);
-                expect(jetzt).not.toBe(vorher);
-                vorher = jetzt;
-            }
-        });
-
-        it('waehleZufaellig trifft jeden Eintrag einmal, auch den letzten', () => {
-            // Der Index-Sprung über den zuletzt gewählten darf den letzten Eintrag nicht aushungern.
-            const liste = ['a', 'b', 'c', 'd'];
-            const gesehen = new Set<string>();
-            for (let i = 0; i < 500; i++) gesehen.add(waehleZufaellig(liste));
-            expect(gesehen).toEqual(new Set(liste));
-        });
-
-        it('waehleZufaellig kommt mit einem einzigen Eintrag aus', () => {
-            const liste = ['nur'];
-            expect(waehleZufaellig(liste)).toBe('nur');
-            expect(waehleZufaellig(liste)).toBe('nur');
         });
     });
 
@@ -2349,8 +2323,8 @@ describe('PingPongHandler', () => {
 
             const {content} = await pingPongHandler.werteDuellAus('111', '222', false);
 
-            expect(content).toContain('Neu freigeschaltet für <@111>: **Aufschlag**, **Zu null**');
-            expect(content).not.toContain('Neu freigeschaltet für <@222>');
+            expect(content).toMatch(/<@111>[^\n]*\*\*Aufschlag\*\*, \*\*Zu null\*\*/);
+            expect(redisService.addToSet).not.toHaveBeenCalledWith('PING_PONG:ERFOLGE:222', expect.anything());
             expect(redisService.addToSet).toHaveBeenCalledWith('PING_PONG:ERFOLGE:111', 'duell-sieg');
             vi.mocked(Math.random).mockRestore();
         });
@@ -2361,7 +2335,8 @@ describe('PingPongHandler', () => {
 
             const {content} = await pingPongHandler.werteDuellAus('111', '222', false);
 
-            expect(content).not.toContain('Neu freigeschaltet');
+            expect(content).not.toContain('**Aufschlag**');
+            expect(content).not.toContain('**Zu null**');
             vi.mocked(Math.random).mockRestore();
         });
 
@@ -2373,7 +2348,7 @@ describe('PingPongHandler', () => {
             const {content} = await pingPongHandler.werteDuellAus('111', '222', false);
 
             expect(content).toContain('**<@111> gewinnt 3:0 gegen <@222>.**');
-            expect(content).not.toContain('Neu freigeschaltet');
+            expect(content).not.toContain('**Aufschlag**');
             expect(error).toHaveBeenCalledWith(expect.stringContaining('Erfolge für 111'), expect.any(Error));
             error.mockRestore();
             vi.mocked(Math.random).mockRestore();
@@ -2402,8 +2377,8 @@ describe('PingPongHandler', () => {
 
             const {content} = await pingPongHandler.spieleUndWerteDoppelAus(['1', '2'], ['3', '4'], false);
 
-            expect(content).toContain('Neu freigeschaltet für <@1>: **Teamgeist**');
-            expect(content).toContain('Neu freigeschaltet für <@2>: **Teamgeist**');
+            expect(content).toMatch(/<@1>[^\n]*\*\*Teamgeist\*\*/);
+            expect(content).toMatch(/<@2>[^\n]*\*\*Teamgeist\*\*/);
             vi.mocked(Math.random).mockRestore();
         });
     });

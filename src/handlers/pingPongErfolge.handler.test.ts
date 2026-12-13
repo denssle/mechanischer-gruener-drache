@@ -9,6 +9,7 @@ vi.mock('../services/pingPong.service.js', () => ({
 }));
 
 import pingPongService from '../services/pingPong.service.js';
+import {ERFOLGE_KOMPLETT, ERFOLGE_LEER, FREISCHALTUNGEN} from '../data/pingpongTexte.js';
 import {
     ERFOLGE,
     ErfolgsAnlass,
@@ -21,6 +22,10 @@ import {
 const anlass = (felder: Partial<ErfolgsAnlass> = {}): ErfolgsAnlass => ({
     userId: '111', art: 'duell', gewonnen: true, satz: {eigene: 3, gegner: 1}, punkteNachher: 1, ...felder,
 });
+// Der Wortlaut der Freischalt-Zeile wechselt; jede Fassung nennt Person und Liste in einer Zeile.
+const freischaltung = (userId: string, liste: string) => expect.stringMatching(
+    new RegExp(`^(?=.*<@${userId}>).*${liste.replace(/\*/g, '\\*')}`));
+
 const neu = (felder: Partial<ErfolgsAnlass>, bisher: string[] = [], taktik: string[] = []) =>
     ermittleNeueErfolge(anlass(felder), new Set(bisher), new Set(taktik));
 
@@ -99,9 +104,20 @@ describe('ermittleNeueErfolge', () => {
 });
 
 describe('formatFreischaltung', () => {
-    it('nennt Person und Namen der Erfolge', () => {
-        expect(formatFreischaltung('111', ['serie-3', 'zu-null']))
-            .toBe('Neu freigeschaltet für <@111>: **Hattrick**, **Zu null**');
+    it('nennt Person und Namen der Erfolge, egal welche Fassung', () => {
+        for (let i = 0; i < 30; i++) {
+            expect(formatFreischaltung('111', ['serie-3', 'zu-null'])).toEqual(freischaltung('111', '**Hattrick**, **Zu null**'));
+        }
+    });
+
+    it('jede Fassung nennt Person und Liste genau einmal', () => {
+        for (const fassung of FREISCHALTUNGEN) {
+            for (const anzahl of [1, 2]) {
+                const text = fassung('<@111>', 'LISTE', anzahl);
+                expect(text.split('<@111>')).toHaveLength(2);
+                expect(text.split('LISTE')).toHaveLength(2);
+            }
+        }
     });
 });
 
@@ -114,9 +130,12 @@ describe('formatErfolgsUebersicht', () => {
     });
 
     it('ermutigt, wenn noch nichts da ist, und gratuliert, wenn alles da ist', () => {
-        expect(formatErfolgsUebersicht('Asca', new Set())).toContain('Noch nichts freigeschaltet');
+        const leer = formatErfolgsUebersicht('Asca', new Set());
+        expect(ERFOLGE_LEER.some(zeile => leer.includes(zeile))).toBe(true);
+        expect(leer).not.toContain('Freigeschaltet:');
+
         const alles = formatErfolgsUebersicht('Asca', new Set(ERFOLGE.map(e => e.id)));
-        expect(alles).toContain('Alles geschafft');
+        expect(ERFOLGE_KOMPLETT.some(zeile => alles.includes(zeile))).toBe(true);
         expect(alles).not.toContain('Noch offen');
     });
 
@@ -144,7 +163,7 @@ describe('pruefeErfolge', () => {
             anlass({userId: '222', gewonnen: false, satz: {eigene: 0, gegner: 3}}),
         ]);
 
-        expect(zeilen).toEqual(['Neu freigeschaltet für <@111>: **Aufschlag**, **Zu null**']);
+        expect(zeilen).toEqual([freischaltung('111', '**Aufschlag**, **Zu null**')]);
         expect(pingPongService.schalteErfolgFrei).toHaveBeenCalledWith('111', 'duell-sieg');
         expect(pingPongService.schalteErfolgFrei).toHaveBeenCalledWith('111', 'zu-null');
     });
@@ -155,7 +174,7 @@ describe('pruefeErfolge', () => {
 
         const zeilen = await pruefeErfolge([anlass({satz: {eigene: 3, gegner: 0}})]);
 
-        expect(zeilen).toEqual(['Neu freigeschaltet für <@111>: **Zu null**']);
+        expect(zeilen).toEqual([freischaltung('111', '**Zu null**')]);
     });
 
     it('merkt sich Taktik-Aktionen nur bei einem Sieg', async () => {
@@ -173,7 +192,7 @@ describe('pruefeErfolge', () => {
 
         const zeilen = await pruefeErfolge([anlass({userId: '111'}), anlass({userId: '222'})]);
 
-        expect(zeilen).toEqual(['Neu freigeschaltet für <@222>: **Aufschlag**']);
+        expect(zeilen).toEqual([freischaltung('222', '**Aufschlag**')]);
         expect(error).toHaveBeenCalledWith(expect.stringContaining('Erfolge für 111'), expect.any(Error));
         error.mockRestore();
     });

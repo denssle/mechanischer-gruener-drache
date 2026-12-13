@@ -1,4 +1,4 @@
-// Reine Daten - die Auswahl steckt in handlers/pingPong.handler.ts (`waehleZufaellig`, nie
+// Reine Daten - ausgewählt wird über services/zufall.service.ts (`waehleZufaellig`, nie
 // zweimal hintereinander dieselbe Zeile aus einer Liste).
 // Emojifrei wie alle Bot-Antworten. Namen setzt der Handler, die Abschlusszeilen kommen ohne aus.
 
@@ -114,3 +114,35 @@ export const ANSAGE_GEPLATZT: ((herausforderer: string, malus: number) => string
     (h, m) => `Wer den Mund zu voll nimmt …: ${h} zahlt für die geplatzte Ansage **-${m}** Punkt zusätzlich.`,
     (h, m) => `Ansage verfehlt. ${h} hatte den Sieg schon versprochen – **-${m}** Punkt zusätzlich.`,
 ];
+
+// Erfolge (pingPongErfolge.handler.ts). Die Freischalt-Zeile steht im Ergebnis: `person` ist die
+// Erwähnung <@id>, `liste` die fett gesetzten Namen ("**Hattrick**, **Zu null**"), `anzahl` deren
+// Zahl. Jede Fassung muss Person und Liste nennen, das ist die eigentliche Information.
+export const FREISCHALTUNGEN: ((person: string, liste: string, anzahl: number) => string)[] = [
+    (p, l) => `Neu freigeschaltet für ${p}: ${l}`,
+    (p, l) => `${p} schaltet frei: ${l}`,
+    (p, l, n) => `${n === 1 ? 'Neuer Erfolg' : 'Neue Erfolge'} für ${p}: ${l}`,
+    (p, l) => `Das kommt in die Vitrine von ${p}: ${l}`,
+    (p, l) => `${p} hat sich etwas verdient: ${l}`,
+    (p, l) => `Frisch freigeschaltet bei ${p}: ${l}`,
+    (p, l) => `Neues für die Sammlung von ${p}: ${l}`,
+    (p, l) => `Der Netztroll nickt anerkennend. ${p} schaltet frei: ${l}`,
+];
+
+// /pingpong erfolge, wenn noch nichts freigeschaltet ist - ermutigend, nie spöttisch.
+export const ERFOLGE_LEER = [
+    'Noch nichts freigeschaltet – jedes Spiel ist eine Chance.',
+    'Die Vitrine ist noch leer. Die Platte wartet.',
+    'Noch kein Erfolg. Der erste ist meistens nur ein Spiel entfernt.',
+    'Hier ist noch Platz. Ziemlich viel Platz.',
+    'Noch alles offen – und damit alles drin.',
+];
+
+// /pingpong erfolge, wenn alles freigeschaltet ist.
+export const ERFOLGE_KOMPLETT = [
+    'Alles geschafft. Respekt.',
+    'Alles freigeschaltet. Selbst der Netztroll ist beeindruckt.',
+    'Komplett. Mehr gibt die Platte gerade nicht her.',
+    'Die Vitrine ist voll. Für neue Erfolge muss angebaut werden.',
+];
+

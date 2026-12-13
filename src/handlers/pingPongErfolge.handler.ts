@@ -1,6 +1,8 @@
 import type {Spielart} from '../adventskalender/kalender.js';
 import type {TaktikAktion} from './pingPong.handler.js';
 import pingPongService from '../services/pingPong.service.js';
+import {waehleZufaellig} from '../services/zufall.service.js';
+import {ERFOLGE_KOMPLETT, ERFOLGE_LEER, FREISCHALTUNGEN} from '../data/pingpongTexte.js';
 
 // Ping-Pong-Erfolge (Achievements): freischaltbar, ohne Einfluss auf die Punkte - also keine
 // Balancing-Frage. Abgeleitet wird alles aus dem, was ein Spiel ohnehin liefert (Spielart, Satz,
@@ -95,8 +97,9 @@ export function erfolgsName(id: string): string | undefined {
 
 // Die Zeile im Ergebnis. Die Erwähnung bleibt <@id>: Ergebnisse sind Bearbeitungen, `erwaehnteUser`
 // gibt die Genannten frei, benachrichtigt wird niemand (siehe CLAUDE.md, allowedMentions).
+// Der Wortlaut wechselt (data/pingpongTexte.ts), Person und Namen stehen in jeder Fassung.
 export function formatFreischaltung(userId: string, ids: string[]): string {
-    return `Neu freigeschaltet für <@${userId}>: ${ids.map(id => `**${erfolgsName(id)}**`).join(', ')}`;
+    return waehleZufaellig(FREISCHALTUNGEN)(`<@${userId}>`, ids.map(id => `**${erfolgsName(id)}**`).join(', '), ids.length);
 }
 
 // Prüft die Erfolge aller Beteiligten eines Spiels und schaltet frei, was neu ist. Liefert die
@@ -136,6 +139,6 @@ export function formatErfolgsUebersicht(name: string, freigeschaltet: ReadonlySe
     return `**Erfolge von ${name}** (${hat.length} von ${ERFOLGE.length})\n\n`
         + (hat.length > 0
             ? `Freigeschaltet:\n${hat.map(zeile).join('\n')}`
-            : 'Noch nichts freigeschaltet – jedes Spiel ist eine Chance.')
-        + (offen.length > 0 ? `\n\nNoch offen:\n${offen.map(zeile).join('\n')}` : '\n\nAlles geschafft. Respekt.');
+            : waehleZufaellig(ERFOLGE_LEER))
+        + (offen.length > 0 ? `\n\nNoch offen:\n${offen.map(zeile).join('\n')}` : `\n\n${waehleZufaellig(ERFOLGE_KOMPLETT)}`);
 }

@@ -36,6 +36,7 @@ import {
     TAKTIK_FLAVORS
 } from "../data/pingpongTexte.js";
 import {ErfolgsAnlass, formatErfolgsUebersicht, pruefeErfolge} from "./pingPongErfolge.handler.js";
+import {waehleZufaellig} from "../services/zufall.service.js";
 
 // Nach jeder Herausforderung darf man erst nach Ablauf dieser Zeit wieder aufschlagen -
 // verhindert, dass jemand den halben Server in Serie herausfordert.
@@ -216,20 +217,6 @@ export function formatAnsage(istAnsageDuell: boolean, herausfordererId: string, 
 // (einschließend: eine Serie von genau MIN_SERIE gehört in die Liste) - exportiert, damit der
 // Test die Grenze an derselben Zahl prüft, statt sie abzuschreiben.
 export const MIN_SERIE = 2;
-
-// Zufällige Zeile aus einer Liste, aber nie zweimal hintereinander dieselbe: bei viel Ping-Pong
-// fällt eine Wiederholung direkt untereinander sofort auf. Gemerkt wird pro Liste (Identität des
-// Arrays), deshalb sind die gemischten Pools unten feste Konstanten statt jedes Mal neu gebaut.
-// Pro Prozess - nach einem Neustart darf es einmal doppelt kommen. Exportiert + getestet.
-const zuletztGewaehlt = new WeakMap<readonly unknown[], number>();
-
-export function waehleZufaellig<T>(liste: readonly T[]): T {
-    const letzter = liste.length > 1 ? zuletztGewaehlt.get(liste) : undefined;
-    let index = Math.floor(Math.random() * (liste.length - (letzter === undefined ? 0 : 1)));
-    if (letzter !== undefined && index >= letzter) index++;
-    zuletztGewaehlt.set(liste, index);
-    return liste[index];
-}
 
 // Abschluss-Zeilen fürs Ergebnis, nach Spielstand: allgemeine plus die zum Abstand passenden
 // (3:0, 3:1, 3:2). Texte in data/pingpongTexte.ts. Exportiert + getestet.
