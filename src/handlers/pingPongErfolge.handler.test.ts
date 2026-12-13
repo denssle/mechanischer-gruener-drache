@@ -90,6 +90,19 @@ describe('ermittleNeueErfolge', () => {
     it('zählt Punkte auch bei einer Niederlage', () => {
         expect(neu({gewonnen: false, satz: null, punkteNachher: 10})).toEqual(['zweistellig']);
         expect(neu({punkteNachher: 25})).toEqual(expect.arrayContaining(['zweistellig', 'viertelhundert']));
+        expect(neu({punkteNachher: 25})).not.toContain('halbes-hundert');
+    });
+
+    // Wer schon weit über einer Stufe steht, bekommt beim nächsten Spiel alle darunter auf einmal.
+    it('schaltet die hohen Punktestufen gestaffelt frei', () => {
+        const stufen = ['zweistellig', 'viertelhundert', 'halbes-hundert', 'dreiviertel', 'dreistellig', 'legende'];
+        const punkte = (n: number) => neu({punkteNachher: n}).filter(id => stufen.includes(id));
+
+        expect(punkte(80)).toEqual(stufen.slice(0, 4));
+        expect(punkte(100)).toEqual(stufen.slice(0, 5));
+        expect(punkte(149)).toEqual(stufen.slice(0, 5));
+        expect(punkte(150)).toEqual(stufen);
+        expect(neu({punkteNachher: 150}, stufen.slice(0, 4))).toEqual(expect.arrayContaining(['dreistellig', 'legende']));
     });
 
     it('vergibt den Allrounder, sobald die fünfte Spielart dazukommt', () => {
@@ -137,6 +150,18 @@ describe('formatFreischaltung', () => {
 });
 
 describe('formatErfolgsUebersicht', () => {
+    // Die Übersicht listet jeden Erfolg samt Bedingung - mit jedem neuen wächst sie. Discord
+    // nimmt höchstens 2000 Zeichen, gemessen mit dem längsten möglichen Anzeigenamen (32).
+    it('bleibt mit allen Erfolgen unter dem Discord-Limit von 2000 Zeichen', () => {
+        const name = 'x'.repeat(32);
+        const laengste = Math.max(
+            formatErfolgsUebersicht(name, new Set()).length,
+            formatErfolgsUebersicht(name, new Set(ERFOLGE.map(e => e.id))).length,
+            formatErfolgsUebersicht(name, new Set([ERFOLGE[0].id])).length,
+        );
+        expect(laengste).toBeLessThan(2000);
+    });
+
     it('trennt Freigeschaltetes und Offenes', () => {
         const text = formatErfolgsUebersicht('Asca', new Set(['serie-3']));
         expect(text).toContain(`**Erfolge von Asca** (1 von ${ERFOLGE.length})`);

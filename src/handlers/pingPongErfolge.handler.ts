@@ -70,6 +70,11 @@ export const ERFOLGE: Erfolg[] = [
         erreicht: a => a.gewonnen && a.art === 'rundlauf' && (a.teilnehmerzahl ?? 0) >= 6},
     {id: 'zweistellig', name: 'Zweistellig', beschreibung: 'In einer Season zehn Punkte erreicht.', erreicht: a => a.punkteNachher >= 10},
     {id: 'viertelhundert', name: 'Viertelhundert', beschreibung: 'In einer Season 25 Punkte erreicht.', erreicht: a => a.punkteNachher >= 25},
+    // Seit 1.114.0: die Spitze lag schon im Dezember 2026 bei 80+ Punkten pro Season.
+    {id: 'halbes-hundert', name: 'Halbes Hundert', beschreibung: 'In einer Season 50 Punkte erreicht.', erreicht: a => a.punkteNachher >= 50},
+    {id: 'dreiviertel', name: 'Dreiviertel', beschreibung: 'In einer Season 75 Punkte erreicht.', erreicht: a => a.punkteNachher >= 75},
+    {id: 'dreistellig', name: 'Dreistellig', beschreibung: 'In einer Season 100 Punkte erreicht.', erreicht: a => a.punkteNachher >= 100},
+    {id: 'legende', name: 'Legende der Platte', beschreibung: 'In einer Season 150 Punkte erreicht.', erreicht: a => a.punkteNachher >= 150},
 ];
 
 const SPIELART_SIEGE = ['duell-sieg', 'ansage-sieg', 'taktik-sieg', 'rundlauf-sieg', 'doppel-sieg'];
