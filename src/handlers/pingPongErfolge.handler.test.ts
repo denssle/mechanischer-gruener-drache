@@ -1,0 +1,180 @@
+import {describe, it, expect, vi, beforeEach} from 'vitest';
+
+vi.mock('../services/pingPong.service.js', () => ({
+    default: {
+        getErfolge: vi.fn(),
+        schalteErfolgFrei: vi.fn(),
+        merkeTaktikSieg: vi.fn(),
+    },
+}));
+
+import pingPongService from '../services/pingPong.service.js';
+import {
+    ERFOLGE,
+    ErfolgsAnlass,
+    ermittleNeueErfolge,
+    formatErfolgsUebersicht,
+    formatFreischaltung,
+    pruefeErfolge,
+} from './pingPongErfolge.handler.js';
+
+const anlass = (felder: Partial<ErfolgsAnlass> = {}): ErfolgsAnlass => ({
+    userId: '111', art: 'duell', gewonnen: true, satz: {eigene: 3, gegner: 1}, punkteNachher: 1, ...felder,
+});
+const neu = (felder: Partial<ErfolgsAnlass>, bisher: string[] = [], taktik: string[] = []) =>
+    ermittleNeueErfolge(anlass(felder), new Set(bisher), new Set(taktik));
+
+describe('ERFOLGE', () => {
+    // Die IDs stehen in Redis - eine doppelte ID würde zwei Erfolge zu einem verschmelzen.
+    it('hat eindeutige IDs und Namen', () => {
+        expect(new Set(ERFOLGE.map(e => e.id)).size).toBe(ERFOLGE.length);
+        expect(new Set(ERFOLGE.map(e => e.name)).size).toBe(ERFOLGE.length);
+    });
+});
+
+describe('ermittleNeueErfolge', () => {
+    it('schaltet den Sieg der jeweiligen Spielart frei', () => {
+        expect(neu({art: 'duell'})).toContain('duell-sieg');
+        expect(neu({art: 'ansage'})).toContain('ansage-sieg');
+        expect(neu({art: 'taktik', satz: null})).toContain('taktik-sieg');
+        expect(neu({art: 'rundlauf'})).toContain('rundlauf-sieg');
+        expect(neu({art: 'doppel'})).toContain('doppel-sieg');
+        expect(neu({art: 'duell', gewonnen: false})).not.toContain('duell-sieg');
+    });
+
+    it('liefert nichts, was die Person schon hat', () => {
+        expect(neu({art: 'duell'}, ['duell-sieg'])).not.toContain('duell-sieg');
+    });
+
+    it('erkennt die Spielstände', () => {
+        expect(neu({satz: {eigene: 3, gegner: 0}})).toContain('zu-null');
+        expect(neu({satz: {eigene: 3, gegner: 2}})).toContain('krimi');
+        expect(neu({satz: {eigene: 3, gegner: 1}})).not.toEqual(expect.arrayContaining(['zu-null']));
+        expect(neu({gewonnen: false, satz: {eigene: 2, gegner: 3}})).toEqual(['netztroll']);
+        expect(neu({gewonnen: false, satz: {eigene: 0, gegner: 3}})).toEqual([]);
+        // Ohne Satz (Taktik nach Aktion, Rundlauf vor dem Finale) kein Spielstand-Erfolg.
+        expect(neu({satz: null})).not.toEqual(expect.arrayContaining(['zu-null']));
+        expect(neu({gewonnen: false, satz: null})).toEqual([]);
+    });
+
+    it('erkennt Serien ab der jeweiligen Länge', () => {
+        expect(neu({siegesserie: 2})).not.toContain('serie-3');
+        expect(neu({siegesserie: 3})).toContain('serie-3');
+        expect(neu({siegesserie: 10})).toEqual(expect.arrayContaining(['serie-3', 'serie-5', 'serie-10']));
+        expect(neu({beendetePechstraehne: 4})).not.toContain('comeback');
+        expect(neu({beendetePechstraehne: 5})).toContain('comeback');
+        expect(neu({gewonnen: false, satz: null, pechstraehne: 10})).toEqual(['unverwuestlich']);
+    });
+
+    it('vergibt den Taktikfuchs erst mit der dritten Aktion', () => {
+        expect(neu({art: 'taktik'}, [], ['lupfer', 'konter'])).not.toContain('taktikfuchs');
+        expect(neu({art: 'taktik'}, [], ['lupfer', 'konter', 'schmetterball'])).toContain('taktikfuchs');
+    });
+
+    it('verlangt für Volles Haus einen gewonnenen Rundlauf mit sechs Leuten', () => {
+        expect(neu({art: 'rundlauf', teilnehmerzahl: 5})).not.toContain('volles-haus');
+        expect(neu({art: 'rundlauf', teilnehmerzahl: 6})).toContain('volles-haus');
+        expect(neu({art: 'rundlauf', teilnehmerzahl: 6, gewonnen: false, satz: null})).not.toContain('volles-haus');
+    });
+
+    it('zählt Punkte auch bei einer Niederlage', () => {
+        expect(neu({gewonnen: false, satz: null, punkteNachher: 10})).toEqual(['zweistellig']);
+        expect(neu({punkteNachher: 25})).toEqual(expect.arrayContaining(['zweistellig', 'viertelhundert']));
+    });
+
+    it('vergibt den Allrounder, sobald die fünfte Spielart dazukommt', () => {
+        const vier = ['duell-sieg', 'ansage-sieg', 'taktik-sieg', 'rundlauf-sieg'];
+        expect(neu({art: 'doppel'}, vier)).toEqual(expect.arrayContaining(['doppel-sieg', 'allrounder']));
+        expect(neu({art: 'duell'}, vier)).not.toContain('allrounder');
+        expect(neu({art: 'doppel'}, [...vier, 'doppel-sieg', 'allrounder'])).not.toContain('allrounder');
+    });
+
+    it('liefert in der Reihenfolge der Liste', () => {
+        const ids = neu({art: 'doppel', satz: {eigene: 3, gegner: 0}, siegesserie: 3},
+            ['duell-sieg', 'ansage-sieg', 'taktik-sieg', 'rundlauf-sieg']);
+        const reihenfolge = ERFOLGE.map(e => e.id);
+        expect(ids).toEqual([...ids].sort((a, b) => reihenfolge.indexOf(a) - reihenfolge.indexOf(b)));
+        expect(ids).toEqual(['doppel-sieg', 'allrounder', 'zu-null', 'serie-3']);
+    });
+});
+
+describe('formatFreischaltung', () => {
+    it('nennt Person und Namen der Erfolge', () => {
+        expect(formatFreischaltung('111', ['serie-3', 'zu-null']))
+            .toBe('Neu freigeschaltet für <@111>: **Hattrick**, **Zu null**');
+    });
+});
+
+describe('formatErfolgsUebersicht', () => {
+    it('trennt Freigeschaltetes und Offenes', () => {
+        const text = formatErfolgsUebersicht('Asca', new Set(['serie-3']));
+        expect(text).toContain(`**Erfolge von Asca** (1 von ${ERFOLGE.length})`);
+        expect(text.indexOf('**Hattrick**')).toBeLessThan(text.indexOf('Noch offen:'));
+        expect(text).toContain('**Zu null** – Ein Match 3:0 gewonnen.');
+    });
+
+    it('ermutigt, wenn noch nichts da ist, und gratuliert, wenn alles da ist', () => {
+        expect(formatErfolgsUebersicht('Asca', new Set())).toContain('Noch nichts freigeschaltet');
+        const alles = formatErfolgsUebersicht('Asca', new Set(ERFOLGE.map(e => e.id)));
+        expect(alles).toContain('Alles geschafft');
+        expect(alles).not.toContain('Noch offen');
+    });
+
+    it('lässt unbekannte IDs still weg', () => {
+        expect(formatErfolgsUebersicht('Asca', new Set(['gibt-es-nicht']))).toContain(`(0 von ${ERFOLGE.length})`);
+    });
+
+    // Discord nimmt höchstens 2000 Zeichen. Ein langer Name (32 Zeichen ist Discords Grenze) eingerechnet.
+    it('bleibt unter dem Discord-Limit', () => {
+        expect(formatErfolgsUebersicht('x'.repeat(32), new Set()).length).toBeLessThanOrEqual(2000);
+        expect(formatErfolgsUebersicht('x'.repeat(32), new Set(['serie-3'])).length).toBeLessThanOrEqual(2000);
+    });
+});
+
+describe('pruefeErfolge', () => {
+    beforeEach(() => {
+        vi.mocked(pingPongService.getErfolge).mockResolvedValue([]);
+        vi.mocked(pingPongService.schalteErfolgFrei).mockResolvedValue(true);
+        vi.mocked(pingPongService.merkeTaktikSieg).mockResolvedValue([]);
+    });
+
+    it('schaltet frei und liefert eine Zeile je Person mit Neuem', async () => {
+        const zeilen = await pruefeErfolge([
+            anlass({userId: '111', satz: {eigene: 3, gegner: 0}}),
+            anlass({userId: '222', gewonnen: false, satz: {eigene: 0, gegner: 3}}),
+        ]);
+
+        expect(zeilen).toEqual(['Neu freigeschaltet für <@111>: **Aufschlag**, **Zu null**']);
+        expect(pingPongService.schalteErfolgFrei).toHaveBeenCalledWith('111', 'duell-sieg');
+        expect(pingPongService.schalteErfolgFrei).toHaveBeenCalledWith('111', 'zu-null');
+    });
+
+    // Laufen zwei Spiele derselben Person gleichzeitig, hat das andere den Erfolg schon eingetragen.
+    it('verkündet nur, was SADD als neu meldet', async () => {
+        vi.mocked(pingPongService.schalteErfolgFrei).mockResolvedValueOnce(false);
+
+        const zeilen = await pruefeErfolge([anlass({satz: {eigene: 3, gegner: 0}})]);
+
+        expect(zeilen).toEqual(['Neu freigeschaltet für <@111>: **Zu null**']);
+    });
+
+    it('merkt sich Taktik-Aktionen nur bei einem Sieg', async () => {
+        await pruefeErfolge([anlass({art: 'taktik', satz: null, taktikAktion: 'konter'})]);
+        expect(pingPongService.merkeTaktikSieg).toHaveBeenCalledWith('111', 'konter');
+
+        vi.mocked(pingPongService.merkeTaktikSieg).mockClear();
+        await pruefeErfolge([anlass({art: 'taktik', satz: null, gewonnen: false, taktikAktion: 'konter'})]);
+        expect(pingPongService.merkeTaktikSieg).not.toHaveBeenCalled();
+    });
+
+    it('wirft nie und prüft die übrigen Personen weiter', async () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.mocked(pingPongService.getErfolge).mockRejectedValueOnce(new Error('Redis weg'));
+
+        const zeilen = await pruefeErfolge([anlass({userId: '111'}), anlass({userId: '222'})]);
+
+        expect(zeilen).toEqual(['Neu freigeschaltet für <@222>: **Aufschlag**']);
+        expect(error).toHaveBeenCalledWith(expect.stringContaining('Erfolge für 111'), expect.any(Error));
+        error.mockRestore();
+    });
+});

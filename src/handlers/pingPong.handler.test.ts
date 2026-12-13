@@ -28,6 +28,9 @@ vi.mock("../services/redis.service.js", () => ({
         setIfAbsent: vi.fn(),
         increment: vi.fn(),
         delete: vi.fn(),
+        // Erfolge: ohne Implementierung schlüge die Prüfung fehl und verschwände im eigenen catch.
+        addToSet: vi.fn(async () => true),
+        getSetMembers: vi.fn(async () => []),
     },
     REDIS_KEYS: {
         PING_PONG: "PING_PONG"
@@ -125,6 +128,9 @@ describe('PingPongHandler', () => {
         advent.spiele = [];
         // Standard: der Doppel-Start-Lock ist frei.
         vi.mocked(redisService.setIfAbsent).mockResolvedValue(true);
+        // Standard: noch keine Erfolge, jeder Erfolg ist neu.
+        vi.mocked(redisService.getSetMembers).mockResolvedValue([]);
+        vi.mocked(redisService.addToSet).mockResolvedValue(true);
     });
 
     describe('erwaehnteUser', () => {
@@ -2329,6 +2335,118 @@ describe('PingPongHandler', () => {
 
             expect(interaction.message.edit).toHaveBeenCalledWith({...inhalt, allowedMentions: {users: ['111', '222']}});
             warn.mockRestore();
+        });
+    });
+
+    describe('Erfolge im Ergebnis', () => {
+        // Erfolge sind bereits freigeschaltet (das Set) bzw. die Taktik-Siege der Person.
+        const setsInRedis = (sets: Record<string, string[]>) => {
+            vi.mocked(redisService.getSetMembers).mockImplementation(async (key: string) => sets[key] ?? []);
+        };
+
+        it('schaltet nach einem 3:0-Duell Aufschlag und Zu null für den Sieger frei', async () => {
+            vi.spyOn(Math, 'random').mockReturnValue(0.1); // Herausforderer gewinnt jeden Ballwechsel
+
+            const {content} = await pingPongHandler.werteDuellAus('111', '222', false);
+
+            expect(content).toContain('Neu freigeschaltet für <@111>: **Aufschlag**, **Zu null**');
+            expect(content).not.toContain('Neu freigeschaltet für <@222>');
+            expect(redisService.addToSet).toHaveBeenCalledWith('PING_PONG:ERFOLGE:111', 'duell-sieg');
+            vi.mocked(Math.random).mockRestore();
+        });
+
+        it('verkündet nichts, was schon freigeschaltet ist', async () => {
+            vi.spyOn(Math, 'random').mockReturnValue(0.1);
+            setsInRedis({'PING_PONG:ERFOLGE:111': ['duell-sieg', 'zu-null']});
+
+            const {content} = await pingPongHandler.werteDuellAus('111', '222', false);
+
+            expect(content).not.toContain('Neu freigeschaltet');
+            vi.mocked(Math.random).mockRestore();
+        });
+
+        it('liefert das Ergebnis auch, wenn die Erfolgsprüfung scheitert', async () => {
+            vi.spyOn(Math, 'random').mockReturnValue(0.1);
+            const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+            vi.mocked(redisService.getSetMembers).mockRejectedValue(new Error('Redis weg'));
+
+            const {content} = await pingPongHandler.werteDuellAus('111', '222', false);
+
+            expect(content).toContain('**<@111> gewinnt 3:0 gegen <@222>.**');
+            expect(content).not.toContain('Neu freigeschaltet');
+            expect(error).toHaveBeenCalledWith(expect.stringContaining('Erfolge für 111'), expect.any(Error));
+            error.mockRestore();
+            vi.mocked(Math.random).mockRestore();
+        });
+
+        it('merkt sich die Aktion eines Taktik-Siegs und schaltet mit der dritten den Taktikfuchs frei', async () => {
+            setsInRedis({'PING_PONG:TAKTIKSIEGE:111': ['schmetterball', 'konter', 'lupfer']});
+
+            // Lupfer schlägt Konter
+            const {content} = await pingPongHandler.werteTaktikAus('111', '222', 'lupfer', 'konter');
+
+            expect(redisService.addToSet).toHaveBeenCalledWith('PING_PONG:TAKTIKSIEGE:111', 'lupfer');
+            expect(content).toContain('**Durchschaut**');
+            expect(content).toContain('**Taktikfuchs**');
+        });
+
+        it('zählt im Rundlauf Sieg und Größe der Runde', async () => {
+            const {content} = await pingPongHandler.spieleUndWerteRundlaufAus(['1', '2', '3', '4', '5', '6']);
+
+            expect(content).toContain('**Letzte Person an der Platte**');
+            expect(content).toContain('**Volles Haus**');
+        });
+
+        it('schaltet im Doppel für beide Sieger frei', async () => {
+            vi.spyOn(Math, 'random').mockReturnValue(0.1); // Team 1 gewinnt
+
+            const {content} = await pingPongHandler.spieleUndWerteDoppelAus(['1', '2'], ['3', '4'], false);
+
+            expect(content).toContain('Neu freigeschaltet für <@1>: **Teamgeist**');
+            expect(content).toContain('Neu freigeschaltet für <@2>: **Teamgeist**');
+            vi.mocked(Math.random).mockRestore();
+        });
+    });
+
+    describe('handleErfolge', () => {
+        const mockInteraction = (person: {id: string, bot: boolean} | null) => ({
+            user: {id: 'user-a', bot: false},
+            guild: null,
+            options: {getUser: vi.fn().mockReturnValue(person)},
+            reply: vi.fn().mockResolvedValue(undefined),
+            replied: false,
+            deferred: false,
+        } as any);
+
+        it('zeigt die eigenen Erfolge ohne Ping', async () => {
+            vi.mocked(userService.getUser).mockResolvedValue({displayName: 'Asca'} as any);
+            vi.mocked(redisService.getSetMembers).mockResolvedValue(['serie-3']);
+            const interaction = mockInteraction(null);
+
+            await pingPongHandler.handleErfolge(interaction);
+
+            expect(redisService.getSetMembers).toHaveBeenCalledWith('PING_PONG:ERFOLGE:user-a');
+            const antwort = interaction.reply.mock.calls[0][0];
+            expect(antwort.content).toContain('**Erfolge von Asca** (1 von');
+            expect(antwort.content).toContain('**Hattrick**');
+            expect(antwort.allowedMentions).toEqual({parse: []});
+        });
+
+        it('zeigt mit `person` die Erfolge von jemand anderem', async () => {
+            const interaction = mockInteraction({id: 'user-b', bot: false});
+
+            await pingPongHandler.handleErfolge(interaction);
+
+            expect(redisService.getSetMembers).toHaveBeenCalledWith('PING_PONG:ERFOLGE:user-b');
+        });
+
+        it('lehnt Bots ephemer ab', async () => {
+            const interaction = mockInteraction({id: 'bot-1', bot: true});
+
+            await pingPongHandler.handleErfolge(interaction);
+
+            expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({flags: MessageFlags.Ephemeral}));
+            expect(redisService.getSetMembers).not.toHaveBeenCalled();
         });
     });
 });

@@ -11,6 +11,7 @@ vi.mock('../handlers/pingPong.handler.js', () => ({
         handlePingPongHighscore: vi.fn(),
         handleSerienrekorde: vi.fn(),
         handlePechstraehnen: vi.fn(),
+        handleErfolge: vi.fn(),
         handleHilfe: vi.fn(),
     }
 }));
@@ -42,6 +43,7 @@ describe('ping.command', () => {
         ['bestenliste', 'handlePingPongHighscore'],
         ['serienrekorde', 'handleSerienrekorde'],
         ['pechstraehnen', 'handlePechstraehnen'],
+        ['erfolge', 'handleErfolge'],
         ['hilfe', 'handleHilfe'],
     ] as const)('leitet Subcommand "%s" an pingPongHandler.%s weiter', async (subcommand, method) => {
         const interaction = mockInteraction(subcommand);
@@ -70,6 +72,7 @@ describe('ping.command', () => {
         expect(pingPongHandler.handlePingPongHighscore).not.toHaveBeenCalled();
         expect(pingPongHandler.handleSerienrekorde).not.toHaveBeenCalled();
         expect(pingPongHandler.handlePechstraehnen).not.toHaveBeenCalled();
+        expect(pingPongHandler.handleErfolge).not.toHaveBeenCalled();
         expect(pingPongSeasonHandler.handleRuhmeshalle).not.toHaveBeenCalled();
         expect(pingPongHandler.handleHilfe).not.toHaveBeenCalled();
     });
@@ -77,6 +80,6 @@ describe('ping.command', () => {
     it('registriert alle im SlashCommandBuilder definierten Subcommands auch im Dispatch', () => {
         const definedSubcommands = pingCommand.data.options.map((option) => option.toJSON().name);
 
-        expect(definedSubcommands.sort()).toEqual(['ansageduell', 'bestenliste', 'doppel', 'herausfordern', 'hilfe', 'pechstraehnen', 'ruhmeshalle', 'rundlaeufe', 'rundlauf', 'serienrekorde', 'taktikduell']);
+        expect(definedSubcommands.sort()).toEqual(['ansageduell', 'bestenliste', 'doppel', 'erfolge', 'herausfordern', 'hilfe', 'pechstraehnen', 'ruhmeshalle', 'rundlaeufe', 'rundlauf', 'serienrekorde', 'taktikduell']);
     });
 });

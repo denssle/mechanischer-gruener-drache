@@ -70,6 +70,13 @@ export default {
             .setName('pechstraehnen')
             .setDescription('Zeigt die laengsten je erlittenen Niederlagenserien'))
         .addSubcommand(sub => sub
+            .setName('erfolge')
+            .setDescription('Zeigt freigeschaltete und offene Ping-Pong-Erfolge')
+            .addUserOption(option => option
+                .setName('person')
+                .setDescription('Wessen Erfolge? Leer lassen für deine eigenen')
+                .setRequired(false)))
+        .addSubcommand(sub => sub
             .setName('hilfe')
             .setDescription('Zeigt alle verfügbaren Ping-Pong-Befehle')),
 
@@ -97,6 +104,8 @@ export default {
                 return pingPongHandler.handleSerienrekorde(interaction);
             case 'pechstraehnen':
                 return pingPongHandler.handlePechstraehnen(interaction);
+            case 'erfolge':
+                return pingPongHandler.handleErfolge(interaction);
             case 'hilfe':
                 return pingPongHandler.handleHilfe(interaction);
         }

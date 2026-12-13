@@ -55,6 +55,11 @@ const KEYS = {
     // Kanal für Ping-Pong-Posts (über /config, optional). Bisher postet nur der Adventskalender
     // (src/adventskalender/) dort; der Kanal gehört trotzdem zu Ping-Pong, nicht zum Kalender.
     kanal: 'PING_PONG:KANAL',
+    // Set je Person: die IDs der freigeschalteten Erfolge (pingPongErfolge.handler.ts). Nie vom
+    // Season-Reset angefasst - ein Erfolg ist einmal verdient.
+    erfolge: (userId: string) => `PING_PONG:ERFOLGE:${userId}`,
+    // Set je Person: mit welchen Aktionen sie je ein Taktikduell gewonnen hat (für "Taktikfuchs").
+    taktikSiege: (userId: string) => `PING_PONG:TAKTIKSIEGE:${userId}`,
 };
 
 class PingPongService {
@@ -148,6 +153,21 @@ class PingPongService {
 
     async getPechRekordBestenliste(): Promise<{value: string; score: number}[]> {
         return redisService.getSortedSet(KEYS.pechRekordBestenliste);
+    }
+
+    async getErfolge(userId: string): Promise<string[]> {
+        return redisService.getSetMembers(KEYS.erfolge(userId));
+    }
+
+    // true = der Erfolg war neu. SADD entscheidet das in einem Schritt, auch bei gleichzeitigen Spielen.
+    async schalteErfolgFrei(userId: string, erfolgId: string): Promise<boolean> {
+        return redisService.addToSet(KEYS.erfolge(userId), erfolgId);
+    }
+
+    // Merkt sich die Aktion eines Taktik-Siegs und liefert alle bisherigen, diese eingeschlossen.
+    async merkeTaktikSieg(userId: string, aktion: string): Promise<string[]> {
+        await redisService.addToSet(KEYS.taktikSiege(userId), aktion);
+        return redisService.getSetMembers(KEYS.taktikSiege(userId));
     }
 }
 
