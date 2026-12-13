@@ -11,6 +11,8 @@ vi.mock('./redis.service.js', () => ({
         setSortedSet: vi.fn(),
         getSortedSet: vi.fn(),
         incrementSortedSet: vi.fn(),
+        addToSet: vi.fn(async () => true),
+        getSetMembers: vi.fn(async () => []),
     },
     REDIS_KEYS: {PING_PONG: 'PING_PONG'}
 }));
@@ -152,6 +154,26 @@ describe('pingPongService', () => {
             expect(redisService.get).toHaveBeenCalledWith('PING_PONG:KANAL');
             expect(redisService.set).toHaveBeenCalledWith('PING_PONG:KANAL', 'kanal-2');
             expect(redisService.delete).toHaveBeenCalledWith('PING_PONG:KANAL');
+        });
+    });
+
+    // Die Keys sind ein Format in Redis: wer sie ändert, lässt alle freigeschalteten Erfolge verwaisen.
+    describe('Erfolge', () => {
+        it('liest und schaltet frei im Set der Person', async () => {
+            vi.mocked(redisService.getSetMembers).mockResolvedValueOnce(['serie-3']);
+
+            expect(await pingPongService.getErfolge('111')).toEqual(['serie-3']);
+            expect(await pingPongService.schalteErfolgFrei('111', 'zu-null')).toBe(true);
+
+            expect(redisService.getSetMembers).toHaveBeenCalledWith('PING_PONG:ERFOLGE:111');
+            expect(redisService.addToSet).toHaveBeenCalledWith('PING_PONG:ERFOLGE:111', 'zu-null');
+        });
+
+        it('merkt sich Taktik-Siege und liefert alle bisherigen', async () => {
+            vi.mocked(redisService.getSetMembers).mockResolvedValueOnce(['lupfer', 'konter']);
+
+            expect(await pingPongService.merkeTaktikSieg('111', 'konter')).toEqual(['lupfer', 'konter']);
+            expect(redisService.addToSet).toHaveBeenCalledWith('PING_PONG:TAKTIKSIEGE:111', 'konter');
         });
     });
 });
