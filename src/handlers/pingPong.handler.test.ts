@@ -2338,7 +2338,7 @@ describe('PingPongHandler', () => {
 
             const {content} = await pingPongHandler.werteDuellAus('111', '222', false);
 
-            expect(content).toMatch(/<@111>[^\n]*\*\*Aufschlag\*\*, \*\*Zu null\*\*/);
+            expect(content).toMatch(/<@111>[^\n]*\n- \*\*Aufschlag\*\* – Ein Duell gewonnen\.\n- \*\*Zu null\*\* – Ein Match 3:0 gewonnen\./);
             expect(redisService.addToSet).not.toHaveBeenCalledWith('PING_PONG:ERFOLGE:222', expect.anything());
             expect(redisService.addToSet).toHaveBeenCalledWith('PING_PONG:ERFOLGE:111', 'duell-sieg');
             vi.mocked(Math.random).mockRestore();
@@ -2392,8 +2392,8 @@ describe('PingPongHandler', () => {
 
             const {content} = await pingPongHandler.spieleUndWerteDoppelAus(['1', '2'], ['3', '4'], false);
 
-            expect(content).toMatch(/<@1>[^\n]*\*\*Teamgeist\*\*/);
-            expect(content).toMatch(/<@2>[^\n]*\*\*Teamgeist\*\*/);
+            expect(content).toMatch(/<@1>[^\n]*(?:\n- [^\n]*)*\*\*Teamgeist\*\* – /);
+            expect(content).toMatch(/<@2>[^\n]*(?:\n- [^\n]*)*\*\*Teamgeist\*\* – /);
             vi.mocked(Math.random).mockRestore();
         });
     });

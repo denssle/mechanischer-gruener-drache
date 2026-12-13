@@ -95,11 +95,22 @@ export function erfolgsName(id: string): string | undefined {
     return ERFOLGE.find(e => e.id === id)?.name;
 }
 
+// Name samt Bedingung, wie in der Übersicht: "**Hattrick** – Drei Siege in Folge."
+function mitBedingung(id: string): string {
+    const erfolg = ERFOLGE.find(e => e.id === id);
+    return erfolg ? `**${erfolg.name}** – ${erfolg.beschreibung}` : `**${id}**`;
+}
+
 // Die Zeile im Ergebnis. Die Erwähnung bleibt <@id>: Ergebnisse sind Bearbeitungen, `erwaehnteUser`
 // gibt die Genannten frei, benachrichtigt wird niemand (siehe CLAUDE.md, allowedMentions).
-// Der Wortlaut wechselt (data/pingpongTexte.ts), Person und Namen stehen in jeder Fassung.
+// Der Wortlaut wechselt (data/pingpongTexte.ts), Person und Liste stehen in jeder Fassung.
+// Zu jedem Erfolg steht die Bedingung dabei, damit man sieht, wofür es ihn gab (User-Wunsch
+// 2026-12-13): einer passt in die Zeile, mehrere werden zur Liste darunter.
 export function formatFreischaltung(userId: string, ids: string[]): string {
-    return waehleZufaellig(FREISCHALTUNGEN)(`<@${userId}>`, ids.map(id => `**${erfolgsName(id)}**`).join(', '), ids.length);
+    const liste = ids.length === 1
+        ? mitBedingung(ids[0])
+        : ids.map(id => `\n- ${mitBedingung(id)}`).join('');
+    return waehleZufaellig(FREISCHALTUNGEN)(`<@${userId}>`, liste, ids.length);
 }
 
 // Prüft die Erfolge aller Beteiligten eines Spiels und schaltet frei, was neu ist. Liefert die
