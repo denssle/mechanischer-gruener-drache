@@ -1,5 +1,5 @@
 // Geteilter Zufallshelfer für wechselnde Texte. Abnehmer: Ping-Pong (Abschlusszeilen, Ablehnung,
-// Absage, Ansage) und die Ping-Pong-Erfolge (Freischalt-Zeile, Übersicht). Eigene Datei, weil das
+// Absage, Ansage, Herausforderungen, Serien, Abfuhren) und die Ping-Pong-Erfolge (Freischalt-Zeile, Übersicht). Eigene Datei, weil das
 // Erfolgs-Modul ihn aus dem Duell-Handler nur über einen Importzyklus bekäme.
 // Zufällige Zeile aus einer Liste, aber nie zweimal hintereinander dieselbe: bei viel Ping-Pong
 // fällt eine Wiederholung direkt untereinander sofort auf. Gemerkt wird pro Liste (Identität des

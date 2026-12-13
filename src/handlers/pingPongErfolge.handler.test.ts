@@ -22,9 +22,14 @@ import {
 const anlass = (felder: Partial<ErfolgsAnlass> = {}): ErfolgsAnlass => ({
     userId: '111', art: 'duell', gewonnen: true, satz: {eigene: 3, gegner: 1}, punkteNachher: 1, ...felder,
 });
-// Der Wortlaut der Freischalt-Zeile wechselt; jede Fassung nennt Person und Liste in einer Zeile.
-const freischaltung = (userId: string, liste: string) => expect.stringMatching(
-    new RegExp(`^(?=.*<@${userId}>).*${liste.replace(/\*/g, '\\*')}`));
+// Der Wortlaut der Freischalt-Zeile wechselt; jede Fassung nennt die Person und jeden Erfolg
+// samt Bedingung ("**Name** – Beschreibung").
+const freischaltung = (userId: string, ids: string[]) => expect.toSatisfy((text: string) =>
+    text.includes(`<@${userId}>`)
+    && ids.every(id => {
+        const erfolg = ERFOLGE.find(e => e.id === id)!;
+        return text.includes(`**${erfolg.name}** – ${erfolg.beschreibung}`);
+    }));
 
 const neu = (felder: Partial<ErfolgsAnlass>, bisher: string[] = [], taktik: string[] = []) =>
     ermittleNeueErfolge(anlass(felder), new Set(bisher), new Set(taktik));
@@ -106,8 +111,18 @@ describe('ermittleNeueErfolge', () => {
 describe('formatFreischaltung', () => {
     it('nennt Person und Namen der Erfolge, egal welche Fassung', () => {
         for (let i = 0; i < 30; i++) {
-            expect(formatFreischaltung('111', ['serie-3', 'zu-null'])).toEqual(freischaltung('111', '**Hattrick**, **Zu null**'));
+            expect(formatFreischaltung('111', ['serie-3', 'zu-null'])).toEqual(freischaltung('111', ['serie-3', 'zu-null']));
         }
+    });
+
+    it('nennt die Bedingung: einer in der Zeile, mehrere als Liste darunter', () => {
+        const einer = formatFreischaltung('111', ['serie-3']);
+        expect(einer).toContain('**Hattrick** – Drei Siege in Folge.');
+        expect(einer).not.toContain('\n');
+
+        const mehrere = formatFreischaltung('111', ['serie-3', 'zu-null']);
+        expect(mehrere).toContain('\n- **Hattrick** – Drei Siege in Folge.');
+        expect(mehrere).toContain('\n- **Zu null** – Ein Match 3:0 gewonnen.');
     });
 
     it('jede Fassung nennt Person und Liste genau einmal', () => {
@@ -163,7 +178,7 @@ describe('pruefeErfolge', () => {
             anlass({userId: '222', gewonnen: false, satz: {eigene: 0, gegner: 3}}),
         ]);
 
-        expect(zeilen).toEqual([freischaltung('111', '**Aufschlag**, **Zu null**')]);
+        expect(zeilen).toEqual([freischaltung('111', ['duell-sieg', 'zu-null'])]);
         expect(pingPongService.schalteErfolgFrei).toHaveBeenCalledWith('111', 'duell-sieg');
         expect(pingPongService.schalteErfolgFrei).toHaveBeenCalledWith('111', 'zu-null');
     });
@@ -174,7 +189,7 @@ describe('pruefeErfolge', () => {
 
         const zeilen = await pruefeErfolge([anlass({satz: {eigene: 3, gegner: 0}})]);
 
-        expect(zeilen).toEqual([freischaltung('111', '**Zu null**')]);
+        expect(zeilen).toEqual([freischaltung('111', ['zu-null'])]);
     });
 
     it('merkt sich Taktik-Aktionen nur bei einem Sieg', async () => {
@@ -192,7 +207,7 @@ describe('pruefeErfolge', () => {
 
         const zeilen = await pruefeErfolge([anlass({userId: '111'}), anlass({userId: '222'})]);
 
-        expect(zeilen).toEqual([freischaltung('222', '**Aufschlag**')]);
+        expect(zeilen).toEqual([freischaltung('222', ['duell-sieg'])]);
         expect(error).toHaveBeenCalledWith(expect.stringContaining('Erfolge für 111'), expect.any(Error));
         error.mockRestore();
     });

@@ -259,7 +259,7 @@ describe('PingPongHandler', () => {
             await pingPongHandler.handleAnsageduell(interaction);
 
             const reply = interaction.reply.mock.calls[0][0];
-            expect(reply.content).toContain('eigenen Sieg');
+            expect(reply.content).toMatch(/\*\*eigenen? Sieg\*\*/);
 
             const buttons = reply.components[0].toJSON().components;
             expect(buttons.map((b: any) => b.custom_id)).toEqual([
@@ -422,7 +422,7 @@ describe('PingPongHandler', () => {
 
             await pingPongHandler.handleDuellButton(interaction);
 
-            expect(interaction.editReply.mock.calls[0][0].content).toContain('**3 Duelle in Folge**');
+            expect(interaction.editReply.mock.calls[0][0].content).toMatch(/\*\*3[ .]/);
         });
 
         it('zieht den Verlierer nicht unter 0 Punkte', async () => {
@@ -506,18 +506,25 @@ describe('PingPongHandler', () => {
         });
 
         it('nennt die laufende Serie ab zwei Siegen', () => {
-            expect(formatSerie(stand({serie: 3}))).toBe('<@user-a> ist jetzt **3 Duelle in Folge** ungeschlagen.');
+            const text = formatSerie(stand({serie: 3}));
+
+            expect(text).toContain('<@user-a>');
+            expect(text).toMatch(/\*\*3[ .]/);
+            expect(text).not.toContain('<@user-b>');
         });
 
         it('weist auf einen neuen persönlichen Rekord hin', () => {
-            expect(formatSerie(stand({serie: 4, istNeuerRekord: true}))).toContain('neuer persönlicher Rekord');
+            expect(formatSerie(stand({serie: 4, istNeuerRekord: true}))).toMatch(/Rekord|Bestmarke/);
+            expect(formatSerie(stand({serie: 4}))).not.toMatch(/Rekord|Bestmarke/);
         });
 
         it('erwähnt die abgerissene Serie des Verlierers', () => {
             const text = formatSerie(stand({serie: 2, beendeteSerie: 5}));
 
-            expect(text).toContain('<@user-a> ist jetzt **2 Duelle in Folge** ungeschlagen.');
-            expect(text).toContain('Die Serie von <@user-b> endet nach **5 Siegen**.');
+            expect(text).toContain('<@user-a>');
+            expect(text).toMatch(/\*\*2[ .]/);
+            expect(text).toContain('<@user-b>');
+            expect(text).toContain('**5 Siegen**');
         });
 
         it('ignoriert eine beendete Serie von nur einem Sieg', () => {
@@ -525,16 +532,24 @@ describe('PingPongHandler', () => {
         });
 
         it('nennt die Pechsträhne des Verlierers ab zwei Niederlagen', () => {
-            expect(formatSerie(stand({pechstraehne: 3}))).toBe('<@user-b> hat jetzt **3 Duelle in Folge** verloren.');
+            const text = formatSerie(stand({pechstraehne: 3}));
+
+            expect(text).toContain('<@user-b>');
+            expect(text).toMatch(/\*\*3[ .]/);
+            expect(text).not.toContain('<@user-a>');
         });
 
         it('weist auf eine Rekord-Pechsträhne hin', () => {
-            expect(formatSerie(stand({pechstraehne: 4, istNeuerPechRekord: true}))).toContain('noch nie');
+            expect(formatSerie(stand({pechstraehne: 4, istNeuerPechRekord: true}))).toMatch(/noch nie|Rekord|bisher/);
+            expect(formatSerie(stand({pechstraehne: 4}))).not.toMatch(/noch nie|Rekord|bisher/);
         });
 
         it('erwähnt die Pechsträhne, die der Sieger beendet', () => {
-            expect(formatSerie(stand({beendetePechstraehne: 6})))
-                .toBe('<@user-a> beendet eine Pechsträhne von **6 Niederlagen**.');
+            const text = formatSerie(stand({beendetePechstraehne: 6}));
+
+            expect(text).toContain('<@user-a>');
+            expect(text).toContain('**6 Niederlagen**');
+            expect(text).not.toContain('<@user-b>');
         });
 
         it('ignoriert eine beendete Pechsträhne von nur einer Niederlage', () => {
@@ -1658,7 +1673,7 @@ describe('PingPongHandler', () => {
 
                 const bearbeitungen = interaction.message.edit.mock.calls.map((aufruf: any[]) => aufruf[0]);
                 expect(bearbeitungen[0]).toEqual(expect.objectContaining({content: 'Der Rundlauf läuft ...', components: []}));
-                expect(bearbeitungen[1].content).toContain('gewinnt den Rundlauf');
+                expect(bearbeitungen[1].content).toContain('Rundlauf');
                 expect(interaction.editReply).not.toHaveBeenCalled();
                 expect(redisService.set).toHaveBeenCalled();
                 expect(redisService.delete).not.toHaveBeenCalledWith('PING_PONG:SPIEL_START:m1');
@@ -2323,7 +2338,7 @@ describe('PingPongHandler', () => {
 
             const {content} = await pingPongHandler.werteDuellAus('111', '222', false);
 
-            expect(content).toMatch(/<@111>[^\n]*\*\*Aufschlag\*\*, \*\*Zu null\*\*/);
+            expect(content).toMatch(/<@111>[^\n]*\n- \*\*Aufschlag\*\* – Ein Duell gewonnen\.\n- \*\*Zu null\*\* – Ein Match 3:0 gewonnen\./);
             expect(redisService.addToSet).not.toHaveBeenCalledWith('PING_PONG:ERFOLGE:222', expect.anything());
             expect(redisService.addToSet).toHaveBeenCalledWith('PING_PONG:ERFOLGE:111', 'duell-sieg');
             vi.mocked(Math.random).mockRestore();
@@ -2377,8 +2392,8 @@ describe('PingPongHandler', () => {
 
             const {content} = await pingPongHandler.spieleUndWerteDoppelAus(['1', '2'], ['3', '4'], false);
 
-            expect(content).toMatch(/<@1>[^\n]*\*\*Teamgeist\*\*/);
-            expect(content).toMatch(/<@2>[^\n]*\*\*Teamgeist\*\*/);
+            expect(content).toMatch(/<@1>[^\n]*(?:\n- [^\n]*)*\*\*Teamgeist\*\* – /);
+            expect(content).toMatch(/<@2>[^\n]*(?:\n- [^\n]*)*\*\*Teamgeist\*\* – /);
             vi.mocked(Math.random).mockRestore();
         });
     });

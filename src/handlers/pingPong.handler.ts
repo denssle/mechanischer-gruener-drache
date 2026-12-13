@@ -25,15 +25,29 @@ import {starteAdventRunde} from "../adventskalender/runde.js";
 import {AdventSpiel, Spielart} from "../adventskalender/kalender.js";
 import {holeAnzeigenamen, UNBEKANNTER_NAME} from "../services/anzeigename.service.js";
 import {
+    ABFUHR_BOT,
+    ABFUHR_COOLDOWN,
+    ABFUHR_SELBST,
     ABLEHNUNGEN,
     ABSAGEN,
     ANSAGE_ERFUELLT,
     ANSAGE_GEPLATZT,
+    ANSAGE_HERAUSFORDERUNGEN,
     DUELL_FLAVORS_ALLGEMEIN,
     DUELL_FLAVORS_KLAR,
     DUELL_FLAVORS_KNAPP,
     DUELL_FLAVORS_ZU_NULL,
-    TAKTIK_FLAVORS
+    HERAUSFORDERUNGEN,
+    PARTNER_SPRINGT_AB,
+    PECH_BEENDET,
+    PECH_LAEUFT,
+    PECH_REKORD,
+    RUNDLAUF_SIEGE,
+    SERIE_ENDET,
+    SERIE_LAEUFT,
+    SERIE_REKORD,
+    TAKTIK_FLAVORS,
+    TAKTIK_HERAUSFORDERUNGEN
 } from "../data/pingpongTexte.js";
 import {ErfolgsAnlass, formatErfolgsUebersicht, pruefeErfolge} from "./pingPongErfolge.handler.js";
 import {waehleZufaellig} from "../services/zufall.service.js";
@@ -271,24 +285,24 @@ export function formatSerie({siegerId, verliererId, serie, istNeuerRekord, beend
 
     // Zuerst die gute Nachricht des Siegers: ein Sieg nach langer Durststrecke ist erzählenswert.
     if (beendetePechstraehne >= MIN_SERIE) {
-        saetze.push(`<@${siegerId}> beendet eine Pechsträhne von **${beendetePechstraehne} Niederlagen**.`);
+        saetze.push(waehleZufaellig(PECH_BEENDET)(`<@${siegerId}>`, beendetePechstraehne));
     }
 
     if (serie >= MIN_SERIE) {
-        saetze.push(`<@${siegerId}> ist jetzt **${serie} Duelle in Folge** ungeschlagen.`);
+        saetze.push(waehleZufaellig(SERIE_LAEUFT)(`<@${siegerId}>`, serie));
         if (istNeuerRekord) {
-            saetze.push('Das ist ein neuer persönlicher Rekord.');
+            saetze.push(waehleZufaellig(SERIE_REKORD));
         }
     }
 
     if (beendeteSerie >= MIN_SERIE) {
-        saetze.push(`Die Serie von <@${verliererId}> endet nach **${beendeteSerie} Siegen**.`);
+        saetze.push(waehleZufaellig(SERIE_ENDET)(`<@${verliererId}>`, beendeteSerie));
     }
 
     if (pechstraehne >= MIN_SERIE) {
-        saetze.push(`<@${verliererId}> hat jetzt **${pechstraehne} Duelle in Folge** verloren.`);
+        saetze.push(waehleZufaellig(PECH_LAEUFT)(`<@${verliererId}>`, pechstraehne));
         if (istNeuerPechRekord) {
-            saetze.push('So lang war die Pechsträhne noch nie.');
+            saetze.push(waehleZufaellig(PECH_REKORD));
         }
     }
 
@@ -482,7 +496,7 @@ class PingPongHandler {
     async handleHerausfordern(interaction: ChatInputCommandInteraction) {
         return this.starteDuell(interaction, DUELL_PREFIX,
             (herausfordererId, gegnerId) =>
-                `<@${herausfordererId}> fordert <@${gegnerId}> zu einem Ping-Pong-Duell heraus.\n`
+                `${waehleZufaellig(HERAUSFORDERUNGEN)(`<@${herausfordererId}>`, `<@${gegnerId}>`)}\n`
                 + `Gespielt wird auf **${POINTS_TO_WIN}** gewonnene Ballwechsel. `
                 + `Der Sieg bringt **+${DUELL_WIN}** Punkt, die Niederlage kostet **${DUELL_LOSS}** (nie unter 0).`,
             'Fehler beim Erstellen der Ping-Pong-Herausforderung:');
@@ -494,8 +508,7 @@ class PingPongHandler {
     async handleAnsageduell(interaction: ChatInputCommandInteraction) {
         return this.starteDuell(interaction, ANSAGE_PREFIX,
             (herausfordererId, gegnerId) =>
-                `<@${herausfordererId}> fordert <@${gegnerId}> zu einem Ansage-Duell heraus `
-                + `und kündigt schon mal den **eigenen Sieg** an.\n`
+                `${waehleZufaellig(ANSAGE_HERAUSFORDERUNGEN)(`<@${herausfordererId}>`, `<@${gegnerId}>`)}\n`
                 + `Gespielt wird auf **${POINTS_TO_WIN}** gewonnene Ballwechsel (Sieg **+${DUELL_WIN}**, `
                 + `Niederlage **-${DUELL_LOSS}**, nie unter 0). Geht die Ansage auf, gibt es **+${ANSAGE_BONUS}** Punkt extra – `
                 + `geht sie daneben, kostet die große Klappe **${ANSAGE_MALUS}** Punkt zusätzlich.`,
@@ -538,11 +551,11 @@ class PingPongHandler {
     // abwechselnd über zwei Befehle spammen.
     async pruefeUndSetzeCooldown(herausfordererId: string, gegner: {id: string, bot: boolean}): Promise<string | null> {
         if (gegner.id === herausfordererId) {
-            return 'Gegen dich selbst zu spielen ist auf Dauer langweilig. Such dir jemanden.';
+            return waehleZufaellig(ABFUHR_SELBST);
         }
 
         if (gegner.bot) {
-            return 'Bots haben keine Hände. Fordere jemanden aus Fleisch und Blut heraus.';
+            return waehleZufaellig(ABFUHR_BOT);
         }
 
         return this.pruefeCooldown(herausfordererId);
@@ -553,7 +566,7 @@ class PingPongHandler {
     async pruefeCooldown(userId: string): Promise<string | null> {
         const remaining = await redisService.getTimeToLive(PING_PONG_KEYS.cooldown(userId));
         if (remaining > 0) {
-            return `Kurz durchatmen – du kannst in **${remaining}s** wieder aufschlagen.`;
+            return waehleZufaellig(ABFUHR_COOLDOWN)(remaining);
         }
 
         await redisService.setWithExpiry(PING_PONG_KEYS.cooldown(userId), '1', COOLDOWN_SECONDS);
@@ -713,8 +726,7 @@ class PingPongHandler {
             const row = new ActionRowBuilder<ButtonBuilder>().addComponents(...buttons);
 
             return await interaction.reply({
-                content: `<@${herausforderer.id}> fordert <@${gegner.id}> zu einem Taktikduell heraus `
-                    + `und hat sich verdeckt für eine Aktion entschieden.\n`
+                content: `${waehleZufaellig(TAKTIK_HERAUSFORDERUNGEN)(`<@${herausforderer.id}>`, `<@${gegner.id}>`)}\n`
                     + `<@${gegner.id}>, wähle deine Antwort: **Schmetterball** übertrumpft den Lupfer, `
                     + `der **Lupfer** übertrumpft den Konter, der **Konter** übertrumpft den Schmetterball. `
                     + `Wählt ihr dasselbe, entscheidet ein Ballwechsel.\n`
@@ -1166,7 +1178,7 @@ class PingPongHandler {
         const gespieltUm = Math.floor(Date.now() / 1000);
 
         return {
-            content: `**<@${siegerId}> gewinnt den Rundlauf.**\n`
+            content: `**${waehleZufaellig(RUNDLAUF_SIEGE)(`<@${siegerId}>`)}**\n`
                 + `Im Finale gegen <@${finalVerliererId}> steht es am Ende ${finalSatz.siegerPunkte}:${finalSatz.verliererPunkte}. `
                 + `${randomDuellFlavor(finalSatz.verliererPunkte)}\n\n`
                 + zeilen.join('\n')
@@ -1361,7 +1373,7 @@ class PingPongHandler {
             // Das Team ist fest - springt der Partner ab, gibt es kein Doppel mehr.
             if (userId === partnerId) {
                 return bearbeite(interaction, {
-                    content: `<@${partnerId}> springt ab – das Doppel mit <@${eroeffnerId}> fällt aus.`,
+                    content: waehleZufaellig(PARTNER_SPRINGT_AB)(`<@${partnerId}>`, `<@${eroeffnerId}>`),
                     components: []
                 });
             }
