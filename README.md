@@ -18,8 +18,6 @@ Ein Discord-Bot für den Discord-Server von [LotgD](http://www.lotgd.de/), gesch
 - **Roleplay-Suche**: Wer gerade Lust auf Roleplay hat, meldet sich mit `/rollenspiel suche` als suchend (Art: PbP, Live oder beides); `/rollenspiel suchende` zeigt alle, die gerade suchen, und `/rollenspiel beenden` nimmt einen wieder von der Liste. Bewusst simpel gehalten – keine Ablaufzeit, kein Kanal-Aushang.
 - **Geburtstagskalender**: Wer mag, hinterlegt mit `/geburtstag setzen` den eigenen Geburtstag (**das Jahr ist freiwillig**); der Bot gratuliert am Tag morgens um 8 Uhr im dafür festgelegten Kanal – mit einer zufälligen Zeile aus einer Liste von Glückwunsch-Variationen, und nur mit Altersangabe, wenn ein Jahr hinterlegt ist. `/geburtstag liste` zeigt, wer als Nächstes dran ist. Eingetragen wird ausschließlich selbst, der Kanal wird über `/config` gesetzt.
 - **Zitatsammlung**: Rechtsklick auf eine Nachricht (Apps → „Als Bash-Zitat speichern") hält einen Spruch mit Nummer fest, `/bash zitat` holt ihn wieder hervor. Zitierte Personen können ihr Zitat selbst löschen.
-- **Beobachtungsliste**: `/beobachten hinzufuegen` schickt eine DM, sobald ein bestimmter Charakter im Spiel online geht. Beobachten lässt sich nur, wer selbst zugestimmt hat (`/charakter beobachtbar`).
-- **Anstupser**: Wer sich mit `/anstupser an` anmeldet, bekommt täglich um 13:37 eine DM. Rein freiwillig.
 - **Morgengruß**: Die erste Nachricht einer Person am Tag im Morgengruß-Kanal bekommt 👋 und ein persönliches Emoji.
 - **Rollenhinweis**: Wer im konfigurierten Kanal noch ohne Rolle schreibt, bekommt einmalig einen Hinweis, wo es Rollen gibt. Neue Mitglieder werden beim Beitritt begrüßt und auf die Rollen hingewiesen. Auf `/config` lässt sich einmalig eine Erinnerung per DM an alle ohne Hauptrolle starten.
 - **Tipps & Nettigkeiten**: Selten (~15 %, höchstens einmal pro Person und Tag) hängt der Bot an eine ohnehin ausgelöste Antwort eine kleine, **nur für dich sichtbare** Zeile – meist ein Tipp zu einem Befehl, den man vielleicht noch nicht kennt, manchmal einfach ein netter Gruß.
@@ -51,20 +49,17 @@ Alle Befehle, Subcommands und Optionen sind deutsch benannt. Umlaute in den Name
 | `/ereignisse` | Zeigt die neuesten Ingame-Ereignisse aus dem Spielgeschehen |
 | `/online` | Zeigt, wer gerade im Spiel eingeloggt ist (plus die letzten 30 Minuten) |
 | `/charakter verknuepfen` · `/charakter anzeigen` · `/charakter entfernen` | Eigenen LotGD-Charakter verknüpfen (jeder Charakter nur einmal) und dessen öffentliche Infos abrufen – inkl. ob er gerade im Spiel ist und wo (nur für dich sichtbar) |
-| `/charakter beobachtbar` | Erlauben oder verbieten, dass andere deinen Charakter beobachten |
-| `/beobachten hinzufuegen` · `/beobachten entfernen` · `/beobachten liste` | Beobachtungsliste führen, DM beim Einloggen |
 | `/spielwelt` | Detail-Hilfe zu den Spielwelt-Befehlen (`/news`, `/ereignisse`, `/online`) |
 | `/blahaj` | Rechnet einen Euro-Betrag (oder die Server-Gesamtsumme) in Blåhajs & Fläche um |
 | `/rollenspiel suche` · `/rollenspiel suchende` · `/rollenspiel beenden` | Sich als Roleplay-suchend melden (PbP/Live/beides), Suchende anzeigen, wieder abmelden |
 | `/geburtstag setzen` · `/geburtstag entfernen` · `/geburtstag status` | Eigenen Geburtstag hinterlegen (Jahr optional), löschen, anzeigen |
 | `/geburtstag liste` | Zeigt die nächsten anstehenden Geburtstage |
-| `/anstupser an` · `/anstupser aus` · `/anstupser status` | Tägliche DM um 13:37 an- und abmelden |
 | `/bash zitat` · `/bash bearbeiten` · `/bash entfernen` · `/bash anzahl` | Zitatsammlung lesen und pflegen |
 | `/diagnose` | Gesundheits-/Konfigurationscheck aller Einstellungen (Admin) |
 | `/hilfe` | Gesamtübersicht über alle Befehle des Bots |
 | `/version` | Zeigt die aktuelle Bot-Version |
 
-`/pingpong`, `/sport`, `/camp`, `/twitch`, `/event`, `/charakter`, `/beobachten`, `/rollenspiel`, `/geburtstag`, `/anstupser` und `/bash` haben zusätzlich je einen `hilfe`-Subcommand, der alle zugehörigen Befehle auflistet. `/hilfe` gibt eine Gesamtübersicht über alle Bereiche und Befehle.
+`/pingpong`, `/sport`, `/camp`, `/twitch`, `/event`, `/charakter`, `/rollenspiel`, `/geburtstag` und `/bash` haben zusätzlich je einen `hilfe`-Subcommand, der alle zugehörigen Befehle auflistet. `/hilfe` gibt eine Gesamtübersicht über alle Bereiche und Befehle.
 
 Die Admin-**Einstellungen** werden nicht mehr per Slash-Befehl gesetzt, sondern über die **Web-Konfigurationsseite `/config`** (Discord-Login, nur Server-Admins): die Kanäle (Protokoll, Twitch-Benachrichtigung, Sport-Ankündigung, Morgengruß, Geburtstage, Spielwelt-Ankündigung) + Twitch-Benachrichtigungsrolle, der **Event-Termin**, die **Sport-Admin-Funktionen** (Kilometerstand eines Mitglieds setzen, Bestandskilometer, Meilensteine anzeigen/entfernen) sowie das **Auffrischen der persönlichen Morgengruß-Emojis** (Button „aus der Historie lernen"). Dafür entfallen sind `/protokoll`, `/twitch benachrichtigungskanal`/`benachrichtigungsrolle`, `/sport ankuendigungskanal`/`setzen`/`altkilometer`/`altkilometer-setzen`/`meilenstein liste`/`meilenstein entfernen`, `/morgengruss` (komplett – setzen **und** lernen liefen zusammen) und `/event setzen`/`entfernen`. Als Befehle bleiben u.a. `/event countdown` und `/sport meilenstein setzen` (bewusst für alle offen).
 

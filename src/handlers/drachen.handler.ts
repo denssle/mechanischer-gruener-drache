@@ -11,8 +11,8 @@ import {holeOderWarne} from '../services/fehler.service.js';
 // Stufen auf einmal zu verlieren (Sterben delevelt nicht).
 //
 // Bewusst kein eigener Abruf: geprüft wird mit Daten, die es ohnehin schon gibt - aus /online
-// und /charakter anzeigen (opportunistisch) sowie aus dem gemeinsamen 5-Minuten-Poll der
-// Kriegerliste (onlinePoll.handler, der auch die Beobachtungsliste bedient). Der Poll ist der
+// und /charakter anzeigen (opportunistisch) sowie aus dem 5-Minuten-Poll der
+// Kriegerliste (onlinePoll.handler). Der Poll ist der
 // verlässliche Weg: wer gerade einen Drachen erlegt hat, IST in dem Moment eingeloggt und steht
 // damit in genau dieser Tabelle - und den hohen Ausgangsstand hat der Poll vorher gesehen.
 // Die Befehle bleiben trotzdem angeschlossen: der Roster dort kennt auch Offline-Charaktere.
@@ -121,7 +121,7 @@ class DrachenHandler {
     }
 
     // Die Sperre wird nur bei erfolgreichem Post gesetzt - scheitert das Senden, darf die
-    // Gratulation beim nächsten Mal noch nachkommen (Muster der Beobachtungsliste).
+    // Gratulation beim nächsten Mal noch nachkommen.
     private async gratuliere(channel: TextChannel, link: CharacterLink, anzeigeName: string): Promise<void> {
         try {
             // Der Ping ist hier der Sinn der Sache (wie beim Geburtstagsgruß) - aber als

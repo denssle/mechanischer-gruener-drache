@@ -17,7 +17,6 @@ import sportHandler from "./handlers/sport.handler.js";
 import greetingHandler from "./handlers/greeting.handler.js";
 import rollenDmHandler from './handlers/rollenDm.handler.js';
 import rollenhinweisHandler from "./handlers/rollenhinweis.handler.js";
-import anstupserHandler from "./handlers/anstupser.handler.js";
 import geburtstagHandler from "./handlers/geburtstag.handler.js";
 import pingPongSeasonHandler from "./handlers/pingPongSeason.handler.js";
 import tuerchenPost from "./adventskalender/tuerchenPost.js";
@@ -167,11 +166,6 @@ async function starteNachLogin(): Promise<void> {
             sportHandler.posteTaeglichenAktivitaetsstand().catch((error) => {
                 console.error('Fehler im täglichen Aktivitätsstand-Post:', error);
             });
-            // Prüft selbst auf 13:37 und den eigenen Tagesmarker; holt einen verpassten Tag
-            // bewusst NICHT nach (ein Anstupser um 15 Uhr wäre sinnlos).
-            anstupserHandler.sendeAnstupser().catch((error) => {
-                console.error('Fehler beim täglichen Anstupser:', error);
-            });
             // Prüft selbst auf die Gratulationszeit und den eigenen Tagesmarker; holt einen
             // verpassten Tag bewusst NICHT nach (ein "alles Gute" von gestern ist keins mehr).
             geburtstagHandler.posteGeburtstagsgruesse().catch((error) => {
@@ -192,9 +186,8 @@ async function starteNachLogin(): Promise<void> {
             rollenDmHandler.sendeNaechste().catch((error) => {
                 console.error('Fehler bei der Rollen-DM-Runde:', error);
             });
-            // Pollt die Kriegerliste EINMAL fuer alle, die sie brauchen (Beobachtungslisten +
-            // Drachentoetungs-Gratulation). Taktet sich selbst herunter (alle 5 Minuten) und
-            // ruft gar nichts ab, solange kein Abnehmer etwas davon hat.
+            // Pollt die Kriegerliste für die Drachentötungs-Gratulation. Taktet sich selbst
+            // herunter (alle 5 Minuten) und ruft ohne gesetzten Kanal gar nichts ab.
             onlinePollHandler.poll().catch((error) => {
                 console.error('Fehler beim Abrufen des Online-Stands:', error);
             });

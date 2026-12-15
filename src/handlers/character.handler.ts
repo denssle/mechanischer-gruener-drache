@@ -1,7 +1,6 @@
 import {ChatInputCommandInteraction, EmbedBuilder, MessageFlags} from 'discord.js';
 import characterService, {CharacterEntry, findInRoster, findLinkForName, passtAufKernNamen} from '../services/character.service.js';
 import onlineService, {OnlinePlayer} from '../services/online.service.js';
-import beobachtenService from '../services/beobachten.service.js';
 import drachenService from '../services/drachen.service.js';
 import drachenHandler from './drachen.handler.js';
 
@@ -22,11 +21,8 @@ export const CHARAKTER_HELP =
     `**Charakter-Befehle**\n\n` +
     `\`/charakter verknuepfen name:<Name>\` – deinen LotGD-Charakter hinterlegen (nur der öffentliche Name, jeder Charakter nur einmal).\n` +
     `\`/charakter anzeigen [name:<Name>]\` – Charakter-Karte anzeigen; ohne Name deinen verknüpften. ` +
-    `Sagt auch, ob die Person gerade im Spiel ist und wo, und ob sie die Beobachtung ` +
-    `(\`/beobachten\`) freigegeben hat – die Antwort siehst nur du.\n` +
+    `Sagt auch, ob die Person gerade im Spiel ist und wo – die Antwort siehst nur du.\n` +
     `\`/charakter entfernen\` – deine Verknüpfung löschen.\n` +
-    `\`/charakter beobachtbar schalter:<an/aus>\` – erlauben oder verbieten, dass andere sich per ` +
-    `\`/beobachten\` melden lassen, wenn dein Charakter online geht. Standard ist aus.\n` +
     `\`/charakter hilfe\` – zeigt diese Übersicht.\n\n` +
     `Alle Daten stammen aus der öffentlichen Kriegerliste von lotgd.de – kein Login, keine Passwörter.`;
 
@@ -60,25 +56,7 @@ export function formatAktivitaet(aktivitaet: Aktivitaet | null, zuletztDa: strin
     return `zuletzt gesehen: ${zuletztDa}`;
 }
 
-// Darf dieser Charakter beobachtet werden (Opt-in via /charakter beobachtbar)? "Nein" deckt
-// bewusst BEIDE Fälle ab (nicht verknüpft / Freigabe nicht erteilt) - dieselbe Orakel-Vermeidung
-// wie bei der Abfuhr in /beobachten hinzufuegen. null = gerade nicht feststellbar (Redis-Problem);
-// die Zeile entfällt dann ersatzlos, der Stand ist ein Bonus und darf die Karte nie kosten.
-async function ermittleBeobachtbar(anzeigeName: string): Promise<boolean | null> {
-    try {
-        const link = findLinkForName(await characterService.getAllLinks(), anzeigeName);
-        return link !== null && await beobachtenService.hatFreigabe(link.discordUserId);
-    } catch (error) {
-        console.warn('Konnte den Beobachtbar-Stand nicht ermitteln:', error);
-        return null;
-    }
-}
-
-function buildCard(
-    entry: CharacterEntry,
-    aktivitaet: Aktivitaet | null = null,
-    beobachtbar: boolean | null = null,
-): EmbedBuilder {
+function buildCard(entry: CharacterEntry, aktivitaet: Aktivitaet | null = null): EmbedBuilder {
     // Beim Eingeloggten den Ort aus der Online-Tabelle nehmen; das Roster ist bis zu 10 min alt.
     const ort = aktivitaet?.stufe === 'online' ? aktivitaet.ort : entry.ort;
     const status = formatAktivitaet(aktivitaet, entry.zuletztDa);
@@ -95,9 +73,6 @@ function buildCard(
     } else {
         lines.push(`tot – ${randomTotenFlavor()}`);
         lines.push(status);
-    }
-    if (beobachtbar !== null) {
-        lines.push(beobachtbar ? 'Beobachtung: freigegeben' : 'Beobachtung: nicht freigegeben');
     }
 
     return new EmbedBuilder()
@@ -135,9 +110,9 @@ class CharacterHandler {
             });
         }
 
-        // Jeder Charakter nur einmal: sonst könnte man einen fremden verknüpfen und über
-        // /charakter beobachtbar dessen Login-Zeiten freigeben. Das ist kein Eigentumsnachweis (wer
-        // zuerst kommt, hat ihn), den brächte erst das Token-Modul (docs/lotgd-modul-plan.md).
+        // Jeder Charakter nur einmal, sonst wäre unklar, wem z.B. die Drachen-Gratulation gilt. Das ist
+        // kein Eigentumsnachweis (wer zuerst kommt, hat ihn), den brächte erst das Token-Modul
+        // (docs/lotgd-modul-plan.md).
         if (findLinkForName(await characterService.getAllLinks(), entry.name)) {
             return interaction.editReply({
                 content: `**${entry.name}** ist schon mit jemand anderem verknüpft. Falls das dein Charakter ist, `
@@ -149,12 +124,9 @@ class CharacterHandler {
         // Den eingegebenen Kern-Namen speichern (der Titel-Präfix im Roster ändert sich).
         await characterService.linkCharacter(interaction.user.id, name);
 
-        // Frisch verknüpft ist die Beobachtungs-Freigabe immer aus (entfernen räumt sie mit ab) -
-        // kein Abruf nötig, dafür der Hinweis, wie man sie einschaltet.
         return interaction.editReply({
-            content: `Charakter **${entry.name}** verknüpft! Beobachtung ist standardmäßig aus – ` +
-                `freigeben kannst du sie mit \`/charakter beobachtbar schalter:an\`.`,
-            embeds: [buildCard(entry, null, false)],
+            content: `Charakter **${entry.name}** verknüpft!`,
+            embeds: [buildCard(entry)],
             allowedMentions: {parse: []},
         });
     }
@@ -195,7 +167,7 @@ class CharacterHandler {
         void drachenHandler.pruefeLevel(roster);
 
         return interaction.editReply({
-            embeds: [buildCard(entry, bestimmeAktivitaet(name, online), await ermittleBeobachtbar(entry.name))],
+            embeds: [buildCard(entry, bestimmeAktivitaet(name, online))],
         });
     }
 
@@ -208,48 +180,12 @@ class CharacterHandler {
             return interaction.reply('Du hast keinen Charakter verknüpft.');
         }
 
-        // Die Beobachtungs-Freigabe hängt an der Verknüpfung und fällt mit ihr - sonst würde
-        // eine spätere Neu-Verknüpfung (womöglich ein anderer Charakter) die alte Zustimmung
-        // stillschweigend erben.
-        await beobachtenService.entferneFreigabe(interaction.user.id);
-        // Ebenso der zuletzt gesehene Level-Stand: ohne Verknüpfung wird er nie wieder gelesen
+        // Den zuletzt gesehenen Level-Stand mit abräumen: ohne Verknüpfung wird er nie wieder gelesen
         // (die Drachen-Prüfung läuft nur über verknüpfte Charaktere) und bliebe als Karteileiche
         // liegen. Nebeneffekt gewollt: nach einer Neu-Verknüpfung wird sauber neu beobachtet.
         await drachenService.deleteLevel(name);
 
         return interaction.reply('Deine Charakter-Verknüpfung wurde entfernt.');
-    }
-
-    // Opt-in für die Beobachtungsliste (/beobachten): nur wer hier zustimmt, kann von anderen
-    // beobachtet werden. Setzt eine Verknüpfung voraus - die Freigabe gilt für den eigenen,
-    // validierten Charakter, nicht für beliebige Namen. Ephemer wie /charakter anzeigen
-    // (eine persönliche Einstellung geht den Kanal nichts an).
-    async handleBeobachtbar(interaction: ChatInputCommandInteraction) {
-        const schalter = interaction.options.getString('schalter', true);
-
-        const name = await characterService.getLinkedName(interaction.user.id);
-        if (!name) {
-            return interaction.reply({
-                content: 'Du hast keinen Charakter verknüpft. Nutze zuerst `/charakter verknuepfen name:<Name>` – ' +
-                    'die Freigabe gilt für deinen verknüpften Charakter.',
-                flags: MessageFlags.Ephemeral,
-            });
-        }
-
-        if (schalter === 'an') {
-            await beobachtenService.setzeFreigabe(interaction.user.id);
-            return interaction.reply({
-                content: `Andere können sich jetzt per \`/beobachten\` melden lassen, wenn **${name}** ` +
-                    `online geht. Mit \`/charakter beobachtbar schalter:aus\` widerrufst du das jederzeit.`,
-                flags: MessageFlags.Ephemeral,
-            });
-        }
-
-        await beobachtenService.entferneFreigabe(interaction.user.id);
-        return interaction.reply({
-            content: `Beobachtung ist aus – niemand bekommt mehr eine Meldung, wenn **${name}** online geht.`,
-            flags: MessageFlags.Ephemeral,
-        });
     }
 
     async handleHilfe(interaction: ChatInputCommandInteraction) {

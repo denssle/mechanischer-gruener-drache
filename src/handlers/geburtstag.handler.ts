@@ -9,7 +9,7 @@ import {holeAnzeigenamen} from '../services/anzeigename.service.js';
 
 // Geburtstagskalender: jede:r trägt den eigenen Geburtstag selbst ein (Jahr optional), der Bot
 // gratuliert am Tag im konfigurierten Kanal (gesetzt über /config). Angestoßen vom EINEN 60-s-Timer
-// in index.ts - derselbe Mechanismus wie Mitternachts-Kilometerstand und Anstupser, keine Cron-Dependency.
+// in index.ts - derselbe Mechanismus wie beim Mitternachts-Kilometerstand, keine Cron-Dependency.
 //
 // client wird nur in Methodenkörpern benutzt, nie auf Modul-Top-Level: der Handler ist über
 // commands/index.js erreichbar, sonst greift die Zirkular-Import-Falle (siehe CLAUDE.md).

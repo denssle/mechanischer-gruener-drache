@@ -14,9 +14,7 @@ import hilfe from "./hilfe.command.js";
 import blahaj from "./blahaj.command.js";
 import diagnose from "./diagnose.command.js";
 import rollenspiel from "./rollenspiel.command.js";
-import anstupser from "./anstupser.command.js";
 import geburtstag from "./geburtstag.command.js";
-import beobachten from "./beobachten.command.js";
 import bash from "./bash.command.js";
 
 // Reine Admin-Werkzeuge: stehen bewusst weder in /hilfe noch in den Tipps - wer sie braucht,
@@ -45,8 +43,6 @@ export default [
     blahaj,
     diagnose,
     rollenspiel,
-    anstupser,
     geburtstag,
-    beobachten,
     bash
 ];

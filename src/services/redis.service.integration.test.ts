@@ -135,10 +135,9 @@ describe.skipIf(!process.env.REDIS_INTEGRATION)('redisService gegen echtes Redis
 
         expect(await redisService.addToSet(k, 'a')).toBe(true);
         expect(await redisService.addToSet(k, 'a')).toBe(false);
-        expect(await redisService.isSetMember(k, 'a')).toBe(true);
         expect(await redisService.getSetMembers(k)).toEqual(['a']);
         await redisService.removeFromSet(k, 'a');
-        expect(await redisService.isSetMember(k, 'a')).toBe(false);
+        expect(await redisService.getSetMembers(k)).toEqual([]);
     });
 
     it('Zähler zählen und liefern den neuen Stand', async () => {

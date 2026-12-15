@@ -57,13 +57,6 @@ steht in [Betrieb](betrieb.md); es enthält dieselben Daten und landet in `~/bac
 | `PING_PONG:SPIEL_START:{messageId}` | Lock, dass das Spiel dieser Nachricht schon läuft (alle Spielarten, gegen Doppelklicks und gleichzeitige Klicks) | 60 Sekunden (TTL) | `spieleEinmal` |
 | `TIPP:COOLDOWN:<userId>` | Marker, dass die Person heute schon einen Tipp gesehen hat | 24 Stunden (TTL) | gelegentliche Tipps/Nettigkeiten |
 | `TIPP:USED_COMMANDS:<userId>` | Set der Slash-Command-**Namen**, die die Person je benutzt hat (keine Argumente, keine Inhalte, keine Zeitpunkte) | dauerhaft | Tipps nur zu noch nie benutzten Befehlen |
-| `ANSTUPSER:ABOS` (Set) | Discord-User-IDs, die den täglichen 13:37-Anstupser abonniert haben – **Opt-in**, nur die ID | bis zur Abmeldung (`/anstupser aus`) | tägliche Anstupser-DM |
-| `ANSTUPSER:LAST_DAY` | Tag (YYYY-MM-DD) der zuletzt verschickten Anstupser-Runde | bis zum Überschreiben | Doppelversand-Schutz |
-| `WATCH:LISTE:<userId>` (Set) | LotGD-Charakternamen, die die Person beobachtet – **nur die Person selbst** kann sie sehen, es gibt keinen Weg zu fremden Listen | bis zum Entfernen (`/beobachten entfernen`) | Beobachtungsliste |
-| `WATCH:BEOBACHTER` (Set) | Discord-User-IDs, die überhaupt eine Liste haben – erspart dem Poller einen Key-Scan | bis die eigene Liste leer ist | Beobachtungsliste |
-| `WATCH:ONLINE` (Set) | Übergangs-State: welche **beobachteten** Namen waren beim letzten Poll eingeloggt (keine Historie, wird bei jedem Durchlauf ersetzt) | bis zum nächsten Poll | nur beim Übergang offline→online melden |
-| `WATCH:GEMELDET:<userId>:<name>` | Marker, dass für diese Person+Namen gerade gemeldet wurde | 1 Stunde (TTL) | Schutz gegen Doppelmeldung bei kurzem Ausloggen |
-| `WATCH:FREIGABEN` (Set) | Discord-User-IDs, die per `/charakter beobachtbar` erlaubt haben, dass ihr verknüpfter Charakter beobachtet wird (Opt-in; ohne Eintrag wird niemand gemeldet) | bis zum Widerruf (`/charakter beobachtbar schalter:aus`) oder Entfernen der Verknüpfung | Beobachtungsliste |
 | `DRACHE:LEVELS` (Hash Kern-Name→Stufe) | zuletzt gesehene Spielstufe je **verknüpftem** Charakter (nur die Zahl, keine Historie) | bis zum Entfernen der Verknüpfung (`/charakter entfernen`) | Drachentötungs-Gratulation (Stufen-Rücksturz erkennen) |
 | `DRACHE:GEMELDET:<name>` | Marker, dass für diesen Charakter gerade gratuliert wurde | 24 Stunden (TTL) | Schutz gegen Doppel-Gratulation aus dem gecachten Roster |
 | `SPIELWELT:ANNOUNCEMENT_CHANNEL` | Channel-ID des Spielwelt-Ankündigungskanals | bis zum Überschreiben | Drachentötungs-Gratulation (gesetzt über `/config`) |

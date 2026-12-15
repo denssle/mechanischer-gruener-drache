@@ -67,10 +67,10 @@ Diese Dinge haben **mehrere Abnehmer** – ihre ausführliche Begründung steht 
 
 - **`fetchLotgdHtml(url, kontext)`** (`lotgd.service.ts`) – **jeder** LotGD-Abruf, siehe Konventionen. Abnehmer: `news`, `online`, `spielzeit`, `character.service`.
 - **`htmlToText`/`decodeEntities`** (`news.service.ts`) – auch `online.service` + `character.service` nutzen sie (zerlegte Regenbogen-Namen, Latin-1-Entities). Details: [Spielwelt-Infos](docs/features/spielwelt-info.md).
-- **`passtAufKernNamen`/`findInRoster`/`findLinkForName`/`findLinksInText`/`getRoster`/`getAllLinks`** (`character.service.ts`) – die Titel-Präfix-Falle liegt an **einer** Stelle. Abnehmer: `online`, `ereignisse`, `beobachten`, `drachen`, `diagnose`, `character`. Details: [Charakter](docs/features/charakter.md).
+- **`passtAufKernNamen`/`findInRoster`/`findLinkForName`/`findLinksInText`/`getRoster`/`getAllLinks`** (`character.service.ts`) – die Titel-Präfix-Falle liegt an **einer** Stelle. Abnehmer: `online`, `ereignisse`, `drachen`, `diagnose`, `character`. Details: [Charakter](docs/features/charakter.md).
 - **`onlineService.getOnline()`** (`online.service.ts`) – ein Fetch, zwei Listen. Abnehmer: `online`, `character` (Aktivitätszeile), `onlinePoll`. Details: [Spielwelt-Infos](docs/features/spielwelt-info.md).
-- **`onlinePoll.handler.ts`** – der gemeinsame 5-Minuten-Abruf der Kriegerliste. Abnehmer: `beobachten`, `drachen`. **Ein neuer Abnehmer** = `brauchtOnlineStand()` + Verarbeitungsmethode am eigenen Handler + zwei Zeilen im Poller. Details: [Beobachtung & Drachen](docs/features/beobachten-und-drachen.md).
-- **`dm.service.ts` (`sendeDm`, `DM_GESCHLOSSEN`)** – Abnehmer: `anstupser`, `beobachten`, `rollenDm`. Details: [Anstupser](docs/features/anstupser.md).
+- **`onlinePoll.handler.ts`** – der 5-Minuten-Abruf der Kriegerliste. Abnehmer: nur noch `drachen` (bis 1.114.0 auch `/beobachten`). **Ein neuer Abnehmer** = `brauchtOnlineStand()` + Verarbeitungsmethode am eigenen Handler, im Poller beide nach Bedarf fragen. Details: [Drachen](docs/features/drachen.md).
+- **`dm.service.ts` (`sendeDm`, `DM_GESCHLOSSEN`)** – Abnehmer: nur noch `rollenDm`. Details: [Rollenhinweis](docs/features/rollenhinweis.md).
 - **`greetingHandler.holePersoenlicheEmojis`/`emojiFuerNachricht`** – Rangfolge manuell > gelernt > abgeleitet. Abnehmer: Morgengruß selbst + `/pingpong bestenliste`; **muss mit `holeMorgengrussEmojis` (config.settings) gleich bleiben**, die schreibt die Rangfolge wegen der Herkunft-Spalte selbst aus. Details: [Morgengruß](docs/features/morgengruss.md).
 - **`ankuendigungskanal.service.ts`** – gemeinsamer Zugriff auf den konfigurierten Sport-Ankündigungskanal. Abnehmer: Sport-Meilensteine, täglicher Aktivitätsstand und Camp-Fortschritt.
 - **`monatsSchluessel`/`formatMonat`** (`pingPongSeason.handler.ts`) – Abnehmer: `pingPong.handler` (Überschrift der Bestenliste), `diagnose`. `PING_PONG_KEYS` (`pingPong.service.ts`) teilen sich beide Ping-Pong-Handler. Details: [Ping-Pong](docs/features/pingpong.md).
@@ -82,11 +82,11 @@ Diese Dinge haben **mehrere Abnehmer** – ihre ausführliche Begründung steht 
 - **`holeAnzeigenamen`** (`anzeigename.service.ts`, seit 2026-11-15) – User-IDs → Anzeigenamen für Listen, die Leute nennen, aber nicht pingen (siehe `allowedMentions`-Konvention). Rangfolge: Server-Mitglied (Cache, dann gesammelter Abruf in 100er-Stücken) > gespeicherter Name aus `user.service` > „unbekannt“ **mit Logzeile samt ID und Grund** (je ID und Kontext einmal pro Prozess). Liefert Markdown-entschärfte Namen; `allowedMentions: {parse: []}` setzt der Aufrufer trotzdem. Abnehmer: Ping-Pong (Bestenliste, Serien-Ranglisten, Ruhmeshalle, `rundlaeufe`), Adventskalender-Post, `/rollenspiel suchende`, `/geburtstag liste`, `/online`, `/ereignisse`, `/bash`. Tests der Abnehmer mocken ihn inline, die Auflösung selbst prüft `anzeigename.service.test.ts`.
 - **`pruefeGesundheit`/`holePersistenz`** (`gesundheit.service.ts`, seit 2026-11-22) – ist der Bot wirklich gesund: Discord bereit, Redis verbunden, mindestens eine Kanal-Einstellung gesetzt (sonst ist die Datenbank leer), `save` nicht leer, letzte Sicherung ok. Abnehmer: der öffentliche Endpunkt `/config/gesundheit` (`gesundheit.router.ts`, hängt in `index.ts` **vor** dem `configRouter`, sonst greift der Login), den `uptime.yml` abfragt, und `/diagnose`. Die Befundtexte gehen öffentlich raus: keine IDs, keine Inhalte. Details: [Betrieb](docs/betrieb.md).
 - **`hatEigeneRolle`** (`rollen.service.ts`) – wer als „ohne Rolle" gilt (`@everyone` zählt nicht). Abnehmer: Rollenhinweis, `/diagnose`.
-- **`formatTag`** (`zeit.service.ts`) – der Tagesmarker aller täglichen Aufgaben. Abnehmer: Sport, Anstupser, Geburtstag, Morgengruß.
+- **`formatTag`** (`zeit.service.ts`) – der Tagesmarker aller täglichen Aufgaben. Abnehmer: Sport, Geburtstag, Morgengruß.
 - **`waehleZufaellig`** (`zufall.service.ts`, seit 2026-12-13) – zufällige Zeile aus einer Liste, nie zweimal hintereinander dieselbe (gemerkt pro Array, die Listen müssen also feste Konstanten sein). Abnehmer: Ping-Pong (Abschlusszeilen, Ablehnung, Absage, Ansage, Herausforderungen, Serien, Abfuhren) und die Ping-Pong-Erfolge. Details: [Ping-Pong](docs/features/pingpong.md), Abschnitt „Texte“.
 - **`pingPongHandler.spieleEinmal()`** – der Abschluss **aller** Spielarten (Lock, Buttons weg, dann buchen). Abnehmer: Duell, Ansage, Taktik, Rundlauf, Doppel. Details: [Ping-Pong](docs/features/pingpong.md).
 
-**Wenn ein Helfer einen zweiten Abnehmer bekommt, gehört er in eine eigene Datei und hier in die Liste** – so sind `dm.service.ts` (aus dem Anstupser-Handler) und `onlinePoll.handler.ts` (aus dem Beobachten-Handler) entstanden. Grund: ein Baustein, an dem zwei Features hängen, gehört keinem von beiden – sonst hängt Feature B still davon ab, dass Feature A überhaupt aktiv ist.
+**Wenn ein Helfer einen zweiten Abnehmer bekommt, gehört er in eine eigene Datei und hier in die Liste** – so sind `dm.service.ts` und `onlinePoll.handler.ts` entstanden (beide haben seit 1.115.0 nur noch einen Abnehmer und bleiben trotzdem eigene Dateien). Grund: ein Baustein, an dem zwei Features hängen, gehört keinem von beiden – sonst hängt Feature B still davon ab, dass Feature A überhaupt aktiv ist.
 
 ## Feature-Dokumentation (`docs/features/`)
 
@@ -102,12 +102,11 @@ Die Detail-Doku je Feature liegt in eigenen Dateien – **jede enthält die Desi
 - [Event](docs/features/event.md) – `/event countdown`, Datums-Parsing
 - [Spielwelt-Infos](docs/features/spielwelt-info.md) – `/news`, `/ereignisse`, `/online` (LotGD-Scraping)
 - [Charakter](docs/features/charakter.md) – `/charakter`, Roster, Verknüpfung Discord↔LotGD
-- [Beobachtung & Drachen](docs/features/beobachten-und-drachen.md) – gemeinsamer Kriegerlisten-Poll, `/beobachten`, Drachentötungs-Gratulation
+- [Drachen](docs/features/drachen.md) – Kriegerlisten-Poll, Drachentötungs-Gratulation
 - [Ping-Pong](docs/features/pingpong.md) – `/pingpong`, die drei Duell-Arten, Seasons/Ruhmeshalle
 - [Adventskalender](docs/features/adventskalender.md) – Ping-Pong-Türchen vom 1. bis 24. Dezember, Sterne, Wochenend-Regeln
 - [Geburtstage](docs/features/geburtstag.md) – `/geburtstag`, täglicher Glückwunsch
 - [Morgengruß](docs/features/morgengruss.md) – Auto-Listener, persönliche Emojis, Emoji-Verwaltung auf `/config`
-- [Anstupser](docs/features/anstupser.md) – `/anstupser`, tägliche DM um 13:37
 - [Rollenspiel-Suche](docs/features/rollenspiel.md) – `/rollenspiel`
 - [Blåhaj](docs/features/blahaj.md) – `/blahaj` + Euro-Auto-Listener
 - [Zitatsammlung](docs/features/bash.md) – `/bash`, Erfassen per Rechtsklick auf eine Nachricht (Kontextmenü + Modal)
