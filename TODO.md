@@ -74,7 +74,7 @@ bewusst Abgelehntes nach ganz unten (mit Begründung, damit es nicht erneut aufk
   - **Stufenplan:**
     - [x] **Stufe 1 – Tier haben:** zufälliges Tier bekommen, Spitznamen geben, füttern, streicheln, anschauen. Trägt schon für sich.
     - [ ] **Stufe 2 – Training:** wenige Werte (z.B. Kraft, Flinkheit, Sturheit), Tagesdeckel und Sport-Bonus.
-    - [ ] **Stufe 3 – Kämpfe:** Herausforderung per Button nach dem Muster der Ping-Pong-Duelle. Der teuerste Teil, deshalb erst bauen, wenn nach ein paar Wochen noch gefüttert wird.
+    - [ ] **Stufe 3 – Kämpfe:** Herausforderung per Button nach dem Muster der Ping-Pong-Duelle. Jedes Tier bekommt einen Spezialmove mit eigenem Namen (z.B. „Feuchter Händedruck" für die Kellerassel), auch der ist nur Text ohne Einfluss auf die Stärke. Der teuerste Teil, deshalb erst bauen, wenn nach ein paar Wochen noch gefüttert wird.
   - **Vor dem Bau noch zu entscheiden:** Zahlen (wie viel Training pro Tag, Umrechnung von Sport) und das Verhältnis der Kämpfe zu **Völkern und Klassen** sowie **Teams** weiter oben.
   - **Mitzuziehen:** Spitznamen sind Freitext, also `allowedMentions` einschränken und Markdown entschärfen. Dazu `*.command.test.ts`, `HELP_TEXT` (liegt am 2000-Zeichen-Limit), `src/data/tipps.ts`, eine Feature-Datei unter `docs/features/` samt Index-Zeile und die neuen Redis-Keys in `docs/datenhaltung.md`.
 

@@ -12,6 +12,7 @@ Ein Tamagotchi ohne schlechtes Gewissen (Stufe 1, seit 1.117.0, Idee vom 2026-12
 - **Kein Tier stirbt, und der Bot drängelt nicht:** keine Pings, keine DMs, kein Timer. Der Zustand wird beim Nachschauen aus dem letzten Füttern berechnet (`berechneZustand`): bis 12 Stunden satt, bis 3 Tage zufrieden, bis 14 Tage hungrig, danach beleidigt im Wald. Einmal füttern macht in jedem Zustand alles wieder gut. Auch aus dem Wald kommt das Tier immer zurück, egal wie lange es her ist: Man hat es für immer, und es wird nie an jemand anderen vergeben.
 - **Streicheln geht bei allen**, füttern nur beim eigenen. Im Wald lässt sich ein Tier nicht streicheln. Gezählt wird nur die Summe, nicht, wer gestreichelt hat.
 - **Antworten sind öffentlich, aber ohne Ping.** Spitznamen sind Freitext: `allowedMentions: {parse: []}`, Markdown wird entschärft. Nur „geht gerade nicht"-Antworten sind ephemer.
-- **Die Textzeilen müssen zu jeder Art passen**, auch zum Stein und zur Wolke: keine Pfoten, kein Fell.
+- **Jede Art hat eigene Reaktionen** aufs Füttern und Streicheln (`src/data/tierchenReaktionen.ts`). Sie kommen in 60 % der Fälle (`CHANCE_EIGENE_REAKTION`), sonst eine allgemeine Zeile, damit man nicht jedes Mal dasselbe liest. Eine neue Art braucht dort einen Eintrag, ein Test prüft das. Auch die Reaktionen sind nur Flavor.
+- **Die allgemeinen Textzeilen müssen zu jeder Art passen**, auch zum Stein und zur Wolke: keine Pfoten, kein Fell.
 
 Daten: siehe `docs/datenhaltung.md`.

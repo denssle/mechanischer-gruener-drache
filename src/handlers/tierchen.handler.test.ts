@@ -10,6 +10,8 @@ vi.mock('../services/anzeigename.service.js', () => ({
 
 import tierchenService from '../services/tierchen.service.js';
 import tierchenHandler from './tierchen.handler.js';
+import {FUTTER_ZEILEN, STREICHEL_ZEILEN, TIERCHEN_ARTEN} from '../data/tierchen.js';
+import {TIERCHEN_REAKTIONEN} from '../data/tierchenReaktionen.js';
 
 const ASSEL = {art: {id: 'kellerassel', name: 'eine leicht feuchte Kellerassel'}, spitzname: null, zustand: 'zufrieden', gestreichelt: 0} as const;
 
@@ -128,6 +130,40 @@ describe('TierchenHandler', () => {
         await tierchenHandler.handleStreicheln(mockInteraction());
 
         expect(tierchenService.streichle).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['handleFuettern', 'futter', FUTTER_ZEILEN],
+        ['handleStreicheln', 'streicheln', STREICHEL_ZEILEN],
+    ] as const)('%s zeigt je nach Würfel die eigene oder eine allgemeine Reaktion', async (handle, anlass, allgemein) => {
+        const zufall = vi.spyOn(Math, 'random').mockReturnValue(0);
+        const eigene = mockInteraction();
+        await tierchenHandler[handle](eigene);
+        zufall.mockReturnValue(0.99);
+        const andere = mockInteraction();
+        await tierchenHandler[handle](andere);
+        zufall.mockRestore();
+
+        expect(antwort(eigene).content).toContain(TIERCHEN_REAKTIONEN.kellerassel[anlass][0]);
+        expect(allgemein.some(zeile => antwort(andere).content.endsWith(zeile))).toBe(true);
+    });
+
+    it('streicheln kommt mit einer Art ohne eigene Reaktionen klar', async () => {
+        vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, art: {id: 'abgeschafft', name: 'ein Tierchen unbekannter Art'}});
+        const interaction = mockInteraction();
+
+        await tierchenHandler.handleStreicheln(interaction);
+
+        expect(STREICHEL_ZEILEN.some(zeile => antwort(interaction).content.endsWith(zeile))).toBe(true);
+    });
+
+    // Eine neue Art ohne Reaktionen (oder ein Tippfehler in der id) fiele sonst nie auf.
+    it('kennt für jede Art eigene Reaktionen und keine für unbekannte', () => {
+        expect(Object.keys(TIERCHEN_REAKTIONEN).sort()).toEqual(TIERCHEN_ARTEN.map(art => art.id).sort());
+        for (const {futter, streicheln} of Object.values(TIERCHEN_REAKTIONEN)) {
+            expect(futter.length).toBeGreaterThan(0);
+            expect(streicheln.length).toBeGreaterThan(0);
+        }
     });
 
     it('anzeigen nennt Spitzname, Art, Zuhause, Zustand und Streicheleinheiten', async () => {

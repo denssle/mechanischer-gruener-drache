@@ -3,8 +3,13 @@ import tierchenService, {Tierchen, Zustand} from '../services/tierchen.service.j
 import {holeAnzeigenamen} from '../services/anzeigename.service.js';
 import {waehleZufaellig} from '../services/zufall.service.js';
 import {FUTTER_ZEILEN, SATT_ZEILEN, STREICHEL_ZEILEN} from '../data/tierchen.js';
+import {Reaktionen, TIERCHEN_REAKTIONEN} from '../data/tierchenReaktionen.js';
 
 export const MAX_SPITZNAME = 32;
+
+// Wie oft statt einer allgemeinen Zeile die eigene der Tierart kommt. Nicht immer, sonst liest man
+// bei nur einer eigenen Zeile jedes Mal dasselbe.
+export const CHANCE_EIGENE_REAKTION = 0.6;
 
 const ZUSTAND_ZEILEN: Record<Zustand, string> = {
     satt: 'Satt und rundum zufrieden.',
@@ -33,6 +38,11 @@ function beschreibe(tierchen: Tierchen, besitzer: string): string {
     return tierchen.spitzname
         ? `**${escapeMarkdown(tierchen.spitzname, {maskedLink: true})}** (${tierchen.art.name})`
         : `Das Tierchen von **${besitzer}** (${tierchen.art.name})`;
+}
+
+function waehleReaktion(tierchen: Tierchen, anlass: keyof Reaktionen, allgemein: readonly string[]): string {
+    const eigene = TIERCHEN_REAKTIONEN[tierchen.art.id]?.[anlass] ?? [];
+    return waehleZufaellig(eigene.length > 0 && Math.random() < CHANCE_EIGENE_REAKTION ? eigene : allgemein);
 }
 
 class TierchenHandler {
@@ -79,7 +89,7 @@ class TierchenHandler {
         await tierchenService.fuettere(userId);
         return interaction.reply(oeffentlich(tierchen.zustand === 'wald'
             ? `${wer} kommt aus dem Wald zurück, frisst alles auf und tut so, als wäre nie etwas gewesen.`
-            : `${wer} ${waehleZufaellig(FUTTER_ZEILEN)}`));
+            : `${wer} ${waehleReaktion(tierchen, 'futter', FUTTER_ZEILEN)}`));
     }
 
     async handleStreicheln(interaction: ChatInputCommandInteraction) {
@@ -90,7 +100,7 @@ class TierchenHandler {
             return interaction.reply(oeffentlich(`${wer} ist gerade beleidigt im Wald. Da hilft nur Futter vom eigenen Menschen.`));
         }
         await tierchenService.streichle(besitzerId);
-        return interaction.reply(oeffentlich(`${wer} ${waehleZufaellig(STREICHEL_ZEILEN)}`));
+        return interaction.reply(oeffentlich(`${wer} ${waehleReaktion(tierchen, 'streicheln', STREICHEL_ZEILEN)}`));
     }
 
     async handleAnzeigen(interaction: ChatInputCommandInteraction) {
