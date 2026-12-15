@@ -111,7 +111,7 @@ jobs:
           remote_key: ${{ secrets.DEPLOY_KEY_PRIVATE }}
 
       - name: Restart Supervisor
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.UBERSPACE_HOST }}
           username: ${{ secrets.UBERSPACE_USER }}
