@@ -1,0 +1,36 @@
+# Einmal im Monat gesammelte Update-PRs, Details: docs/betrieb.md ("Updates").
+# Sicherheitswarnungen sind davon unabhängig und im Repo eingeschaltet (Settings > Security).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    # Ganz frische Versionen erst abwarten: zurückgezogene oder kompromittierte Releases fallen
+    # meist in den ersten Tagen auf.
+    cooldown:
+      default-days: 7
+    # Kleine Updates in einem PR, große Versionssprünge einzeln.
+    groups:
+      npm-kleine-updates:
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # typescript-eslint unterstützt nur TypeScript unter 6.1 (Stand 2026-12-15). Sobald es 7 kann:
+      # diesen Eintrag entfernen.
+      - dependency-name: typescript
+        versions:
+          - '>=6.1.0'
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions-kleine-updates:
+        update-types:
+          - minor
+          - patch
