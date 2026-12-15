@@ -49,6 +49,7 @@ steht in [Betrieb](betrieb.md); es enthält dieselben Daten und landet in `~/bac
 | `PING_PONG:ERFOLGE:<userId>` (Set) | IDs der freigeschalteten Ping-Pong-Erfolge | dauerhaft, **nicht** vom Season-Reset betroffen | Ergebnis-Zeile, `/pingpong erfolge` |
 | `PING_PONG:TAKTIKSIEGE:<userId>` (Set) | Mit welchen Aktionen die Person je ein Taktikduell gewonnen hat | dauerhaft | Erfolg „Taktikfuchs“ |
 | `PING_PONG:RUNDLAUF_OFFEN` (Sorted Set) | Wo offene Rundlauf-Lobbys liegen (`guildId:channelId:messageId`, Score = Eröffnungszeit) – nur IDs, Teilnehmer stehen in der Nachricht | bis Start/Absage der Runde, sonst bis zur nächsten Abfrage nach 7 Tagen oder nachdem die Nachricht gelöscht wurde | `/pingpong rundlaeufe` |
+| `PING_PONG:SPIELE:<jahr>` (Hash) | je Spiel (Feld = Nachrichten-ID): Zeitpunkt, Spielart, User-IDs der Sieger und Verlierer, Satz, bei Ansage wer angesagt hat, bei Taktik die Aktionen – keine Namen, keine Texte | dauerhaft (je Jahr eigener Key), **nicht** vom Season-Reset betroffen | `/pingpong rueckblick` |
 | `PING_PONG:KANAL` | Admin-Konfiguration: Ping-Pong-Kanal (dort postet der Adventskalender) | bis zum Überschreiben/Entfernen | `/config` |
 | `ADVENTSKALENDER:<jahr>:GEPOSTET` (Hash) | je Türchennummer der Zeitpunkt des Posts | dauerhaft (je Jahr eigener Key) | Doppelpost-Schutz, Nachholen/Verlängern |
 | `ADVENTSKALENDER:<jahr>:GESCHAFFT` (Set) | `<Türchen>:<userId>`: wer welches Türchen geschafft hat | dauerhaft (je Jahr eigener Key) | ein Stern je Türchen, „geschafft haben bisher“ im Post |

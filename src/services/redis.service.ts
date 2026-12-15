@@ -125,6 +125,11 @@ class RedisService {
         await this.#client.hSet(key, field, value);
     }
 
+    // Nur schreiben, wenn es das Feld noch nicht gibt (HSETNX). true = neu angelegt.
+    async setHashFieldIfAbsent(key: string, field: string, value: string): Promise<boolean> {
+        return Boolean(await this.#client.hSetNX(key, field, value));
+    }
+
     async getHashAll(key: string): Promise<Record<string, string>> {
         return this.#client.hGetAll(key);
     }

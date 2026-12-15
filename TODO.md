@@ -59,6 +59,7 @@ bewusst Abgelehntes nach ganz unten (mit Begründung, damit es nicht erneut aufk
 
 ## Erledigt
 
+- [x] **Ping-Pong-Jahresrückblick** – **erledigt (2026-12-15, 1.118.0), User-Wunsch:** `/pingpong rueckblick` als Parodie, dazu ein Spielprotokoll und der Import der alten Spiele aus dem Discord-Verlauf. Details: [Ping-Pong](docs/features/pingpong.md).
 - [x] **Ping-Pong-Erfolge** – **erledigt (2026-12-13, 1.112.0), Community-Wunsch:** 18 Erfolge ohne Einfluss auf die Punkte, freigeschaltet als Zeile im Ergebnis, Übersicht per `/pingpong erfolge [person]`. Details: [Ping-Pong](docs/features/pingpong.md), Abschnitt „Erfolge“.
 - [x] **Adventskalender robuster** (2026-12-10, 1.111.1, aus dem Review vom 2026-12-06): Das Türchen wird **vor** dem Senden als gepostet markiert und der Marker bei gescheitertem Senden wieder entfernt, ein Redis-Aussetzer zwischen Senden und Markieren bringt also keinen Doppelpost mehr. Bleibt der Marker hängen, sagt das Log, welches Feld zu löschen ist. Außerdem prüft der Post den Kanaltyp (`isSendable`) statt ungeprüft zu casten. Ergebnis der Nachprüfung: `/config` lässt beim Speichern ohnehin nur Text- und Ankündigungskanäle zu (`istGueltigerTextKanal`), die Prüfung ist nur die zweite Linie.
 - [x] **QS-Ausbau** (2026-11-07, aus dem Gesamt-Review): Mentions per Voreinstellung aus (`STANDARD_MENTIONS`), typgeprüftes ESLint (`no-floating-promises`, `no-misused-promises`), echter Redis-Test in der CI, Überwachung per `uptime.yml` und Fehlermeldung im Admin-Kanal.

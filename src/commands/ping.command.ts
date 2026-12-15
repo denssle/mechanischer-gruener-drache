@@ -1,5 +1,6 @@
 import {ChatInputCommandInteraction, SlashCommandBuilder} from 'discord.js';
 import pingPongHandler from "../handlers/pingPong.handler.js";
+import pingPongRueckblickHandler from "../handlers/pingPongRueckblick.handler.js";
 import pingPongSeasonHandler from "../handlers/pingPongSeason.handler.js";
 
 export default {
@@ -77,6 +78,9 @@ export default {
                 .setDescription('Wessen Erfolge? Leer lassen für deine eigenen')
                 .setRequired(false)))
         .addSubcommand(sub => sub
+            .setName('rueckblick')
+            .setDescription('Dein Ping-Pong-Jahr im Rückblick, schonungslos und für alle sichtbar'))
+        .addSubcommand(sub => sub
             .setName('hilfe')
             .setDescription('Zeigt alle verfügbaren Ping-Pong-Befehle')),
 
@@ -106,6 +110,8 @@ export default {
                 return pingPongHandler.handlePechstraehnen(interaction);
             case 'erfolge':
                 return pingPongHandler.handleErfolge(interaction);
+            case 'rueckblick':
+                return pingPongRueckblickHandler.handleRueckblick(interaction);
             case 'hilfe':
                 return pingPongHandler.handleHilfe(interaction);
         }

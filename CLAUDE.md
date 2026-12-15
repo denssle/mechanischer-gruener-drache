@@ -84,7 +84,7 @@ Diese Dinge haben **mehrere Abnehmer** – ihre ausführliche Begründung steht 
 - **`hatEigeneRolle`** (`rollen.service.ts`) – wer als „ohne Rolle" gilt (`@everyone` zählt nicht). Abnehmer: Rollenhinweis, `/diagnose`.
 - **`formatTag`** (`zeit.service.ts`) – der Tagesmarker aller täglichen Aufgaben. Abnehmer: Sport, Geburtstag, Morgengruß.
 - **`waehleZufaellig`** (`zufall.service.ts`, seit 2026-12-13) – zufällige Zeile aus einer Liste, nie zweimal hintereinander dieselbe (gemerkt pro Array, die Listen müssen also feste Konstanten sein). Abnehmer: Ping-Pong (Abschlusszeilen, Ablehnung, Absage, Ansage, Herausforderungen, Serien, Abfuhren) und die Ping-Pong-Erfolge. Details: [Ping-Pong](docs/features/pingpong.md), Abschnitt „Texte“.
-- **`pingPongHandler.spieleEinmal()`** – der Abschluss **aller** Spielarten (Lock, Buttons weg, dann buchen). Abnehmer: Duell, Ansage, Taktik, Rundlauf, Doppel. Details: [Ping-Pong](docs/features/pingpong.md).
+- **`pingPongHandler.spieleEinmal()`** – der Abschluss **aller** Spielarten (Lock, Buttons weg, dann buchen, dann ins Spielprotokoll für `/pingpong rueckblick`). Abnehmer: Duell, Ansage, Taktik, Rundlauf, Doppel. Details: [Ping-Pong](docs/features/pingpong.md).
 
 **Wenn ein Helfer einen zweiten Abnehmer bekommt, gehört er in eine eigene Datei und hier in die Liste** – so sind `dm.service.ts` und `onlinePoll.handler.ts` entstanden (beide haben seit 1.115.0 nur noch einen Abnehmer und bleiben trotzdem eigene Dateien). Grund: ein Baustein, an dem zwei Features hängen, gehört keinem von beiden – sonst hängt Feature B still davon ab, dass Feature A überhaupt aktiv ist.
 

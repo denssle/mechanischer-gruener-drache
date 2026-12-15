@@ -20,6 +20,11 @@ vi.mock('../handlers/pingPongSeason.handler.js', () => ({
     default: {handleRuhmeshalle: vi.fn()}
 }));
 
+vi.mock('../handlers/pingPongRueckblick.handler.js', () => ({
+    default: {handleRueckblick: vi.fn()}
+}));
+
+import pingPongRueckblickHandler from '../handlers/pingPongRueckblick.handler.js';
 import pingPongHandler from '../handlers/pingPong.handler.js';
 import pingPongSeasonHandler from '../handlers/pingPongSeason.handler.js';
 import pingCommand from './ping.command.js';
@@ -61,6 +66,14 @@ describe('ping.command', () => {
         expect(pingPongSeasonHandler.handleRuhmeshalle).toHaveBeenCalledWith(interaction);
     });
 
+    it('leitet Subcommand "rueckblick" an den Rückblick-Handler weiter', async () => {
+        const interaction = mockInteraction('rueckblick');
+
+        await pingCommand.execute(interaction);
+
+        expect(pingPongRueckblickHandler.handleRueckblick).toHaveBeenCalledWith(interaction);
+    });
+
     it('tut nichts bei einem unbekannten Subcommand', async () => {
         await pingCommand.execute(mockInteraction('nicht-existent'));
 
@@ -80,6 +93,6 @@ describe('ping.command', () => {
     it('registriert alle im SlashCommandBuilder definierten Subcommands auch im Dispatch', () => {
         const definedSubcommands = pingCommand.data.options.map((option) => option.toJSON().name);
 
-        expect(definedSubcommands.sort()).toEqual(['ansageduell', 'bestenliste', 'doppel', 'erfolge', 'herausfordern', 'hilfe', 'pechstraehnen', 'ruhmeshalle', 'rundlaeufe', 'rundlauf', 'serienrekorde', 'taktikduell']);
+        expect(definedSubcommands.sort()).toEqual(['ansageduell', 'bestenliste', 'doppel', 'erfolge', 'herausfordern', 'hilfe', 'pechstraehnen', 'rueckblick', 'ruhmeshalle', 'rundlaeufe', 'rundlauf', 'serienrekorde', 'taktikduell']);
     });
 });

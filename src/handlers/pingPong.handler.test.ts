@@ -81,7 +81,12 @@ vi.mock("../adventskalender/runde.js", () => ({
     },
 }));
 
+// Das Spielprotokoll hat eigene Tests, hier zählt nur, was die Spielarten dort abliefern.
+vi.mock("../services/pingPongSpiele.service.js", () => ({default: {merke: vi.fn(async () => undefined)}}));
+
 import redisService from "../services/redis.service.js";
+import pingPongSpieleService from "../services/pingPongSpiele.service.js";
+import {liesSpielAusNachricht} from "../services/pingPongNachricht.js";
 import userService from "../services/user.service.js";
 import greetingHandler from "./greeting.handler.js";
 import pingPongHandler, {
@@ -2473,5 +2478,63 @@ describe('PingPongHandler', () => {
             expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({flags: MessageFlags.Ephemeral}));
             expect(redisService.getSetMembers).not.toHaveBeenCalled();
         });
+    });
+});
+
+describe('Spielprotokoll', () => {
+    beforeEach(() => {
+        vi.mocked(redisService.get).mockResolvedValue(null);
+        vi.mocked(redisService.increment).mockResolvedValue(1);
+        vi.mocked(redisService.setIfAbsent).mockResolvedValue(true);
+        vi.mocked(redisService.addToSet).mockResolvedValue(true);
+        vi.mocked(redisService.getSetMembers).mockResolvedValue([]);
+        advent.zeilen = [];
+    });
+
+    // Der Import alter Spiele liest genau diese Texte zurück. Mehrere Durchgänge, weil Sieger, Satz und
+    // Wortlaut ausgelost werden.
+    it.each([
+        ['Duell', null, () => pingPongHandler.werteDuellAus('1', '2', false)],
+        ['Ansage', '1', () => pingPongHandler.werteDuellAus('1', '2', true)],
+        ['Taktik nach Aktion', null, () => pingPongHandler.werteTaktikAus('1', '2', 'lupfer', 'konter')],
+        ['Taktik-Patt', null, () => pingPongHandler.werteTaktikAus('1', '2', 'lupfer', 'lupfer')],
+        ['Rundlauf', null, () => pingPongHandler.spieleUndWerteRundlaufAus(['1', '2', '3', '4', '5'])],
+        ['Doppel fest', null, () => pingPongHandler.spieleUndWerteDoppelAus(['1', '2'], ['3', '4'], false)],
+        ['Doppel gelost', null, () => pingPongHandler.spieleUndWerteDoppelAus(['1', '2'], ['3', '4'], true)],
+    ] as const)('%s: der Ergebnistext ergibt denselben Datensatz', async (_name, ansager, spiele) => {
+        for (let i = 0; i < 20; i++) {
+            const {content, spiel} = await spiele();
+            expect(liesSpielAusNachricht(content, ansager)).toEqual(spiel);
+        }
+    });
+
+    it('liest aus Nachrichten ohne Ergebnis nichts', () => {
+        expect(liesSpielAusNachricht('<@1> fordert <@2> heraus.', null)).toBeNull();
+        expect(liesSpielAusNachricht('Das Duell läuft ...', '1')).toBeNull();
+    });
+
+    const duellKlick = () => ({
+        customId: 'pingpong-duell:annehmen:1:2', user: {id: '2'}, replied: false,
+        message: {id: 'spiel-7', edit: vi.fn()}, update: vi.fn(), editReply: vi.fn(), reply: vi.fn(),
+    }) as any;
+
+    it('vermerkt ein Spiel unter der Nachrichten-ID und schickt den Datensatz nicht an Discord', async () => {
+        const interaction = duellKlick();
+        await pingPongHandler.handleDuellButton(interaction);
+
+        expect(pingPongSpieleService.merke).toHaveBeenCalledWith('spiel-7',
+            expect.objectContaining({art: 'duell', zeit: expect.any(Number)}));
+        expect(interaction.editReply.mock.calls[0][0]).not.toHaveProperty('spiel');
+    });
+
+    it('zeigt das Ergebnis auch, wenn das Protokoll scheitert', async () => {
+        const warnung = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        vi.mocked(pingPongSpieleService.merke).mockRejectedValueOnce(new Error('Redis weg'));
+        const interaction = duellKlick();
+        await pingPongHandler.handleDuellButton(interaction);
+
+        expect(interaction.editReply.mock.calls[0][0].content).toContain('gewinnt');
+        expect(warnung).toHaveBeenCalled();
+        warnung.mockRestore();
     });
 });
