@@ -101,7 +101,7 @@ jobs:
       # (start-server = npm ci && npm run build && npm start), ein vorgebautes dist/
       # waere Wegwerf-Arbeit. Es wird nur der Source-Baum gesynct.
       - name: rsync deployments
-        uses: burnett01/rsync-deployments@7.1.0
+        uses: burnett01/rsync-deployments@9.0.4
         with:
           switches: -avzr --delete --exclude="config.json"
           path: /
