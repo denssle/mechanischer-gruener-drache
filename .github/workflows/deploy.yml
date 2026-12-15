@@ -21,10 +21,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           # 22 = hoechste auf Uberspace verfuegbare Version (siehe CLAUDE.md), nicht das aktuelle Active LTS
           node-version: '22'
@@ -95,13 +95,13 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       # Kein Build hier: der Uberspace-Host baut sich beim Restart selbst neu
       # (start-server = npm ci && npm run build && npm start), ein vorgebautes dist/
       # waere Wegwerf-Arbeit. Es wird nur der Source-Baum gesynct.
       - name: rsync deployments
-        uses: burnett01/rsync-deployments@7.1.0
+        uses: burnett01/rsync-deployments@9.0.4
         with:
           switches: -avzr --delete --exclude="config.json"
           path: /
@@ -111,7 +111,7 @@ jobs:
           remote_key: ${{ secrets.DEPLOY_KEY_PRIVATE }}
 
       - name: Restart Supervisor
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@v1.2.5
         with:
           host: ${{ secrets.UBERSPACE_HOST }}
           username: ${{ secrets.UBERSPACE_USER }}
