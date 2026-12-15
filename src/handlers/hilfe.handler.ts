@@ -12,7 +12,8 @@ export const HELP_TEXT =
     `\`/charakter\` – Charakter-Infos aus der Kriegerliste (Details: \`/charakter hilfe\`)\n\n` +
     `**Twitch** (Details: \`/twitch hilfe\`)\n` +
     `\`/twitch verknuepfen\` – deinen Kanal hinterlegen; der Server wird benachrichtigt, wenn du live gehst\n\n` +
-    `**Camp** \`/camp hilfe\`\n` +
+    `**Camp** (Details: \`/camp hilfe\`)\n` +
+    `\`/camp ressourcen\` – was wir aus dem Sport an Baumaterial und Vorräten fürs Camp gesammelt haben\n\n` +
     `**Sport** (Details: \`/sport hilfe\`)\n` +
     `\`/sport eintragen\` – km/Minuten eintragen · \`/sport gesamt\` – Gesamtsumme · \`/sport statistik\` – deine Übersicht\n` +
     `Im Sport-Kanal: „+12 km gelaufen", „+45 min Krafttraining" – „+" ist Pflicht.\n\n` +

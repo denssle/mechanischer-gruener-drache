@@ -1,6 +1,6 @@
-// Lokales Datum als YYYY-MM-DD: der Tagesmarker aller täglichen Aufgaben (Sport, Geburtstag,
-// Morgengruß). Bewusst lokale Zeit (Host = Europe/Berlin) statt toISOString: UTC fiele um Mitternacht
-// auf den falschen Tag.
+// Lokales Datum als YYYY-MM-DD: der Tagesmarker aller täglichen Aufgaben (Sport, Geburtstag, Morgengruß).
+// Bewusst lokale Zeit (Host = Europe/Berlin) statt toISOString: UTC fiele um Mitternacht auf den
+// falschen Tag.
 export function formatTag(date: Date): string {
     const jahr = date.getFullYear();
     const monat = String(date.getMonth() + 1).padStart(2, '0');

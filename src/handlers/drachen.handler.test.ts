@@ -100,7 +100,7 @@ describe('Gratulations-Text', () => {
     });
 });
 
-// Der gemeinsame Poller fragt das, bevor er lotgd.de abruft.
+// Der Poller (onlinePoll.handler) fragt das, bevor er lotgd.de abruft.
 describe('DrachenHandler.brauchtOnlineStand', () => {
     beforeEach(() => vi.clearAllMocks());
 

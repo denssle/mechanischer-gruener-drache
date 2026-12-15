@@ -60,8 +60,8 @@ export function waehleSieger(eintraege: {value: string; score: number}[]): {user
 class PingPongSeasonHandler {
 
     // Vom Minuten-Timer angestoßen: ist der Monat gewechselt, wird der Vormonat abgerechnet.
-    // Ein verpasster Monatswechsel wird bewusst NACHGEHOLT (Muster Mitternachts-Kilometerstand)
-    // - ein Champion, der wegen eines Neustarts ausfällt, wäre ein echter Verlust.
+    // Ein verpasster Monatswechsel wird bewusst NACHGEHOLT (Muster Mitternachts-Kilometerstand):
+    // ein Champion, der wegen eines Neustarts ausfällt, wäre ein echter Verlust.
     // Der Marker wird erst NACH dem Ruhmeshallen-Eintrag und dem Reset gesetzt: scheitert etwas
     // dazwischen, läuft die Abrechnung eine Minute später erneut.
     async rechneSeasonAb(): Promise<void> {
