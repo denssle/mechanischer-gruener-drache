@@ -7,8 +7,9 @@ import {formatTag} from '../dist/services/zeit.service.js';
 
 // Einmaliger Import der Ping-Pong-Spiele vor dem Spielprotokoll, aus den Ergebnisnachrichten im
 // Discord-Verlauf. Läuft auf dem Uberspace im Projektordner:
-//   node dist-scripts/import-pingpong-spiele.js              Probelauf, schreibt nichts
-//   node dist-scripts/import-pingpong-spiele.js --schreiben  trägt ein
+//   npm run import:pingpong                  Probelauf, schreibt nichts
+//   npm run import:pingpong -- --schreiben   trägt ein
+// Das npm-Skript baut dist-scripts/ erst, der Deploy liefert nur Quellcode und der Host baut nur dist/.
 // Darf mehrfach laufen: vorhandene Spiele bleiben unangetastet. Gibt nur Zahlen aus, keine Inhalte.
 // Details: docs/features/pingpong.md, Abschnitt "Jahresrückblick".
 
@@ -66,6 +67,7 @@ async function holeKanaele(): Promise<Kanal[]> {
         try {
             alle.push(...(await hole<{threads: Kanal[]}>(`/channels/${kanal.id}/threads/archived/public?limit=100`)).threads);
         } catch (error) {
+            uebersprungeneKanaele++;
             console.warn('Archivierte Threads eines Kanals nicht lesbar:', error instanceof Error ? error.message : error);
         }
     }

@@ -22,7 +22,7 @@ const spiel = (sieger: string[], verlierer: string[], rest: Partial<PingPongSpie
     ({zeit: mittags, art: 'duell', sieger, verlierer, satz: {sieger: 3, verlierer: 1}, ...rest});
 const mal = (anzahl: number, s: PingPongSpiel) => Array.from({length: anzahl}, () => s);
 
-const ohneSport: SportBilanz = {kanalId: 'sport-1', eintraege: 0, minuten: 0, kilometer: 0};
+const ohneSport: SportBilanz = {kanalId: 'sport-1', minuten: 0, kilometer: 0};
 const text = (spiele: PingPongSpiel[], userId: string, sport = ohneSport) => {
     const r = werteJahrAus(spiele, userId)!;
     const namen = new Map([...new Set(spiele.flatMap(s => [...s.sieger, ...s.verlierer]))].map(id => [id, `Name-${id}`]));
@@ -102,10 +102,18 @@ describe('formatRueckblick', () => {
         const spiele = mal(20, spiel(['1'], ['2'])); // 30 Minuten
         const enthaeltEine = (t: string, liste: string[]) => liste.some(zeile => t.includes(zeile));
         expect(enthaeltEine(text(spiele, '1'), SPORT_NIE)).toBe(true);
-        expect(enthaeltEine(text(spiele, '1', {...ohneSport, eintraege: 1, minuten: 10}), SPORT_WENIGER)).toBe(true);
-        expect(enthaeltEine(text(spiele, '1', {...ohneSport, eintraege: 1, minuten: 60}), SPORT_MEHR)).toBe(true);
-        expect(text(spiele, '1', {...ohneSport, eintraege: 1, kilometer: 12.5}))
+        expect(enthaeltEine(text(spiele, '1', {...ohneSport, minuten: 10}), SPORT_WENIGER)).toBe(true);
+        expect(enthaeltEine(text(spiele, '1', {...ohneSport, minuten: 60}), SPORT_MEHR)).toBe(true);
+        expect(text(spiele, '1', {...ohneSport, kilometer: 12.5}))
             .toContain('Im Sport-Protokoll stehen für 2026 **12,5 km**.');
+    });
+
+    it('beherrscht die Einzahl', () => {
+        const spiele = Array.from({length: 10}, (_, i) =>
+            spiel(i === 0 ? ['1'] : ['2'], i === 0 ? ['2'] : ['1'], {zeit: new Date(2026, 8, i + 1, 12).getTime()}));
+        const t = text(spiele, '1');
+        expect(t).toContain('**1 Sieg, 9 Niederlagen**');
+        expect(t).toContain('mit 1 Spiel.');
     });
 
     it('gibt Wenigspielern nur die Kurzfassung', () => {
@@ -128,7 +136,7 @@ describe('formatRueckblick', () => {
             ...mal(700, spiel(['5'], ['6', '1'], {art: 'rundlauf'})),
         ];
         const lang = new Map(['1', '2', '3', '4', '5', '6'].map(id => [id, '\\_'.repeat(32)]));
-        const sport = {kanalId: '1'.repeat(20), eintraege: 9, minuten: 12345, kilometer: 1234.5};
+        const sport = {kanalId: '1'.repeat(20), minuten: 12345, kilometer: 1234.5};
         for (let i = 0; i < 20; i++) {
             const t = formatRueckblick(werteJahrAus(spiele, '1')!, 2026, '1', lang, sport);
             expect(t).toContain('Angstgegner');
@@ -188,6 +196,6 @@ describe('handleRueckblick', () => {
     it('zählt nur Sporteinträge des Jahres', async () => {
         const eintrag = (createdAt: string) => ({id: 'x', userId: '1', activity: 'laufen', kilometers: 5, minutes: 30, createdAt});
         vi.mocked(sportService.getUserEntries).mockResolvedValue([eintrag('2025-06-01T12:00:00Z'), eintrag('2026-06-01T12:00:00Z')]);
-        expect(await rueckblickHandler.holeSport('1', 2026)).toEqual({kanalId: 'sport-1', eintraege: 1, minuten: 30, kilometer: 5});
+        expect(await rueckblickHandler.holeSport('1', 2026)).toEqual({kanalId: 'sport-1', minuten: 30, kilometer: 5});
     });
 });

@@ -17,6 +17,7 @@
     "build:scripts": "tsc -p tsconfig.scripts.json",
     "test:twitch": "npm run build:scripts && node dist-scripts/run-integration-test.js",
     "test:modul": "npm run build:scripts && node dist-scripts/test-modul-api.js",
+    "import:pingpong": "npm run build:scripts && node dist-scripts/import-pingpong-spiele.js",
     "vorschau:config": "npm run build && npm run build:scripts && node dist-scripts/config-vorschau.js"
   },
   "type": "module",

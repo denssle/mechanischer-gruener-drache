@@ -52,7 +52,6 @@ export interface Rueckblick {
 
 export interface SportBilanz {
     kanalId: string | null;
-    eintraege: number;
     minuten: number;
     kilometer: number;
 }
@@ -152,10 +151,12 @@ export function werteJahrAus(alle: PingPongSpiel[], userId: string): Rueckblick 
     };
 }
 
+const anzahlVon = (anzahl: number, einzahl: string, mehrzahl: string) => `${zahl(anzahl)} ${anzahl === 1 ? einzahl : mehrzahl}`;
+
 const zahl = (wert: number, stellen = 0) => wert.toLocaleString('de-DE', {maximumFractionDigits: stellen});
 
 export function formatDauer(minuten: number): string {
-    if (minuten < 90) return `${zahl(minuten, 1)} Minuten`;
+    if (minuten < 90) return `${zahl(minuten, 1)} ${minuten === 1 ? 'Minute' : 'Minuten'}`;
     const stunden = minuten / 60;
     return `${zahl(stunden, stunden < 10 ? 1 : 0)} Stunden`;
 }
@@ -163,7 +164,8 @@ export function formatDauer(minuten: number): string {
 const tagUndMonat = (datum: Date) => datum.toLocaleDateString('de-DE', {day: 'numeric', month: 'long'});
 
 function formatSport(sport: SportBilanz, pingPongMinuten: number, jahr: number): string {
-    if (sport.eintraege === 0) return waehleZufaellig(SPORT_NIE);
+    // Einträge lassen sich auf 0 korrigieren, deshalb zählt die Summe, nicht die Anzahl.
+    if (sport.minuten === 0 && sport.kilometer === 0) return waehleZufaellig(SPORT_NIE);
     const teile = [
         sport.minuten > 0 ? `**${formatDauer(sport.minuten)}**` : null,
         sport.kilometer > 0 ? `**${zahl(sport.kilometer, 1)} km**` : null,
@@ -216,7 +218,7 @@ export function formatRueckblick(r: Rueckblick, jahr: number, userId: string, na
         if (matches > 0) {
             const quote = r.siege / matches * 100;
             const spruch = quote >= 53 ? QUOTE_HOCH : quote <= 47 ? QUOTE_NIEDRIG : QUOTE_MITTE;
-            absaetze.push(`**${zahl(r.siege)} Siege, ${zahl(r.niederlagen)} Niederlagen** (${zahl(quote)} % gewonnen). `
+            absaetze.push(`**${anzahlVon(r.siege, 'Sieg', 'Siege')}, ${anzahlVon(r.niederlagen, 'Niederlage', 'Niederlagen')}** (${zahl(quote)} % gewonnen). `
                 + waehleZufaellig(spruch)
                 + (r.vorFinaleRaus > 0 ? ` Dazu bist du ${zahl(r.vorFinaleRaus)}-mal im Rundlauf rausgeflogen, bevor es ernst wurde.` : ''));
         }
@@ -233,7 +235,7 @@ export function formatRueckblick(r: Rueckblick, jahr: number, userId: string, na
         const {art, anzahl} = r.lieblingsart;
         const [tagJahr, tagMonat, tagTag] = r.aktivsterTag.tag.split('-').map(Number);
         absaetze.push(`Lieblingsspielart: **${SPIELART_NAMEN[art]}** (${zahl(anzahl)}-mal). ${SPIELART_SPRUCH[art]}\n`
-            + `Schlimmster Tag: **${tagUndMonat(new Date(tagJahr, tagMonat - 1, tagTag))}** mit ${r.aktivsterTag.anzahl} Spielen. `
+            + `Schlimmster Tag: **${tagUndMonat(new Date(tagJahr, tagMonat - 1, tagTag))}** mit ${anzahlVon(r.aktivsterTag.anzahl, 'Spiel', 'Spielen')}. `
             + 'An dem Tag hättest du auch aufräumen können.'
             + (r.ansagen.gesamt >= MIN_BEGEGNUNGEN
                 ? `\nGroße Worte: **${r.ansagen.gesamt}** Siege angesagt, **${r.ansagen.geplatzt}** davon geplatzt.`
@@ -295,7 +297,6 @@ class PingPongRueckblickHandler {
         const eintraege = alle.filter(eintrag => new Date(eintrag.createdAt).getFullYear() === jahr);
         return {
             kanalId,
-            eintraege: eintraege.length,
             minuten: eintraege.reduce((summe, eintrag) => summe + (eintrag.minutes ?? 0), 0),
             kilometer: eintraege.reduce((summe, eintrag) => summe + eintrag.kilometers, 0),
         };
