@@ -37,6 +37,7 @@ Alle Befehle, Subcommands und Optionen sind deutsch benannt. Umlaute in den Name
 | `/pingpong ruhmeshalle` | Zeigt die Champions der vergangenen Monate |
 | `/pingpong serienrekorde` · `/pingpong pechstraehnen` | Längste Siegesserien bzw. Niederlagenserien |
 | `/pingpong erfolge` | Zeigt, welche Ping-Pong-Erfolge freigeschaltet und welche noch offen sind |
+| `/pingpong rueckblick` | Dein Ping-Pong-Jahr als Parodie auf die üblichen Jahresrückblicke |
 | `/sport eintragen` | Sportliche Aktivität mit Kilometern, Minuten oder beidem eintragen |
 | `/sport statistik` | Eigene Statistik pro Aktivität |
 | `/sport gesamt` | Gemeinsame Kilometer und Aktivitätsminuten aller Mitglieder |

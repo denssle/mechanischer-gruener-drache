@@ -51,6 +51,7 @@ import {
 } from "../data/pingpongTexte.js";
 import {ErfolgsAnlass, formatErfolgsUebersicht, pruefeErfolge} from "./pingPongErfolge.handler.js";
 import {waehleZufaellig} from "../services/zufall.service.js";
+import pingPongSpieleService, {PingPongSpiel} from "../services/pingPongSpiele.service.js";
 
 // Nach jeder Herausforderung darf man erst nach Ablauf dieser Zeit wieder aufschlagen -
 // verhindert, dass jemand den halben Server in Serie herausfordert.
@@ -158,6 +159,14 @@ export async function meldeBefehlsFehler(interaction: ChatInputCommandInteractio
         ? interaction.editReply(antwort)
         : interaction.reply({content: antwort, flags: MessageFlags.Ephemeral});
     await ersatz.catch(warneUndWeiter(`Ping-Pong: Ersatz-Antwort nach "${logText.replace(/:$/, '')}" nicht zustellbar`));
+}
+
+// Was jede Auswertung abliefert: die Ergebnisnachricht und den Datensatz fürs Spielprotokoll. `spiel` ist
+// Pflicht, damit eine neue Spielart nicht still im Jahresrückblick fehlt (der Compiler meldet es).
+interface Spielergebnis {
+    content: string;
+    components: [];
+    spiel: Omit<PingPongSpiel, 'zeit'>;
 }
 
 // Duell: gespielt wird auf POINTS_TO_WIN gewonnene Ballwechsel (je 50/50, wie das Solo-Spiel).
@@ -629,7 +638,7 @@ class PingPongHandler {
 
     // Spielt ein angenommenes Duell und baut die Ergebnisnachricht.
     async werteDuellAus(herausfordererId: string, gegnerId: string, istAnsageDuell: boolean)
-        : Promise<{content: string, components: []}> {
+        : Promise<Spielergebnis> {
         const {herausfordererPunkte, gegnerPunkte} = spieleDuell();
         const herausfordererGewinnt = herausfordererPunkte > gegnerPunkte;
         const siegerId = herausfordererGewinnt ? herausfordererId : gegnerId;
@@ -639,12 +648,16 @@ class PingPongHandler {
             // und bekommt den Bonus; verliert er, ist er der Verlierer und zahlt den Malus obendrauf.
         const bonusFuerSieger = istAnsageDuell && herausfordererGewinnt ? ANSAGE_BONUS : 0;
         const malusFuerVerlierer = istAnsageDuell && !herausfordererGewinnt ? ANSAGE_MALUS : 0;
+        const spielSatz = {
+            sieger: Math.max(herausfordererPunkte, gegnerPunkte),
+            verlierer: Math.min(herausfordererPunkte, gegnerPunkte),
+        };
 
         const {punkteZeile, serienZeile, erfolgsZeilen, adventZeilen} = await this.trageErgebnisEin(siegerId, verliererId, {
             art: istAnsageDuell ? 'ansage' : 'duell',
             bonusFuerSieger,
             zusatzFuerVerlierer: -malusFuerVerlierer,
-            satz: {sieger: Math.max(herausfordererPunkte, gegnerPunkte), verlierer: Math.min(herausfordererPunkte, gegnerPunkte)},
+            satz: spielSatz,
         });
 
         const satz = herausfordererGewinnt
@@ -661,7 +674,11 @@ class PingPongHandler {
                 + (serienZeile ? `\n${serienZeile}` : '')
                 + haengeAn(erfolgsZeilen)
                 + haengeAn(adventZeilen),
-            components: []
+            components: [],
+            spiel: {
+                art: istAnsageDuell ? 'ansage' : 'duell', sieger: [siegerId], verlierer: [verliererId], satz: spielSatz,
+                ...(istAnsageDuell ? {ansager: herausfordererId} : {}),
+            },
         };
     }
 
@@ -779,7 +796,7 @@ class PingPongHandler {
     // Wertet ein angenommenes Taktikduell aus und baut die Ergebnisnachricht.
     async werteTaktikAus(herausfordererId: string, gegnerId: string,
                          herausfordererAktion: TaktikAktion, gegnerAktion: TaktikAktion)
-        : Promise<{content: string, components: []}> {
+        : Promise<Spielergebnis> {
         const ausgang = entscheideTaktik(herausfordererAktion, gegnerAktion);
 
         // Gleiche Aktion = Patt: dann entscheidet wie beim normalen Duell der Zufall.
@@ -791,13 +808,15 @@ class PingPongHandler {
         const siegerId = herausfordererGewinnt ? herausfordererId : gegnerId;
         const verliererId = herausfordererGewinnt ? gegnerId : herausfordererId;
 
+        // Nur ein Patt geht über den Ballwechsel; entscheiden die Aktionen, gibt es keinen Satz.
+        const spielSatz = ausgang === 'gleich'
+            ? {sieger: Math.max(herausfordererPunkte, gegnerPunkte), verlierer: Math.min(herausfordererPunkte, gegnerPunkte)}
+            : null;
+
         const {punkteZeile, serienZeile, erfolgsZeilen, adventZeilen} = await this.trageErgebnisEin(siegerId, verliererId, {
             art: 'taktik',
             siegerAktion: herausfordererGewinnt ? herausfordererAktion : gegnerAktion,
-            // Nur ein Patt geht über den Ballwechsel; entscheiden die Aktionen, gibt es keinen Satz.
-            satz: ausgang === 'gleich'
-                ? {sieger: Math.max(herausfordererPunkte, gegnerPunkte), verlierer: Math.min(herausfordererPunkte, gegnerPunkte)}
-                : null,
+            satz: spielSatz,
         });
 
         const wahlZeile = `<@${herausfordererId}>: **${TAKTIK_LABELS[herausfordererAktion]}** `
@@ -819,7 +838,11 @@ class PingPongHandler {
                 + (serienZeile ? `\n${serienZeile}` : '')
                 + haengeAn(erfolgsZeilen)
                 + haengeAn(adventZeilen),
-            components: []
+            components: [],
+            spiel: {
+                art: 'taktik', sieger: [siegerId], verlierer: [verliererId], satz: spielSatz,
+                aktionen: {[herausfordererId]: herausfordererAktion, [gegnerId]: gegnerAktion},
+            },
         };
     }
 
@@ -1091,7 +1114,7 @@ class PingPongHandler {
     // in die Lobby, halb gebucht ist besser als doppelt. Nur wenn schon das update scheitert, ist
     // nichts passiert: dann wird der Lock frei, und ein neuer Klick darf es versuchen.
     async spieleEinmal(interaction: ButtonInteraction, texte: {belegt: string, laeuft: string},
-                       auswerten: () => Promise<{content: string, components: []}>,
+                       auswerten: () => Promise<Spielergebnis>,
                        nachButtons?: () => Promise<void>) {
         const lock = PING_PONG_KEYS.spielStart(interaction.message.id);
 
@@ -1109,7 +1132,7 @@ class PingPongHandler {
 
         await nachButtons?.();
 
-        let ergebnis: {content: string, components: []};
+        let ergebnis: Spielergebnis;
         try {
             ergebnis = await auswerten();
         } catch (error) {
@@ -1121,15 +1144,20 @@ class PingPongHandler {
             return;
         }
 
+        const {spiel, ...inhalt} = ergebnis;
+        // Das Protokoll ist nur Futter für den Jahresrückblick: scheitert es, zählt das Spiel trotzdem.
+        await pingPongSpieleService.merke(interaction.message.id, {zeit: Date.now(), ...spiel})
+            .catch(warneUndWeiter('Ping-Pong: Spiel nicht im Protokoll vermerkt'));
+
         // Gebucht ist ab hier alles. Scheitert nur die Anzeige, darf das nicht wie eine gescheiterte
         // Auswertung aussehen (bis 1.110.0 stand dann "Ein Teil der Punkte kann schon gebucht sein").
-        await bearbeiteErneut(interaction, weg, ergebnis)
+        await bearbeiteErneut(interaction, weg, inhalt)
             .catch(warneUndWeiter(`Ping-Pong: Ergebnis (${interaktionsKennung(interaction)}) gebucht, aber nicht anzeigbar`));
     }
 
     // Spielt die Runde durch, schreibt die Punkte fort und baut die Ergebnisnachricht. Getrennt von
     // handleRundlaufButton, damit der Ablauf ohne Discord-Interaction testbar bleibt.
-    async spieleUndWerteRundlaufAus(teilnehmer: string[]): Promise<{content: string, components: []}> {
+    async spieleUndWerteRundlaufAus(teilnehmer: string[]): Promise<Spielergebnis> {
         const {reihenfolge, finalSatz} = spieleRundlauf(teilnehmer);
         const punkte = rundlaufPunkte(reihenfolge.length);
 
@@ -1192,7 +1220,11 @@ class PingPongHandler {
                 + (erfolgsZeilen.length > 0 ? `\n\n${erfolgsZeilen.join('\n')}` : '')
                 + (adventZeilen.length > 0 ? `\n\n${adventZeilen.join('\n')}` : '')
                 + `\n\n_Gespielt <t:${gespieltUm}:f>._`,
-            components: []
+            components: [],
+            spiel: {
+                art: 'rundlauf', sieger: [siegerId], verlierer: reihenfolge.slice(0, -1).reverse(),
+                satz: {sieger: finalSatz.siegerPunkte, verlierer: finalSatz.verliererPunkte},
+            },
         };
     }
 
@@ -1431,7 +1463,7 @@ class PingPongHandler {
     // Spielt das Match, schreibt Punkte und Serien fort und baut die Ergebnisnachricht. Getrennt vom
     // Button-Handler, damit der Ablauf ohne Discord-Interaction testbar bleibt (Muster Rundlauf).
     async spieleUndWerteDoppelAus(team1: string[], team2: string[], gelost: boolean)
-        : Promise<{content: string, components: []}> {
+        : Promise<Spielergebnis> {
         const {herausfordererPunkte, gegnerPunkte} = spieleDuell();
         const team1Gewinnt = herausfordererPunkte > gegnerPunkte;
         const sieger = team1Gewinnt ? team1 : team2;
@@ -1481,7 +1513,8 @@ class PingPongHandler {
                 + (serienZeilen.length > 0 ? `\n${serienZeilen.join('\n')}` : '')
                 + haengeAn(erfolgsZeilen)
                 + haengeAn(await advent.abschluss()),
-            components: []
+            components: [],
+            spiel: {art: 'doppel', sieger, verlierer, satz: doppelSatz},
         };
     }
 
@@ -1728,7 +1761,7 @@ class PingPongHandler {
             `**/pingpong herausfordern** – Duell gegen eine andere Person: sie nimmt per Button an, `
             + `gespielt wird auf ${POINTS_TO_WIN} gewonnene Ballwechsel (Sieg +${DUELL_WIN}, Niederlage -${DUELL_LOSS}, nie unter 0)\n` +
             `**/pingpong ansageduell** – Wie das Duell, aber du sagst den eigenen Sieg vorher an: `
-            + `gewinnst du, gibt es **+${ANSAGE_BONUS}** Punkt extra – verlierst du, kostet die große Klappe **${ANSAGE_MALUS}** Punkt zusätzlich\n` +
+            + `gewinnst du, gibt es **+${ANSAGE_BONUS}** Punkt extra – verlierst du, kostet es **${ANSAGE_MALUS}** Punkt zusätzlich\n` +
             `**/pingpong taktikduell** – Duell mit verdeckter Aktion: Schmetterball schlägt Lupfer, `
             + `Lupfer schlägt Konter, Konter schlägt Schmetterball (bei gleicher Wahl entscheidet der Ballwechsel)\n` +
             `**/pingpong rundlauf** – Rundlauf („Chinesisch") für mehrere: alle stellen sich per Button an die Platte, `
@@ -1737,13 +1770,14 @@ class PingPongHandler {
             + `die beiden Finalisten bekommen **+${RUNDLAUF_FINAL_BONUS}** extra (mindestens ${MIN_RUNDLAUF}, höchstens ${MAX_RUNDLAUF} Leute)\n` +
             `**/pingpong rundlaeufe** – Alle offenen Rundläufe mit Link zum Mitmachen\n` +
             `**/pingpong doppel** – Doppel zu viert auf ${POINTS_TO_WIN} gewonnene Ballwechsel: mit \`partner\` als festes Team `
-            + `(optional mit \`gegner1\`/\`gegner2\`, freie Plätze besetzt, wer zuerst klickt), ohne Partner lost der Bot `
+            + `(optional mit \`gegner1\`/\`gegner2\`), ohne Partner lost der Bot `
             + `die Teams aus. Punkte und Siegesserie pro Kopf wie im Duell\n` +
             `**/pingpong bestenliste** – Die Top 10 der laufenden Season, mit laufender Siegesserie\n` +
             `**/pingpong ruhmeshalle** – Die Champions der vergangenen Monate\n` +
             `**/pingpong serienrekorde** · **/pingpong pechstraehnen** – Die längsten je erreichten Sieges- `
             + `bzw. Niederlagenserien (übersteht den Reset)\n` +
             `**/pingpong erfolge** – Freigeschaltete und offene Erfolge, mit \`person\` auch von anderen\n` +
+            `**/pingpong rueckblick** – Dein Ping-Pong-Jahr, schonungslos\n` +
             `**/pingpong hilfe** – Zeigt diese Übersicht\n\n` +
             `**Seasons:** Die Punkte laufen monatsweise. Am Monatsende bekommt Platz eins die `
             + `Champion-Rolle (der bisherige Champion gibt sie ab) und einen Eintrag in der Ruhmeshalle, `
