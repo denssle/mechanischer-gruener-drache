@@ -81,6 +81,11 @@ steht in [Betrieb](betrieb.md); es enthält dieselben Daten und landet in `~/bac
 | `BASH:ZITATE` (Hash Nummer→JSON) | **Zitat im Wortlaut** samt Discord-ID der zitierten Person, Ersteller-ID, optionalem Kontext/Datum und der Herkunftsnachricht (Kanal- + Nachrichten-ID) | dauerhaft (bis es entfernt wird) | `/bash zitat`, Übersicht auf `/config/bash` |
 | `BASH:NAECHSTE_NUMMER` | Zähler der zuletzt vergebenen Zitat-Nummer | dauerhaft | Nummernvergabe (gelöschte Nummern werden nie neu vergeben) |
 | `RP:SUCHENDE` (Hash userId→Art) | wer aktuell Roleplay sucht und welche Art (`pbp`/`live`/`beides`) – nur User-ID + Art, kein Zeitstempel, kein Inhalt | bis `/rollenspiel beenden` (kein automatisches Ablaufen) | `/rollenspiel suchende` |
+| `TIERCHEN:VERGEBEN` (Hash Art-ID→User-ID) | wem welches Tierchen gehört | dauerhaft | `/tierchen`, jede Art nur einmal |
+| `TIERCHEN:SPITZNAME` (Hash userId→Text) | selbst gewählter Spitzname des Tierchens | bis zum Überschreiben | `/tierchen` |
+| `TIERCHEN:GEFUETTERT` (Hash userId→Zeitpunkt) | letztes Füttern, keine Historie | bis zum Überschreiben | Hunger berechnen |
+| `TIERCHEN:GESTREICHELT` (Hash userId→Zahl) | wie oft das Tierchen gestreichelt wurde, **nicht** von wem | dauerhaft | `/tierchen anzeigen` |
+| `TIERCHEN:SUCHE:<userId>` | Marker, dass die Person gerade ein Tierchen sucht | 10 Sekunden (TTL) | Schutz gegen doppelte Vergabe |
 
 ## Geburtstage (seit 2026-07-29)
 

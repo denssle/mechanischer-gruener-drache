@@ -56,6 +56,27 @@ bewusst Abgelehntes nach ganz unten (mit Begründung, damit es nicht erneut aufk
   - **Noch zu entscheiden:** (1) Geben wir die Teams vor, oder gründen die Leute sie selbst? (2) Sucht man sich sein Team aus, oder wird man zugewiesen? (3) Muss man in einem Team sein, oder darf man alleine bleiben?
   - **Beim Bau mitdenken:** Verhältnis zu den Doppel-Teams (`/pingpong doppel`) und zu den **Völkern und Klassen** weiter oben, falls beide kommen.
 - [ ] **Redis-Backup zusätzlich weg vom Host** (Idee vom 2026-11-07, Stand 2026-12-10): Das tägliche Backup läuft (`scripts/redis-backup.sh` per Cron, siehe `docs/betrieb.md`) und hat am 2026-11-22 die Datenbank gerettet, das Zurückspielen ist dabei geübt worden. Offen ist nur noch eine Kopie auf einem anderen Rechner, denn das Backup liegt auf demselben Host und schützt nicht vor dessen Verlust. Der Dump enthält persönliche Daten, also nicht einfach in den Sync-Ordner.
+- [ ] **Tamagotchi – ein eigenes Tierchen im Discord** (Idee vom 2026-12-15): Man adoptiert ein Tier, füttert und streichelt es, trainiert es und lässt es gegen die Tiere anderer antreten. Bewusst **stufenweise**, **Stufe 1 ist gebaut** (Branch `feat/tierchen`, [Tierchen](docs/features/tierchen.md)), aber noch nicht veröffentlicht.
+  - **Leitplanken (entschieden 2026-12-15):**
+    - **Das Tier stirbt nie.** Vernachlässigt ist es hungrig, schmollt und kämpft lustlos, höchstens zieht es beleidigt in den Wald und lässt sich mit Futter zurücklocken. Man hat es für immer, auch nach noch so langer Pause. Wer aus dem Urlaub kommt, soll kein totes Tier vorfinden.
+    - **Der Bot drängelt nicht:** keine Pings, keine „Dein Tier hat Hunger"-DMs. Der Hunger wird beim Nachschauen aus dem letzten Fütterungszeitpunkt berechnet, ein Hintergrundjob ist nicht nötig.
+    - **Streicheln geht auch bei fremden Tieren**, damit es etwas Gemeinsames wird.
+    - **Training ist pro Tag gedeckelt**, sonst gewinnt, wer am meisten klickt.
+    - **Kämpfe bleiben offen:** Training hilft spürbar, aber der Underdog braucht eine echte Chance.
+    - **Sport bringt Futter oder Trainingspunkte**, aber nur als Bonus: auch ohne Sporteintrag muss das Tier satt werden. `/camp` rechnet Sporteinträge schon ähnlich in Ressourcen um.
+    - **Das Tier kommt per Zufall** aus einer ganz langen Liste von Tieren und Monstern (300 Einträge in `src/data/tierchen.ts`), man sucht es sich nicht aus. Gern an LotGD angelehnt, z.B. Drachenei, Minitroll, schlecht gelauntes Waldwesen.
+    - **Jedes Tier gibt es nur einmal**, doppelt vergeben wird nichts.
+    - **Die Tierart ist nur Flavor:** Die Kellerassel ist genauso stark wie der Drache. Sonst entschiede das Losglück über die Kämpfe.
+    - **Kein Tauschen, kein Neuwürfeln:** Ein Tier pro Person, und man behält, was man hat. Sonst würfeln alle, bis der Drache kommt. #liebeFürAsseln
+    - **Man kann ihm einen Spitznamen geben.**
+    - **Grundton: alles super chillig.** Im Zweifel gewinnt die entspanntere Variante.
+  - **Zeitplan:** erst nach dem Adventskalender 2026 (letztes Türchen am 24. Dezember) veröffentlichen.
+  - **Stufenplan:**
+    - [x] **Stufe 1 – Tier haben:** zufälliges Tier bekommen, Spitznamen geben, füttern, streicheln, anschauen. Trägt schon für sich.
+    - [ ] **Stufe 2 – Training:** wenige Werte (z.B. Kraft, Flinkheit, Sturheit), Tagesdeckel und Sport-Bonus.
+    - [ ] **Stufe 3 – Kämpfe:** Herausforderung per Button nach dem Muster der Ping-Pong-Duelle. Der teuerste Teil, deshalb erst bauen, wenn nach ein paar Wochen noch gefüttert wird.
+  - **Vor dem Bau noch zu entscheiden:** Zahlen (wie viel Training pro Tag, Umrechnung von Sport) und das Verhältnis der Kämpfe zu **Völkern und Klassen** sowie **Teams** weiter oben.
+  - **Mitzuziehen:** Spitznamen sind Freitext, also `allowedMentions` einschränken und Markdown entschärfen. Dazu `*.command.test.ts`, `HELP_TEXT` (liegt am 2000-Zeichen-Limit), `src/data/tipps.ts`, eine Feature-Datei unter `docs/features/` samt Index-Zeile und die neuen Redis-Keys in `docs/datenhaltung.md`.
 
 ## Erledigt
 
