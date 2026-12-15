@@ -8,6 +8,13 @@ Was im laufenden Betrieb gilt und nicht aus dem Code hervorgeht. Deployment steh
 - **Im Betrieb:** `uptime.yml` fragt alle 30 Minuten `https://enzlor.uber.space/config/gesundheit`. Gesund ist `200` mit `ok`. `503` heißt: der Bot läuft, aber Redis ist nicht verbunden, keine einzige Kanal-Einstellung gesetzt (Datenbank leer), `save` leer, die letzte Sicherung gescheitert oder Discord getrennt; der Befund steht im Antworttext und im Log des Workflow-Laufs. `502` kommt von nginx, dann läuft der Bot gar nicht. Schlägt der Lauf fehl, mailt GitHub. Bis 2026-11-22 prüfte der Lauf nur, ob `/twitch/eventsub` mit `404` antwortet. Das blieb bei der leeren Datenbank grün, weil der Prozess ja lief. Das ist kein Alarm auf die Minute: geplante Läufe können sich verspäten, und GitHub schaltet sie ab, wenn im Repo 60 Tage lang nichts passiert.
 - **Fehler im Bot:** Mit gesetztem „Kanal für Bot-Fehler" auf `/config` kommen `console.error`-Meldungen gesammelt dort an, siehe [Logging](features/logging.md).
 
+## Updates
+
+- **Dependabot** (`.github/dependabot.yml`, seit 2026-12-15) öffnet einmal im Monat PRs für npm-Pakete und GitHub Actions: kleine Updates gesammelt, große Versionssprünge einzeln. Gemergt wird von Hand, ein Merge auf `main` deployt.
+- **Sicherheitswarnungen** sind im Repo eingeschaltet (vorher waren sie aus, es kam also nie eine).
+- **TypeScript ab 6.1 ist ausgenommen**, solange `typescript-eslint` es nicht unterstützt.
+- **Die Deploy-Actions (`rsync-deployments`, `ssh-action`) testet kein PR:** Der Deploy-Job läuft erst auf `main`, und beide bekommen den Deploy-Key. Vor dem Merge die Änderungen lesen, danach den Deploy-Lauf ansehen.
+
 ## Persistenz von Redis
 
 Redis läuft als eigener Supervisor-Dienst (`~/etc/services.d/redis.ini`) mit der Konfiguration `~/.redis/conf`. Die Datei liegt nur auf dem Host, nicht im Repo. Seit 2026-11-22 steht darin:
