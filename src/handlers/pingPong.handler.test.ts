@@ -1329,6 +1329,7 @@ describe('PingPongHandler', () => {
                 // deferred wie bei discord.js: der Fehlerpfad entscheidet daran zwischen reply und editReply.
                 const interaction: any = {
                     guildId: 'g1',
+                    user: {id: '999'},
                     deferred: false,
                     client: {channels: {fetch: vi.fn().mockResolvedValue({isTextBased: () => true, messages: {fetch}})}},
                     deferReply: vi.fn(async () => { interaction.deferred = true; }),
@@ -1357,6 +1358,40 @@ describe('PingPongHandler', () => {
                 expect(antwort.content).toContain('<t:1700000000:R>');
                 expect(interaction.deferReply).toHaveBeenCalledWith({flags: MessageFlags.Ephemeral});
                 expect(antwort.allowedMentions).toEqual({parse: []});
+            });
+
+            it('zeigt nur bei den eigenen Runden, dass man schon dabei ist', async () => {
+                offeneEintraege('g1:c1:m1', 'g1:c1:m2', 'g1:c1:m3');
+                const interaction = mockListe({
+                    m1: lobby('m1', ['111', '999']),
+                    m2: lobby('m2', ['111', '222']),
+                    m3: lobby('m3', ['999']),
+                });
+
+                await pingPongHandler.handleRundlaeufe(interaction);
+
+                const zeilen: string[] = interaction.editReply.mock.calls[0][0].content.split('\n');
+                const zeile = (id: string) => zeilen.find(z => z.endsWith(`/${id}`));
+                expect(zeile('m1')).toContain('du bist dabei');
+                expect(zeile('m2')).not.toContain('du bist dabei');
+                expect(zeile('m3')).toContain('du bist dabei');
+            });
+
+            it('bleibt auch mit langen Namen und echten Links unter dem Discord-Limit', async () => {
+                vi.mocked(userService.getUser).mockResolvedValue(
+                    {displayName: 'N'.repeat(32)} as Awaited<ReturnType<typeof userService.getUser>>);
+                const ids = Array.from({length: 15}, (_, i) => String(1_000_000_000_000_000_000n + BigInt(i)));
+                offeneEintraege(...ids.map(id => `g1:c1:${id}`));
+                const interaction = mockListe(Object.fromEntries(ids.map(id => [id, {
+                    ...lobby(id, ['999']),
+                    url: `https://discord.com/channels/${ids[0]}/${ids[0]}/${id}`,
+                }])));
+
+                await pingPongHandler.handleRundlaeufe(interaction);
+
+                const content = interaction.editReply.mock.calls[0][0].content;
+                expect(content.length).toBeLessThanOrEqual(2000);
+                expect(content).toContain(`/${ids[14]}`);
             });
 
             it('zeigt nur Runden dieses Servers', async () => {

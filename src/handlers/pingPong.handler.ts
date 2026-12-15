@@ -330,6 +330,8 @@ export function rundlaufListenEintrag(guildId: string | null, channelId: string,
 
 // Mehr Zeilen passen nicht sicher in eine Nachricht.
 const MAX_GELISTETE_RUNDLAEUFE = 15;
+// Discord lehnt längere Nachrichten ab. Mit echten Links reichen dafür schon gut zehn Zeilen.
+const MAX_NACHRICHT_ZEICHEN = 2000;
 
 // Lobbys laufen nie ab, auch eine vergessene bleibt offen. Nach einer Woche fliegt sie aus der
 // Liste (spielbar bleibt sie), sonst füllen Karteileichen die Liste für immer.
@@ -911,10 +913,14 @@ class PingPongHandler {
                 lobbys.map(({teilnehmer}) => teilnehmer[0]), '/pingpong rundlaeufe');
             const zeilen = lobbys.map(({teilnehmer, lobby}, index) =>
                 `${index + 1}. Runde von ${namen.get(teilnehmer[0]) ?? UNBEKANNTER_NAME} – ${teilnehmer.length}/${MAX_RUNDLAUF} `
-                + `an der Platte, eröffnet <t:${Math.floor(lobby.createdTimestamp / 1000)}:R> – ${lobby.url}`);
+                + `an der Platte${teilnehmer.includes(interaction.user.id) ? ' (**du bist dabei**)' : ''}, eröffnet <t:${Math.floor(lobby.createdTimestamp / 1000)}:R> – ${lobby.url}`);
+
+            // Neueste zuerst, also fallen bei Überlänge die ältesten Runden hinten weg.
+            const baueListe = () => `**Offene Rundläufe**\n\n${zeilen.join('\n')}`;
+            while (zeilen.length > 1 && baueListe().length > MAX_NACHRICHT_ZEICHEN) zeilen.pop();
 
             const content = zeilen.length > 0
-                ? `**Offene Rundläufe**\n\n${zeilen.join('\n')}`
+                ? baueListe()
                 : 'Gerade ist kein Rundlauf offen. Mit `/pingpong rundlauf` machst du selbst einen auf.';
 
             // Ephemer (eine Nachschlage-Antwort, kein Kanalpost) - die Mentions zeigen nur Namen.
