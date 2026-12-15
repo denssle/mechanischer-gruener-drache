@@ -560,9 +560,8 @@ export function renderGeburtstagHinweis(): string {
 // wofuer der Kanal ueberhaupt gut ist. Ohne ihn stuende dort ein Dropdown ohne erkennbaren Zweck.
 export function renderSpielweltHinweis(): string {
     return `<p class="feld-hinweis">Hier gratuliert der Bot, wenn eine Person mit verknüpftem
-    Charakter den Drachen erlegt hat (erkannt am Stufen-Rücksturz auf 1, wenn
-    <code>/online</code> oder <code>/charakter anzeigen</code> ohnehin Daten abrufen).
-    Ohne Kanal passiert nichts.</p>`;
+    Charakter den Drachen erlegt hat (erkannt am Stufen-Rücksturz auf 1 in der
+    Kriegerliste, die der Bot dafür alle 5 Minuten abruft). Ohne Kanal passiert nichts.</p>`;
 }
 
 // Wie beim Spielwelt-Bereich: ohne Erklärung stünde hier ein Dropdown ohne erkennbaren Zweck. Der

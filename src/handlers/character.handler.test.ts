@@ -17,13 +17,6 @@ vi.mock('../services/character.service.js', async (importOriginal) => {
 const online = vi.hoisted(() => ({ getOnline: vi.fn() }));
 vi.mock('../services/online.service.js', () => ({ default: online }));
 
-const beobachten = vi.hoisted(() => ({
-    setzeFreigabe: vi.fn(),
-    entferneFreigabe: vi.fn(),
-    hatFreigabe: vi.fn(),
-}));
-vi.mock('../services/beobachten.service.js', () => ({ default: beobachten }));
-
 const drachen = vi.hoisted(() => ({ deleteLevel: vi.fn() }));
 vi.mock('../services/drachen.service.js', () => ({ default: drachen }));
 // Die Drachen-Prüfung hängt nur nebenher an /charakter anzeigen und zieht client hoch.
@@ -57,16 +50,14 @@ const ACAINE_ONLINE = {
 describe('CharacterHandler', () => {
     beforeEach(() => {
         Object.values(svc).forEach(fn => fn.mockReset());
-        Object.values(beobachten).forEach(fn => fn.mockReset());
         Object.values(drachen).forEach(fn => fn.mockReset());
         drachenHandler.pruefeLevel.mockReset();
         drachenHandler.pruefeLevel.mockResolvedValue(undefined);
         online.getOnline.mockReset();
         // Standard: Online-Stand nicht verfuegbar - die Karte faellt auf "zuletzt gesehen" zurueck.
         online.getOnline.mockResolvedValue(null);
-        // Standard: keine Verknuepfungen, keine Freigabe - die Karte zeigt "nicht freigegeben".
+        // Standard: keine Verknuepfungen.
         svc.getAllLinks.mockResolvedValue([]);
-        beobachten.hatFreigabe.mockResolvedValue(false);
     });
 
     describe('verknuepfen', () => {
@@ -80,19 +71,6 @@ describe('CharacterHandler', () => {
             expect(svc.linkCharacter).toHaveBeenCalledWith('u1', 'Acaine');
             const reply = interaction.editReply.mock.calls[0][0];
             expect(reply.embeds[0].data.title).toBe('Centurio Acaine');
-        });
-
-        // Frisch verknuepft ist die Freigabe immer aus - Karte und Hinweis sagen das direkt.
-        it('weist auf die ausgeschaltete Beobachtung hin', async () => {
-            svc.getLinkedName.mockResolvedValue(null);
-            svc.getRoster.mockResolvedValue([ACAINE]);
-            const interaction = makeInteraction('Acaine');
-
-            await characterHandler.handleVerknuepfen(interaction);
-
-            const reply = interaction.editReply.mock.calls[0][0];
-            expect(reply.content).toContain('/charakter beobachtbar');
-            expect(reply.embeds[0].data.description).toContain('Beobachtung: nicht freigegeben');
         });
 
         it('blockt, wenn schon ein Charakter verknüpft ist', async () => {
@@ -116,7 +94,6 @@ describe('CharacterHandler', () => {
             expect(interaction.editReply.mock.calls[0][0].content).toContain('nicht in der Kriegerliste');
         });
 
-        // Sonst könnte man einen fremden Charakter verknüpfen und dessen Beobachtung freigeben.
         it('verknüpft keinen Charakter, der schon jemand anderem zugeordnet ist', async () => {
             svc.getLinkedName.mockResolvedValue(null);
             svc.getRoster.mockResolvedValue([ACAINE]);
@@ -238,48 +215,6 @@ describe('CharacterHandler', () => {
             expect(beschreibung).toContain('Ort: Im Haus');
         });
 
-        it('zeigt "Beobachtung: freigegeben", wenn die verknüpfte Person zugestimmt hat', async () => {
-            svc.getRoster.mockResolvedValue([ACAINE]);
-            svc.getAllLinks.mockResolvedValue([{ discordUserId: 'besitzer1', name: 'Acaine' }]);
-            beobachten.hatFreigabe.mockResolvedValue(true);
-            const interaction = makeInteraction('acaine');
-
-            await characterHandler.handleAnzeigen(interaction);
-
-            const beschreibung = interaction.editReply.mock.calls[0][0].embeds[0].data.description;
-            expect(beschreibung).toContain('Beobachtung: freigegeben');
-            expect(beobachten.hatFreigabe).toHaveBeenCalledWith('besitzer1');
-        });
-
-        // "nicht freigegeben" deckt bewusst BEIDE Faelle ab (nicht verknuepft / keine Freigabe) -
-        // die Karte darf kein Orakel dafuer sein, wer den Bot nutzt.
-        it.each([
-            ['nicht verknuepft', []],
-            ['verknuepft ohne Freigabe', [{ discordUserId: 'besitzer1', name: 'Acaine' }]],
-        ])('zeigt "nicht freigegeben" bei %s', async (_fall, links) => {
-            svc.getRoster.mockResolvedValue([ACAINE]);
-            svc.getAllLinks.mockResolvedValue(links);
-            const interaction = makeInteraction('acaine');
-
-            await characterHandler.handleAnzeigen(interaction);
-
-            const beschreibung = interaction.editReply.mock.calls[0][0].embeds[0].data.description;
-            expect(beschreibung).toContain('Beobachtung: nicht freigegeben');
-        });
-
-        // Der Stand ist ein Bonus - ein Redis-Problem darf die Karte nicht kosten.
-        it('laesst die Beobachtungs-Zeile weg, wenn der Stand nicht ermittelbar ist', async () => {
-            vi.spyOn(console, 'warn').mockImplementation(() => {});
-            svc.getRoster.mockResolvedValue([ACAINE]);
-            svc.getAllLinks.mockRejectedValue(new Error('Redis weg'));
-            const interaction = makeInteraction('acaine');
-
-            await characterHandler.handleAnzeigen(interaction);
-
-            const beschreibung = interaction.editReply.mock.calls[0][0].embeds[0].data.description;
-            expect(beschreibung).not.toContain('Beobachtung:');
-        });
-
         it('gibt toten Charakteren eine Lore-Flavor-Zeile statt nur "tot"', async () => {
             svc.getRoster.mockResolvedValue([{ ...ACAINE, lebt: false }]);
             const interaction = makeInteraction('acaine');
@@ -303,16 +238,6 @@ describe('CharacterHandler', () => {
             expect(interaction.reply).toHaveBeenCalledWith('Deine Charakter-Verknüpfung wurde entfernt.');
         });
 
-        // Sonst würde eine spätere Neu-Verknüpfung die alte Zustimmung stillschweigend erben.
-        it('räumt die Beobachtungs-Freigabe mit ab', async () => {
-            svc.getLinkedName.mockResolvedValue('Acaine');
-            svc.unlinkCharacter.mockResolvedValue(true);
-
-            await characterHandler.handleEntfernen(makeInteraction());
-
-            expect(beobachten.entferneFreigabe).toHaveBeenCalledWith('u1');
-        });
-
         // Ohne Verknüpfung liest die Drachen-Prüfung den Level-Stand nie wieder - er bliebe
         // als Karteileiche liegen. Gelöscht wird unter dem Kern-Namen, nicht der User-ID.
         it('räumt den zuletzt gesehenen Level-Stand mit ab', async () => {
@@ -331,43 +256,7 @@ describe('CharacterHandler', () => {
             await characterHandler.handleEntfernen(interaction);
 
             expect(interaction.reply).toHaveBeenCalledWith('Du hast keinen Charakter verknüpft.');
-            expect(beobachten.entferneFreigabe).not.toHaveBeenCalled();
-        });
-    });
-
-    describe('beobachtbar', () => {
-        it('setzt die Freigabe bei "an" und antwortet ephemer', async () => {
-            svc.getLinkedName.mockResolvedValue('Acaine');
-            const interaction = makeInteraction('an');
-
-            await characterHandler.handleBeobachtbar(interaction);
-
-            expect(beobachten.setzeFreigabe).toHaveBeenCalledWith('u1');
-            const antwort = interaction.reply.mock.calls[0][0];
-            expect(antwort.flags).toBe(MessageFlags.Ephemeral);
-            expect(antwort.content).toContain('Acaine');
-        });
-
-        it('entfernt die Freigabe bei "aus"', async () => {
-            svc.getLinkedName.mockResolvedValue('Acaine');
-            const interaction = makeInteraction('aus');
-
-            await characterHandler.handleBeobachtbar(interaction);
-
-            expect(beobachten.entferneFreigabe).toHaveBeenCalledWith('u1');
-            expect(interaction.reply.mock.calls[0][0].content).toContain('aus');
-        });
-
-        // Die Freigabe gilt für den verknüpften, validierten Charakter - ohne Verknüpfung
-        // gibt es nichts freizugeben.
-        it('verlangt eine bestehende Verknüpfung', async () => {
-            svc.getLinkedName.mockResolvedValue(null);
-            const interaction = makeInteraction('an');
-
-            await characterHandler.handleBeobachtbar(interaction);
-
-            expect(beobachten.setzeFreigabe).not.toHaveBeenCalled();
-            expect(interaction.reply.mock.calls[0][0].content).toContain('verknuepfen');
+            expect(drachen.deleteLevel).not.toHaveBeenCalled();
         });
     });
 
@@ -425,6 +314,5 @@ describe('CharacterHandler', () => {
         expect(CHARAKTER_HELP).toContain('/charakter verknuepfen');
         expect(CHARAKTER_HELP).toContain('/charakter anzeigen');
         expect(CHARAKTER_HELP).toContain('/charakter entfernen');
-        expect(CHARAKTER_HELP).toContain('/charakter beobachtbar');
     });
 });

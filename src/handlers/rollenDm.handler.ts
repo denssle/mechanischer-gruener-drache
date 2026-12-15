@@ -7,7 +7,7 @@ import {beschreibeFehler} from '../services/fehler.service.js';
 import config from '../../config.json' with {type: 'json'};
 
 // Einmalige Erinnerung per DM an alle, denen die Hauptrolle fehlt. Das ist die einzige Ausnahme von
-// der Linie "der Bot schreibt niemanden ungefragt an" (siehe docs/features/anstupser.md). Deshalb
+// der Linie "der Bot schreibt niemanden ungefragt an" (siehe docs/features/rollenhinweis.md). Deshalb
 // startet sie NUR von Hand über /config, erreicht jede Person höchstens einmal im Leben und lässt
 // sich jederzeit abbrechen.
 

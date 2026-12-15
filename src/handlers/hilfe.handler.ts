@@ -9,11 +9,11 @@ export const HELP_TEXT =
     `**Spielwelt (lotgd.de)** (Details: \`/spielwelt\`)\n` +
     `\`/online\` – wer gerade im Spiel eingeloggt ist\n` +
     `\`/news\` – die neuesten Spiel-News · \`/ereignisse\` – was zuletzt im Spiel geschah (Kämpfe, Wiederbelebungen, Blamagen)\n` +
-    `\`/charakter\` – Charakter-Infos aus der Kriegerliste (Details: \`/charakter hilfe\`)\n` +
-    `\`/beobachten hinzufuegen\` – DM bekommen, wenn ein bestimmter Charakter online geht (Details: \`/beobachten hilfe\`)\n\n` +
+    `\`/charakter\` – Charakter-Infos aus der Kriegerliste (Details: \`/charakter hilfe\`)\n\n` +
     `**Twitch** (Details: \`/twitch hilfe\`)\n` +
     `\`/twitch verknuepfen\` – deinen Kanal hinterlegen; der Server wird benachrichtigt, wenn du live gehst\n\n` +
-    `**Camp** \`/camp hilfe\`\n` +
+    `**Camp** (Details: \`/camp hilfe\`)\n` +
+    `\`/camp ressourcen\` – was wir aus dem Sport an Baumaterial und Vorräten fürs Camp gesammelt haben\n\n` +
     `**Sport** (Details: \`/sport hilfe\`)\n` +
     `\`/sport eintragen\` – km/Minuten eintragen · \`/sport gesamt\` – Gesamtsumme · \`/sport statistik\` – deine Übersicht\n` +
     `Im Sport-Kanal: „+12 km gelaufen", „+45 min Krafttraining" – „+" ist Pflicht.\n\n` +
@@ -25,7 +25,6 @@ export const HELP_TEXT =
     `\`/pingpong ruhmeshalle\` – die Punkte laufen monatsweise, hier stehen die Champions (Details: \`/pingpong hilfe\`)\n` +
     `\`/blahaj\` – Euro-Beträge in Blåhajs umrechnen (reagiert auch automatisch auf €-Beträge im Chat)\n` +
     `\`/rollenspiel suche\` – dich als Roleplay-suchend melden und Mitspieler finden (Details: \`/rollenspiel hilfe\`)\n` +
-    `\`/anstupser an\` – täglich um 13:37 eine DM vom Bot; rein freiwillig (Details: \`/anstupser hilfe\`)\n` +
     `\`/geburtstag setzen\` – deinen Geburtstag hinterlegen, damit der Bot gratuliert (Details: \`/geburtstag hilfe\`)\n` +
     `\`/bash zitat\` – Sprüche aus dem Chat festhalten und wiederfinden (Details: \`/bash hilfe\`)\n\n` +
     `\`/version\` – aktuelle Bot-Version · \`/hilfe\` – diese Übersicht`;

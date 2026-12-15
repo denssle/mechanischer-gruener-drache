@@ -13,7 +13,7 @@ const KEYS = {
 // Meldesperre nach einer Gratulation: der Roster ist bis zu 10 min gecacht und kann nach einer
 // frischen Tötung (Online-Tabelle: Stufe 1) noch die alte Stufe 15 liefern - die würde als
 // "neuer Stand" gespeichert und der nächste frische Abruf gratulierte ein zweites Mal. 24 h sind
-// bequem sicher: bis zum nächsten Drachen vergehen viele Spieltage (Muster WATCH:GEMELDET).
+// bequem sicher: bis zum nächsten Drachen vergehen viele Spieltage.
 export const MELDESPERRE_SECONDS = 24 * 60 * 60;
 
 class DrachenService {

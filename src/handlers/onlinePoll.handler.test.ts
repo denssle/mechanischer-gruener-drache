@@ -3,12 +3,6 @@ import {describe, it, expect, vi, beforeEach} from 'vitest';
 const getOnline = vi.hoisted(() => vi.fn());
 vi.mock('../services/online.service.js', () => ({default: {getOnline}}));
 
-const beobachten = vi.hoisted(() => ({
-    brauchtOnlineStand: vi.fn(),
-    verarbeiteOnlineStand: vi.fn(),
-}));
-vi.mock('./beobachten.handler.js', () => ({default: beobachten}));
-
 const drachen = vi.hoisted(() => ({
     brauchtOnlineStand: vi.fn(),
     pruefeLevel: vi.fn(),
@@ -37,44 +31,18 @@ describe('OnlinePollHandler', () => {
         basis += 60 * 60 * 1000;
         vi.setSystemTime(basis);
         getOnline.mockResolvedValue({players: spieler, recent: []});
-        beobachten.brauchtOnlineStand.mockResolvedValue(true);
         drachen.brauchtOnlineStand.mockResolvedValue(true);
     });
 
-    it('holt den Stand einmal und reicht ihn an beide Abnehmer weiter', async () => {
-        await pollen();
-
-        expect(getOnline).toHaveBeenCalledTimes(1);
-        expect(beobachten.verarbeiteOnlineStand).toHaveBeenCalledWith(spieler);
-        expect(drachen.pruefeLevel).toHaveBeenCalledWith(spieler);
-    });
-
-    // Der Kern der Auslagerung: die Drachenerkennung darf NICHT davon abhängen, dass jemand
-    // eine Beobachtungsliste führt - sonst hörten die Gratulationen still auf, sobald der
-    // letzte Beobachter seinen Eintrag herausnimmt.
-    it('ruft auch dann ab, wenn nur die Drachen-Gratulation den Stand braucht', async () => {
-        beobachten.brauchtOnlineStand.mockResolvedValue(false);
-
+    it('holt den Stand einmal und reicht ihn an die Drachen-Prüfung weiter', async () => {
         await pollen();
 
         expect(getOnline).toHaveBeenCalledTimes(1);
         expect(drachen.pruefeLevel).toHaveBeenCalledWith(spieler);
-        expect(beobachten.verarbeiteOnlineStand).not.toHaveBeenCalled();
-    });
-
-    it('ruft auch dann ab, wenn nur die Beobachtungsliste den Stand braucht', async () => {
-        drachen.brauchtOnlineStand.mockResolvedValue(false);
-
-        await pollen();
-
-        expect(getOnline).toHaveBeenCalledTimes(1);
-        expect(beobachten.verarbeiteOnlineStand).toHaveBeenCalledWith(spieler);
-        expect(drachen.pruefeLevel).not.toHaveBeenCalled();
     });
 
     // Will keiner die Daten, gehört lotgd.de in Ruhe gelassen.
-    it('behelligt lotgd.de nicht, wenn kein Abnehmer den Stand braucht', async () => {
-        beobachten.brauchtOnlineStand.mockResolvedValue(false);
+    it('behelligt lotgd.de nicht, wenn niemand den Stand braucht', async () => {
         drachen.brauchtOnlineStand.mockResolvedValue(false);
 
         await pollen();
@@ -93,29 +61,25 @@ describe('OnlinePollHandler', () => {
 
     // Sonst liefe die Bedarfsabfrage jede Minute statt alle fünf.
     it('schiebt den Takt auch dann weiter, wenn niemand die Daten braucht', async () => {
-        beobachten.brauchtOnlineStand.mockResolvedValue(false);
         drachen.brauchtOnlineStand.mockResolvedValue(false);
 
         await pollen();
         await onlinePollHandler.poll();
 
-        expect(beobachten.brauchtOnlineStand).toHaveBeenCalledTimes(1);
+        expect(drachen.brauchtOnlineStand).toHaveBeenCalledTimes(1);
     });
 
-    // Eine leere Liste wäre für die Beobachtungsliste fatal: danach gälte jeder Eingeloggte
-    // als frisch online.
     it('reicht bei kaputtem Abruf gar nichts weiter, nicht etwa eine leere Liste', async () => {
         getOnline.mockResolvedValue(null);
 
         await pollen();
 
-        expect(beobachten.verarbeiteOnlineStand).not.toHaveBeenCalled();
         expect(drachen.pruefeLevel).not.toHaveBeenCalled();
     });
 
-    it('läuft nicht in einen Fehler, wenn ein Abnehmer wirft', async () => {
+    it('läuft nicht in einen Fehler, wenn die Bedarfsabfrage wirft', async () => {
         const fehler = vi.spyOn(console, 'error').mockImplementation(() => {});
-        beobachten.brauchtOnlineStand.mockRejectedValue(new Error('Redis weg'));
+        drachen.brauchtOnlineStand.mockRejectedValue(new Error('Redis weg'));
 
         await expect(pollen()).resolves.toBeUndefined();
         expect(fehler).toHaveBeenCalled();

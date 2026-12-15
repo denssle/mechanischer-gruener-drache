@@ -134,7 +134,7 @@ class RedisService {
     }
 
     // Existiert das Feld im Hash? Für "bin ich eingetragen?"-Abfragen, ohne den ganzen Hash zu
-    // holen. Wie bei isSetMember: node-redis liefert 0/1 statt eines Boolean, daher der Cast.
+    // holen. node-redis liefert 0/1 statt eines Boolean, daher der Cast.
     async hashFieldExists(key: string, field: string): Promise<boolean> {
         return Boolean(await this.#client.hExists(key, field));
     }
@@ -151,12 +151,6 @@ class RedisService {
 
     async removeFromSet(key: string, value: string): Promise<void> {
         await this.#client.sRem(key, value);
-    }
-
-    // Ist der Wert im Set? Für "bin ich angemeldet?"-Abfragen, ohne das ganze Set zu holen.
-    // node-redis liefert hier 0/1 statt eines Boolean, daher der explizite Vergleich.
-    async isSetMember(key: string, value: string): Promise<boolean> {
-        return Boolean(await this.#client.sIsMember(key, value));
     }
 
     // Erhöht einen Zähler um einen (auch gebrochenen) Betrag und gibt den neuen Wert zurück.

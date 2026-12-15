@@ -10,12 +10,11 @@ import {holeOderWarne} from '../services/fehler.service.js';
 // Level-STURZ ist praktisch immer ein Drachenkill - im Spiel gibt es keinen anderen Weg, viele
 // Stufen auf einmal zu verlieren (Sterben delevelt nicht).
 //
-// Bewusst kein eigener Abruf: geprüft wird mit Daten, die es ohnehin schon gibt - aus /online
-// und /charakter anzeigen (opportunistisch) sowie aus dem gemeinsamen 5-Minuten-Poll der
-// Kriegerliste (onlinePoll.handler, der auch die Beobachtungsliste bedient). Der Poll ist der
+// Geprüft wird vor allem mit dem 5-Minuten-Poll der Kriegerliste (onlinePoll.handler). Der ist der
 // verlässliche Weg: wer gerade einen Drachen erlegt hat, IST in dem Moment eingeloggt und steht
 // damit in genau dieser Tabelle - und den hohen Ausgangsstand hat der Poll vorher gesehen.
-// Die Befehle bleiben trotzdem angeschlossen: der Roster dort kennt auch Offline-Charaktere.
+// Nebenbei laufen auch die Daten aus /online und /charakter anzeigen durch (kein Extra-Abruf): der
+// Roster dort kennt auch Offline-Charaktere.
 
 // Das Spiel geht bis Stufe 15, erst dort ist der Drache fällig. Verlangt wird trotzdem nur ein
 // Sturz von MIN_ALTES_LEVEL abwärts, nicht exakt von 15: unser letzter gesehener Stand kann
@@ -121,7 +120,7 @@ class DrachenHandler {
     }
 
     // Die Sperre wird nur bei erfolgreichem Post gesetzt - scheitert das Senden, darf die
-    // Gratulation beim nächsten Mal noch nachkommen (Muster der Beobachtungsliste).
+    // Gratulation beim nächsten Mal noch nachkommen.
     private async gratuliere(channel: TextChannel, link: CharacterLink, anzeigeName: string): Promise<void> {
         try {
             // Der Ping ist hier der Sinn der Sache (wie beim Geburtstagsgruß) - aber als
