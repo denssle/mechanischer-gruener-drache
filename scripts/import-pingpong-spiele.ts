@@ -113,4 +113,9 @@ for (const kanal of await holeKanaele()) {
 
 for (const [monat, anzahl] of [...jeMonat].sort()) console.log(`${monat}: ${anzahl}`);
 console.log(`Gefunden: ${gefunden}, neu eingetragen: ${neu}, nicht lesbare Kanäle: ${uebersprungeneKanaele}`);
+// Gibt die Ankündigung für 2026 frei (pingPongRueckblickPost.handler.ts), aber nur nach vollständigem Import.
+if (SCHREIBEN && gefunden > 0 && uebersprungeneKanaele === 0 && await pingPongSpieleService.getAngekuendigt() === null) {
+    await pingPongSpieleService.setAngekuendigt(2025);
+    console.log('Ankündigung des Jahresrückblicks freigegeben, der Bot postet sie in der nächsten Minute.');
+}
 process.exit(uebersprungeneKanaele > 0 ? 1 : 0);

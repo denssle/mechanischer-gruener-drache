@@ -105,7 +105,7 @@ describe('formatRueckblick', () => {
         expect(enthaeltEine(text(spiele, '1', {...ohneSport, eintraege: 1, minuten: 10}), SPORT_WENIGER)).toBe(true);
         expect(enthaeltEine(text(spiele, '1', {...ohneSport, eintraege: 1, minuten: 60}), SPORT_MEHR)).toBe(true);
         expect(text(spiele, '1', {...ohneSport, eintraege: 1, kilometer: 12.5}))
-            .toContain('Im Sport-Protokoll stehen für dieses Jahr **12,5 km**.');
+            .toContain('Im Sport-Protokoll stehen für 2026 **12,5 km**.');
     });
 
     it('gibt Wenigspielern nur die Kurzfassung', () => {
@@ -145,9 +145,11 @@ describe('formatDauer und rueckblickJahr', () => {
         expect(formatDauer(2515.5)).toBe('42 Stunden');
     });
 
-    it('schaut im Januar auf das alte Jahr', () => {
-        expect(rueckblickJahr(new Date(2027, 0, 31))).toBe(2026);
-        expect(rueckblickJahr(new Date(2027, 1, 1))).toBe(2027);
+    it('wechselt am 12. Dezember auf das neue Jahr', () => {
+        expect(rueckblickJahr(new Date(2026, 11, 15))).toBe(2026);
+        expect(rueckblickJahr(new Date(2027, 0, 1))).toBe(2026);
+        expect(rueckblickJahr(new Date(2027, 11, 11, 23, 59))).toBe(2026);
+        expect(rueckblickJahr(new Date(2027, 11, 12))).toBe(2027);
     });
 });
 

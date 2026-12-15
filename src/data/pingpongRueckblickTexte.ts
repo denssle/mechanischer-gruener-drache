@@ -6,9 +6,9 @@ import type {Spielart} from '../adventskalender/kalender.js';
 // Geschlechtsneutral, emojifrei. Zahlen und Namen setzt der Handler.
 
 export const SPORT_NIE = [
-    'Echten Sport hast du in diesem Jahr kein einziges Mal eingetragen. Der Klickfinger zählt nicht.',
-    'Im Sport-Protokoll steht für dich in diesem Jahr: nichts. Die Platte war wohl näher.',
-    'Echter Sport in diesem Jahr: keiner eingetragen. Aber das Handgelenk ist bestimmt topfit.',
+    'Echten Sport hast du in dem Jahr kein einziges Mal eingetragen. Der Klickfinger zählt nicht.',
+    'Im Sport-Protokoll steht für dich in dem Jahr: nichts. Die Platte war wohl näher.',
+    'Echter Sport in dem Jahr: keiner eingetragen. Aber das Handgelenk ist bestimmt topfit.',
 ];
 
 export const SPORT_WENIGER = [
@@ -65,4 +65,14 @@ export const PERSOENLICHKEIT_DURCHSCHNITT =
 export const KAUM_GESPIELT = [
     'Für eine richtige Auswertung reicht das nicht. Für ein Leben neben der Platte schon, Glückwunsch.',
     'Andere nennen das Desinteresse, wir nennen es einen gesunden Umgang mit Ping-Pong.',
+];
+
+// Die jährliche Ankündigung im Ping-Pong-Kanal. Jede Fassung nennt Jahr und Befehl (eigener Test).
+export const RUECKBLICK_ANKUENDIGUNGEN: ((jahr: number) => string)[] = [
+    j => `**Ping-Pong Eingewickelt ${j} ist da.** Der Netztroll hat mitgeschrieben, das ganze Jahr. `
+        + 'Wie viele Stunden du an der Platte gelassen hast, verrät dir `/pingpong rueckblick`. Auf eigene Gefahr.',
+    j => `**Dein Ping-Pong-Jahr ${j}, eingewickelt und mit Schleife.** Niemand hat danach gefragt, hier ist es trotzdem: `
+        + '`/pingpong rueckblick` zeigt Angstgegner, schlimmsten Tag und verlorene Lebenszeit.',
+    j => `**Ping-Pong Eingewickelt ${j}:** Andere bekommen einen Rückblick auf ihre Lieblingslieder. `
+        + 'Du bekommst `/pingpong rueckblick`. Es tut uns nur ein bisschen leid.',
 ];

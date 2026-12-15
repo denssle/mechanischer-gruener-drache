@@ -162,13 +162,13 @@ export function formatDauer(minuten: number): string {
 
 const tagUndMonat = (datum: Date) => datum.toLocaleDateString('de-DE', {day: 'numeric', month: 'long'});
 
-function formatSport(sport: SportBilanz, pingPongMinuten: number): string {
+function formatSport(sport: SportBilanz, pingPongMinuten: number, jahr: number): string {
     if (sport.eintraege === 0) return waehleZufaellig(SPORT_NIE);
     const teile = [
         sport.minuten > 0 ? `**${formatDauer(sport.minuten)}**` : null,
         sport.kilometer > 0 ? `**${zahl(sport.kilometer, 1)} km**` : null,
     ].filter(teil => teil !== null);
-    const protokoll = `Im Sport-Protokoll stehen für dieses Jahr ${teile.join(' und ')}.`;
+    const protokoll = `Im Sport-Protokoll stehen für ${jahr} ${teile.join(' und ')}.`;
     // Ohne eingetragene Minuten lässt sich die Zeit nicht vergleichen, dann bleibt es bei der Zahl.
     if (sport.minuten === 0) return protokoll;
     return `${protokoll} ${waehleZufaellig(sport.minuten > pingPongMinuten ? SPORT_MEHR : SPORT_WENIGER)}`;
@@ -201,7 +201,7 @@ export function formatRueckblick(r: Rueckblick, jahr: number, userId: string, na
     const absaetze = [
         `**Ping-Pong Eingewickelt ${jahr}: ${name(userId)}**`,
         `Du hast **${formatDauer(minuten)}** mit Ping-Pong verbracht. Das wäre ${sportkanal} besser aufgehoben gewesen. `
-            + formatSport(sport, minuten),
+            + formatSport(sport, minuten, jahr),
     ];
 
     if (r.spiele < MIN_SPIELE) {
@@ -249,9 +249,13 @@ export function formatRueckblick(r: Rueckblick, jahr: number, userId: string, na
     return absaetze.join('\n\n');
 }
 
-// Im Januar geht es noch um das alte Jahr: da schaut man zurück, und das neue ist leer.
+// Ab diesem Tag gibt es den neuen Rückblick, bis dahin den vom Vorjahr (User-Entscheidung). Monat wie bei
+// Date nullbasiert.
+export const STICHTAG = {monat: 11, tag: 12};
+
 export function rueckblickJahr(jetzt: Date): number {
-    return jetzt.getMonth() === 0 ? jetzt.getFullYear() - 1 : jetzt.getFullYear();
+    const stichtag = new Date(jetzt.getFullYear(), STICHTAG.monat, STICHTAG.tag);
+    return jetzt >= stichtag ? jetzt.getFullYear() : jetzt.getFullYear() - 1;
 }
 
 class PingPongRueckblickHandler {

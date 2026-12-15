@@ -23,6 +23,8 @@ const KEYS = {
     // Hash je Jahr: Feld = ID der Spiel-Nachricht, Wert = JSON eines PingPongSpiel. Die Nachrichten-ID
     // macht jedes Spiel eindeutig, deshalb kann der Import aus dem Verlauf nichts doppelt anlegen.
     spiele: (jahr: number) => `PING_PONG:SPIELE:${jahr}`,
+    // Zuletzt im Kanal angekündigter Jahresrückblick (Jahr). Fehlt er, wartet 2026 noch auf den Import.
+    angekuendigt: 'PING_PONG:RUECKBLICK_ANGEKUENDIGT',
 };
 
 const schluessel = (spiel: PingPongSpiel) => KEYS.spiele(new Date(spiel.zeit).getFullYear());
@@ -35,6 +37,15 @@ class PingPongSpieleService {
     // Für den Import alter Spiele: lässt vorhandene Einträge stehen. true = neu eingetragen.
     async trageNach(messageId: string, spiel: PingPongSpiel): Promise<boolean> {
         return redisService.setHashFieldIfAbsent(schluessel(spiel), messageId, JSON.stringify(spiel));
+    }
+
+    async getAngekuendigt(): Promise<number | null> {
+        const jahr = await redisService.get(KEYS.angekuendigt);
+        return jahr === null ? null : Number(jahr);
+    }
+
+    async setAngekuendigt(jahr: number): Promise<void> {
+        await redisService.set(KEYS.angekuendigt, String(jahr));
     }
 
     // Alle Spiele eines Jahres, das älteste zuerst. Unlesbares wird übersprungen (Muster Ruhmeshalle).

@@ -19,6 +19,7 @@ import rollenDmHandler from './handlers/rollenDm.handler.js';
 import rollenhinweisHandler from "./handlers/rollenhinweis.handler.js";
 import geburtstagHandler from "./handlers/geburtstag.handler.js";
 import pingPongSeasonHandler from "./handlers/pingPongSeason.handler.js";
+import pingPongRueckblickPostHandler from "./handlers/pingPongRueckblickPost.handler.js";
 import tuerchenPost from "./adventskalender/tuerchenPost.js";
 import onlinePollHandler from "./handlers/onlinePoll.handler.js";
 import fehlerMeldungHandler from "./handlers/fehlerMeldung.handler.js";
@@ -177,10 +178,14 @@ async function starteNachLogin(): Promise<void> {
             pingPongSeasonHandler.rechneSeasonAb().catch((error) => {
                 console.error('Fehler beim Abrechnen der Ping-Pong-Season:', error);
             });
-            // Ping-Pong-Adventskalender: prüft selbst, ob 1. bis 24. Dezember und schon 6 Uhr ist,
+            // Ping-Pong-Adventskalender: prüft selbst, ob 1. bis 24. Dezember ist,
             // und postet das Türchen einmal am Tag. Holt einen Neustart am selben Tag nach.
             tuerchenPost.posteTuerchen().catch((error) => {
                 console.error('Fehler beim Posten des Adventstürchens:', error);
+            });
+            // Kündigt ab dem 12. Dezember einmal den neuen Ping-Pong-Jahresrückblick an, holt Verpasstes nach.
+            pingPongRueckblickPostHandler.kuendigeAn().catch((error) => {
+                console.error('Fehler beim Ankündigen des Ping-Pong-Rückblicks:', error);
             });
             // Tut nichts, solange die Runde nicht von Hand auf /config gestartet wurde.
             rollenDmHandler.sendeNaechste().catch((error) => {
