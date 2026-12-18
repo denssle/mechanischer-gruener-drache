@@ -48,9 +48,11 @@ import {
     holeMorgengrussEmojis,
     holeRollen,
     holeStilleBlahajKanaele,
+    holeStillbareKanaele,
     holeTextKanaele,
     istGueltigerTextKanal,
     istGueltigeRolle,
+    istStillbarerKanal,
     istGueltigesMitglied,
     istKanalFeld,
     istRollenFeld,
@@ -269,7 +271,7 @@ export function renderBlahajStilleKanaele(stille: StillerKanal[], kanaele: Kanal
     const liste = stille.length
         ? `<ul class="meilensteine">${stille.map(kanal => `<li class="meilenstein">
             <span class="status-${kanal.status}">${kanal.name !== null
-                ? `#${escapeHtml(kanal.name)}`
+                ? `#${escapeHtml(kanal.name)}${kanal.art ? ` (${escapeHtml(kanal.art)})` : ''}`
                 : `${escapeHtml(kanal.id)} (Kanal nicht mehr abrufbar)`}</span>
             <form method="post" action="/config/blahaj">
                 ${csrf}
@@ -288,7 +290,7 @@ export function renderBlahajStilleKanaele(stille: StillerKanal[], kanaele: Kanal
         <label for="blahaj-kanal">Stillen Kanal hinzufügen</label>
         <select id="blahaj-kanal" name="kanal" required>
             <option value="" disabled selected>— Kanal wählen —</option>${frei.map(kanal =>
-                `<option value="${escapeHtml(kanal.id)}">#${escapeHtml(kanal.name)}</option>`).join('\n')}
+                `<option value="${escapeHtml(kanal.id)}">#${escapeHtml(kanal.name)}${kanal.art ? ` (${escapeHtml(kanal.art)})` : ''}</option>`).join('\n')}
         </select>
         <button type="submit">Hinzufügen</button>
     </form>`
@@ -300,7 +302,8 @@ export function renderBlahajHinweis(): string {
     return `<p class="feld-hinweis">Nennt jemand einen Euro-Betrag, rechnet der Bot ihn in Blåhajs um und
         antwortet darauf. In stillen Kanälen (gedacht für ernste Themen) rechnet er nur still mit: der Betrag
         zählt weiter zur Gesamtsumme von <code>/blahaj</code>, eine Antwort gibt es dort nicht. Threads
-        verhalten sich wie ihr Kanal.</p>`;
+        und Forenbeiträge verhalten sich wie ihr Kanal bzw. ihr Forum, Sprachkanäle lassen sich über ihren
+        Text-Chat still schalten.</p>`;
 }
 
 // Baut aus nativen <input type="date"> (YYYY-MM-DD) + <input type="time"> (HH:MM, optional) einen
@@ -739,6 +742,8 @@ export interface ConfigSeiteDaten {
     // Ebenfalls nur die Anzahl - die Zitate selbst liegen auf /config/bash.
     anzahlZitate: number;
     stilleBlahajKanaele: StillerKanal[];
+    // Breiter als `kanaele`: auch Foren, Sprach- und Stage-Kanäle (siehe holeStillbareKanaele).
+    stillbareKanaele: KanalOption[];
     rollenDm?: RollenDmStand;
     csrfToken: string;
     meldung?: Meldung;
@@ -802,7 +807,7 @@ export function renderConfigSeite(daten: ConfigSeiteDaten): string {
             rolle('pingpong-champion') + renderPingPongHinweis() + kanal('pingpong-kanal') + renderPingPongKanalHinweis(),
             meldungFuer('pingpong')) +
         renderBereich('blahaj', 'Blåhaj',
-            renderBlahajStilleKanaele(daten.stilleBlahajKanaele, daten.kanaele, csrf) + renderBlahajHinweis(),
+            renderBlahajStilleKanaele(daten.stilleBlahajKanaele, daten.stillbareKanaele, csrf) + renderBlahajHinweis(),
             meldungFuer('blahaj')) +
         renderBereich('bash', 'Zitatsammlung',
             renderBashLink(daten.anzahlZitate) + renderBashHinweis(),
@@ -1015,6 +1020,7 @@ export async function handleConfigPage(req: Request, res: Response): Promise<voi
             anzahlEmojiEintraege: mitglieder.length,
             anzahlZitate,
             stilleBlahajKanaele,
+            stillbareKanaele: holeStillbareKanaele(),
             rollenDm,
             csrfToken: createCsrfToken(userId),
             meldung: leseMeldung(req),
@@ -1188,7 +1194,7 @@ export async function handleBlahajSpeichern(req: Request, res: Response): Promis
     const kanalId = typeof body.kanal === 'string' ? body.kanal : '';
 
     if (aktion === 'blahaj-hinzufuegen') {
-        if (!istGueltigerTextKanal(kanalId)) {
+        if (!istStillbarerKanal(kanalId)) {
             res.status(400).type('html').send(renderPage(eingabeFehlerBody('Unbekannter Kanal – bitte einen Kanal aus der Liste wählen.')));
             return;
         }

@@ -89,6 +89,8 @@ import {
     entferneStillenBlahajKanal,
     fuegeStillenBlahajKanalHinzu,
     holeStilleBlahajKanaele,
+    holeStillbareKanaele,
+    istStillbarerKanal,
     holeEventFelder,
     holeLegacyKilometer,
     holeMeilensteine,
@@ -789,6 +791,10 @@ describe('config.settings – stille Blåhaj-Kanäle', () => {
                 cache: new Collection<string, any>([
                     ['c1', {id: 'c1', name: 'zebra', type: ChannelType.GuildText}],
                     ['c2', {id: 'c2', name: '🕯️-ernstes', type: ChannelType.GuildText}],
+                    ['f1', {id: 'f1', name: 'sorgen', type: ChannelType.GuildForum}],
+                    ['v1', {id: 'v1', name: 'quatschen', type: ChannelType.GuildVoice}],
+                    ['s1', {id: 's1', name: 'bühne', type: ChannelType.GuildStageVoice}],
+                    ['k1', {id: 'k1', name: 'Kategorie', type: ChannelType.GuildCategory}],
                 ])
             }
         }]]);
@@ -801,6 +807,28 @@ describe('config.settings – stille Blåhaj-Kanäle', () => {
             {id: 'c2', name: '🕯️-ernstes', status: 'ok'},
             {id: 'c1', name: 'zebra', status: 'ok'},
         ]);
+    });
+
+    it('bietet zum Stillschalten auch Foren, Sprach- und Stage-Kanäle an, aber keine Kategorien', () => {
+        expect(holeStillbareKanaele()).toEqual([
+            {id: 's1', name: 'bühne', art: 'Stage'},
+            {id: 'c2', name: '🕯️-ernstes'},
+            {id: 'v1', name: 'quatschen', art: 'Sprachkanal'},
+            {id: 'f1', name: 'sorgen', art: 'Forum'},
+            {id: 'c1', name: 'zebra'},
+        ]);
+        expect(istStillbarerKanal('f1')).toBe(true);
+        expect(istStillbarerKanal('k1')).toBe(false);
+    });
+
+    it('lässt Foren und Sprachkanäle aus den Kanälen heraus, in die der Bot postet', () => {
+        expect(holeTextKanaele().map(k => k.id)).toEqual(['c2', 'c1']);
+        expect(istGueltigerTextKanal('f1')).toBe(false);
+    });
+
+    it('trägt bei einem stillen Forum die Art mit', async () => {
+        vi.mocked(blahajService.getStilleKanaele).mockResolvedValue(['f1']);
+        expect(await holeStilleBlahajKanaele()).toEqual([{id: 'f1', name: 'sorgen', art: 'Forum', status: 'ok'}]);
     });
 
     it('reicht Hinzufügen und Entfernen an den Service durch', async () => {

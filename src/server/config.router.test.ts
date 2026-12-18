@@ -85,6 +85,8 @@ vi.mock('./config.settings.js', () => ({
         {id: 'geloescht', name: null, status: 'warnung'},
     ]),
     fuegeStillenBlahajKanalHinzu: vi.fn(async () => undefined),
+    holeStillbareKanaele: vi.fn(() => [{id: 'c1', name: 'allgemein'}, {id: 'f1', name: 'ernstes', art: 'Forum'}]),
+    istStillbarerKanal: vi.fn((id: string) => ['c1', 'f1'].includes(id)),
     entferneStillenBlahajKanal: vi.fn(async () => undefined)
 }));
 
@@ -794,6 +796,15 @@ describe('config.router', () => {
             expect(html).not.toContain('value="blahaj-entfernen"');
         });
 
+        it('kennzeichnet Foren und Sprachkanäle in Liste und Dropdown', () => {
+            const html = renderBlahajStilleKanaele(
+                [{id: 'f1', name: 'ernstes', art: 'Forum', status: 'ok'}],
+                [{id: 'f1', name: 'ernstes', art: 'Forum'}, {id: 'v1', name: 'talk', art: 'Sprachkanal'}],
+                'tok');
+            expect(html).toContain('<span class="status-ok">#ernstes (Forum)</span>');
+            expect(html).toContain('<option value="v1">#talk (Sprachkanal)</option>');
+        });
+
         it('lässt das Dropdown weg, wenn alle Kanäle schon still sind', () => {
             const html = renderBlahajStilleKanaele([{id: 'c1', name: 'allgemein', status: 'ok'}], [kanaele[0]], 'tok');
             expect(html).not.toContain('value="blahaj-hinzufuegen"');
@@ -813,6 +824,13 @@ describe('config.router', () => {
             await handleBlahajSpeichern(anfrage({_csrf: createCsrfToken('12345'), aktion: 'blahaj-hinzufuegen', kanal: 'c1'}), res);
             expect(settings.fuegeStillenBlahajKanalHinzu).toHaveBeenCalledWith('c1');
             expect(res.redirect).toHaveBeenCalledWith('/config?gespeichert=blahaj-hinzufuegen#bereich-blahaj');
+        });
+
+        it('nimmt auch ein Forum an', async () => {
+            const res = antwort();
+            await handleBlahajSpeichern(anfrage({_csrf: createCsrfToken('12345'), aktion: 'blahaj-hinzufuegen', kanal: 'f1'}), res);
+            expect(settings.istStillbarerKanal).toHaveBeenCalledWith('f1');
+            expect(settings.fuegeStillenBlahajKanalHinzu).toHaveBeenCalledWith('f1');
         });
 
         it('lehnt einen unbekannten Kanal beim Hinzufügen ab', async () => {
@@ -1322,6 +1340,7 @@ describe('config.router', () => {
         anzahlEmojiEintraege: 3,
         anzahlZitate: 2,
         stilleBlahajKanaele: [],
+        stillbareKanaele: [{id: 'c1', name: 'allgemein'}],
         csrfToken: 'tok',
     });
 

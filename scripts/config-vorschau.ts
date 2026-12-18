@@ -46,7 +46,16 @@ const html = renderConfigSeite({
     anzahlZitate: 3,
     stilleBlahajKanaele: [
         {id: 'c4', name: 'plausch', status: 'ok'},
+        {id: 'f1', name: 'sorgen', art: 'Forum', status: 'ok'},
         {id: '1336646220168433675', name: null, status: 'warnung'},
+    ],
+    stillbareKanaele: [
+        {id: 'c1', name: 'stream-alerts'},
+        {id: 'c2', name: 'allgemein'},
+        {id: 'c3', name: 'guten-morgen'},
+        {id: 'c4', name: 'plausch'},
+        {id: 'f1', name: 'sorgen', art: 'Forum'},
+        {id: 'v1', name: 'quatschen', art: 'Sprachkanal'},
     ],
     csrfToken: 'vorschau-token',
     meldung: {bereich: 'sport', text: 'Kilometerstand gesetzt.', art: 'ok'},
