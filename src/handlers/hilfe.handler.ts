@@ -27,7 +27,7 @@ export const HELP_TEXT =
     `\`/rollenspiel suche\` – dich als Roleplay-suchend melden und Mitspieler finden (Details: \`/rollenspiel hilfe\`)\n` +
     `\`/geburtstag setzen\` – deinen Geburtstag hinterlegen, damit der Bot gratuliert (Details: \`/geburtstag hilfe\`)\n` +
     `\`/bash zitat\` – Sprüche aus dem Chat festhalten und wiederfinden (Details: \`/bash hilfe\`)\n` +
-    `\`/tierchen finden\` – dir läuft ein Tierchen zu (Details: \`/tierchen hilfe\`)\n\n` +
+    `\`/tierchen anzeigen\` – dein Tierchen zum Füttern, Streicheln und Taufen (Details: \`/tierchen hilfe\`)\n\n` +
     `\`/version\` – aktuelle Bot-Version · \`/hilfe\` – diese Übersicht`;
 
 class HilfeHandler {

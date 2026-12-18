@@ -1,12 +1,7 @@
 import {describe, it, expect, vi} from 'vitest';
 
 vi.mock('../handlers/tierchen.handler.js', () => ({
-    MAX_SPITZNAME: 32,
     default: {
-        handleFinden: vi.fn(),
-        handleTaufen: vi.fn(),
-        handleFuettern: vi.fn(),
-        handleStreicheln: vi.fn(),
         handleAnzeigen: vi.fn(),
         handleHilfe: vi.fn(),
     }
@@ -19,7 +14,7 @@ const subcommands = tierchenCommand.data.toJSON().options!.map(option => option.
 
 describe('tierchen.command', () => {
     it('findet überhaupt Subcommands', () => {
-        expect(subcommands).toHaveLength(6);
+        expect(subcommands).toHaveLength(2);
     });
 
     // Drift-Test: jeder definierte Subcommand muss im switch bei seiner Methode landen.

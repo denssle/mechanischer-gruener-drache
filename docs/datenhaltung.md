@@ -88,6 +88,7 @@ steht in [Betrieb](betrieb.md); es enthält dieselben Daten und landet in `~/bac
 | `TIERCHEN:GEFUETTERT` (Hash userId→Zeitpunkt) | letztes Füttern, keine Historie | bis zum Überschreiben | Hunger berechnen |
 | `TIERCHEN:GESTREICHELT` (Hash userId→Zahl) | wie oft das Tierchen gestreichelt wurde, **nicht** von wem | dauerhaft | `/tierchen anzeigen` |
 | `TIERCHEN:SUCHE:<userId>` | Marker, dass die Person gerade ein Tierchen sucht | 10 Sekunden (TTL) | Schutz gegen doppelte Vergabe |
+| `TIERCHEN:GESTREICHELT_VON:<besitzerId>:<userId>` | Marker, dass diese Person dieses Tierchen gerade gestreichelt hat | 1 Stunde (TTL) | Streichelzahl nicht per Dauerklick hochtreiben |
 
 ## Geburtstage (seit 2026-07-29)
 

@@ -18,7 +18,7 @@ Ein Discord-Bot für den Discord-Server von [LotgD](http://www.lotgd.de/), gesch
 - **Roleplay-Suche**: Wer gerade Lust auf Roleplay hat, meldet sich mit `/rollenspiel suche` als suchend (Art: PbP, Live oder beides); `/rollenspiel suchende` zeigt alle, die gerade suchen, und `/rollenspiel beenden` nimmt einen wieder von der Liste. Bewusst simpel gehalten – keine Ablaufzeit, kein Kanal-Aushang.
 - **Geburtstagskalender**: Wer mag, hinterlegt mit `/geburtstag setzen` den eigenen Geburtstag (**das Jahr ist freiwillig**); der Bot gratuliert am Tag morgens um 8 Uhr im dafür festgelegten Kanal – mit einer zufälligen Zeile aus einer Liste von Glückwunsch-Variationen, und nur mit Altersangabe, wenn ein Jahr hinterlegt ist. `/geburtstag liste` zeigt, wer als Nächstes dran ist. Eingetragen wird ausschließlich selbst, der Kanal wird über `/config` gesetzt.
 - **Zitatsammlung**: Rechtsklick auf eine Nachricht (Apps → „Als Bash-Zitat speichern") hält einen Spruch mit Nummer fest, `/bash zitat` holt ihn wieder hervor. Zitierte Personen können ihr Zitat selbst löschen.
-- **Tierchen**: Mit `/tierchen finden` läuft einem ein zufälliges Tier oder Monster zu, das man taufen, füttern und streicheln kann. Jedes gibt es nur einmal, sterben kann keins.
+- **Tierchen**: Bei `/tierchen anzeigen` läuft einem ein zufälliges Tier oder Monster zu, das man per Button taufen, füttern und streicheln kann. Jedes gibt es nur einmal, sterben kann keins.
 - **Morgengruß**: Die erste Nachricht einer Person am Tag im Morgengruß-Kanal bekommt 👋 und ein persönliches Emoji.
 - **Rollenhinweis**: Wer im konfigurierten Kanal noch ohne Rolle schreibt, bekommt einmalig einen Hinweis, wo es Rollen gibt. Neue Mitglieder werden beim Beitritt begrüßt und auf die Rollen hingewiesen. Auf `/config` lässt sich einmalig eine Erinnerung per DM an alle ohne Hauptrolle starten.
 - **Tipps & Nettigkeiten**: Selten (~15 %, höchstens einmal pro Person und Tag) hängt der Bot an eine ohnehin ausgelöste Antwort eine kleine, **nur für dich sichtbare** Zeile – meist ein Tipp zu einem Befehl, den man vielleicht noch nicht kennt, manchmal einfach ein netter Gruß.
@@ -58,8 +58,7 @@ Alle Befehle, Subcommands und Optionen sind deutsch benannt. Umlaute in den Name
 | `/geburtstag setzen` · `/geburtstag entfernen` · `/geburtstag status` | Eigenen Geburtstag hinterlegen (Jahr optional), löschen, anzeigen |
 | `/geburtstag liste` | Zeigt die nächsten anstehenden Geburtstage |
 | `/bash zitat` · `/bash bearbeiten` · `/bash entfernen` · `/bash anzahl` | Zitatsammlung lesen und pflegen |
-| `/tierchen finden` · `/tierchen taufen` | Ein zufälliges Tierchen bekommen und ihm einen Spitznamen geben |
-| `/tierchen fuettern` · `/tierchen streicheln` · `/tierchen anzeigen` | Sich ums Tierchen kümmern (streicheln und anzeigen auch bei anderen) |
+| `/tierchen anzeigen` | Das eigene Tierchen (oder mit `person` das von jemand anderem), darunter Buttons zum Finden, Füttern, Streicheln und Taufen |
 | `/diagnose` | Gesundheits-/Konfigurationscheck aller Einstellungen (Admin) |
 | `/hilfe` | Gesamtübersicht über alle Befehle des Bots |
 | `/version` | Zeigt die aktuelle Bot-Version |

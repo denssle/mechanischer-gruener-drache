@@ -13,9 +13,13 @@ const KEYS = {
     gefuettert: 'TIERCHEN:GEFUETTERT',
     gestreichelt: 'TIERCHEN:GESTREICHELT',
     sucheLock: (userId: string) => `TIERCHEN:SUCHE:${userId}`,
+    // Marker: diese Person hat dieses Tier in der letzten Stunde schon gestreichelt.
+    gestreicheltVon: (besitzerId: string, userId: string) => `TIERCHEN:GESTREICHELT_VON:${besitzerId}:${userId}`,
 };
 
 const LOCK_SEKUNDEN = 10;
+// Pro Person und Tier zählt höchstens ein Streicheln pro Stunde, sonst treibt Dauerklicken die Zahl hoch.
+export const STREICHEL_PAUSE_SEKUNDEN = 60 * 60;
 const STUNDE = 60 * 60 * 1000;
 const TAG = 24 * STUNDE;
 
@@ -96,9 +100,12 @@ class TierchenService {
         await redisService.setHashField(KEYS.gefuettert, userId, String(Date.now()));
     }
 
-    // `userId` ist die Person, der das Tier gehört. Wer gestreichelt hat, wird nicht gespeichert.
-    async streichle(userId: string): Promise<number> {
-        return redisService.incrementHashField(KEYS.gestreichelt, userId);
+    // Zählt ein Streicheln, wenn diese Person das Tier in der letzten Stunde noch nicht gestreichelt
+    // hat. Gibt zurück, ob gezählt wurde. Wer gestreichelt hat, steht nur in dem kurzlebigen Marker.
+    async streichle(besitzerId: string, streichlerId: string): Promise<boolean> {
+        if (!await redisService.setIfAbsent(KEYS.gestreicheltVon(besitzerId, streichlerId), '1', STREICHEL_PAUSE_SEKUNDEN)) return false;
+        await redisService.incrementHashField(KEYS.gestreichelt, besitzerId);
+        return true;
     }
 }
 

@@ -99,10 +99,20 @@ describe('tierchen.service', () => {
     it('merkt sich Spitzname und Streicheleinheiten', async () => {
         await tierchenService.suche('a');
         await tierchenService.setSpitzname('a', 'Brunhilde');
-        await tierchenService.streichle('a');
-        await tierchenService.streichle('a');
+        await tierchenService.streichle('a', 'b');
+        await tierchenService.streichle('a', 'c');
 
         expect(await tierchenService.getTierchen('a')).toMatchObject({spitzname: 'Brunhilde', gestreichelt: 2, zustand: 'satt'});
+    });
+
+    it('zählt pro Person und Tier höchstens ein Streicheln, solange der Marker lebt', async () => {
+        await tierchenService.suche('a');
+
+        expect(await tierchenService.streichle('a', 'b')).toBe(true);
+        expect(await tierchenService.streichle('a', 'b')).toBe(false);
+        expect(await tierchenService.streichle('a', 'a')).toBe(true);
+
+        expect((await tierchenService.getTierchen('a'))?.gestreichelt).toBe(2);
     });
 
     it('lässt sich auch nach einem Jahr mit einmal Füttern versöhnen', async () => {

@@ -33,6 +33,6 @@ export const TIPPS: Tipp[] = [
     {befehl: 'rollenspiel', text: 'Tipp: Mit `/rollenspiel suche` meldest du dich als suchend – `/rollenspiel suchende` zeigt, wer sonst noch Lust hat.'},
     {befehl: 'geburtstag', text: 'Tipp: Mit `/geburtstag setzen` hinterlegst du deinen Geburtstag; das Jahr ist freiwillig, ohne es nennt der Glückwunsch kein Alter.'},
     {befehl: 'bash', text: 'Tipp: `/bash zitat` zieht einen gespeicherten Spruch aus der Sammlung – festgehalten wird per Rechtsklick auf eine Nachricht (Apps → „Als Bash-Zitat speichern").'},
-    {befehl: 'tierchen', text: 'Tipp: Mit `/tierchen finden` läuft dir ein zufälliges Tier oder Monster zu – jedes gibt es nur ein einziges Mal.'},
+    {befehl: 'tierchen', text: 'Tipp: Bei `/tierchen anzeigen` läuft dir ein zufälliges Tier oder Monster zu – jedes gibt es nur ein einziges Mal.'},
     {befehl: 'version', text: 'Tipp: `/version` verrät dir, welcher Stand des Bots gerade läuft.'},
 ];
