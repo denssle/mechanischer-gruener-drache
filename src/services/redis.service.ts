@@ -130,6 +130,15 @@ class RedisService {
         return Boolean(await this.#client.hSetNX(key, field, value));
     }
 
+    async getHashField(key: string, field: string): Promise<string | null> {
+        return (await this.#client.hGet(key, field)) ?? null;
+    }
+
+    // Zählt ein Hash-Feld um eins hoch und gibt den neuen Stand zurück.
+    async incrementHashField(key: string, field: string): Promise<number> {
+        return this.#client.hIncrBy(key, field, 1);
+    }
+
     async getHashAll(key: string): Promise<Record<string, string>> {
         return this.#client.hGetAll(key);
     }
