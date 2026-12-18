@@ -60,7 +60,12 @@ vi.mock('../services/pingPong.service.js', () => ({
     }
 }));
 
+vi.mock('../services/blahaj.service.js', () => ({
+    default: {getStilleKanaele: vi.fn(async () => []), addStillerKanal: vi.fn(), removeStillerKanal: vi.fn()}
+}));
+
 import client from '../client.js';
+import blahajService from '../services/blahaj.service.js';
 import twitchUserService from '../services/twitch.user.service.js';
 import sportService from '../services/sport.service.js';
 import sportHandler from '../handlers/sport.handler.js';
@@ -81,6 +86,11 @@ import {
     speichereBashZitat,
     entferneEvent,
     entferneMeilenstein,
+    entferneStillenBlahajKanal,
+    fuegeStillenBlahajKanalHinzu,
+    holeStilleBlahajKanaele,
+    holeStillbareKanaele,
+    istStillbarerKanal,
     holeEventFelder,
     holeLegacyKilometer,
     holeMeilensteine,
@@ -771,5 +781,60 @@ describe('config.settings – Zitatsammlung', () => {
         expect(await anzahlBashZitate()).toBe(3);
         await entferneBashZitat(7);
         expect(bashService.entferne).toHaveBeenCalledWith(7);
+    });
+});
+
+describe('config.settings – stille Blåhaj-Kanäle', () => {
+    beforeEach(() => {
+        (client.guilds as any).cache = new Map([['guild-1', {
+            channels: {
+                cache: new Collection<string, any>([
+                    ['c1', {id: 'c1', name: 'zebra', type: ChannelType.GuildText}],
+                    ['c2', {id: 'c2', name: '🕯️-ernstes', type: ChannelType.GuildText}],
+                    ['f1', {id: 'f1', name: 'sorgen', type: ChannelType.GuildForum}],
+                    ['v1', {id: 'v1', name: 'quatschen', type: ChannelType.GuildVoice}],
+                    ['s1', {id: 's1', name: 'bühne', type: ChannelType.GuildStageVoice}],
+                    ['k1', {id: 'k1', name: 'Kategorie', type: ChannelType.GuildCategory}],
+                ])
+            }
+        }]]);
+    });
+
+    it('löst die Namen auf, sortiert sie und markiert gelöschte Kanäle', async () => {
+        vi.mocked(blahajService.getStilleKanaele).mockResolvedValue(['c1', 'weg', 'c2']);
+        expect(await holeStilleBlahajKanaele()).toEqual([
+            {id: 'weg', name: null, status: 'warnung'},
+            {id: 'c2', name: '🕯️-ernstes', status: 'ok'},
+            {id: 'c1', name: 'zebra', status: 'ok'},
+        ]);
+    });
+
+    it('bietet zum Stillschalten auch Foren, Sprach- und Stage-Kanäle an, aber keine Kategorien', () => {
+        expect(holeStillbareKanaele()).toEqual([
+            {id: 's1', name: 'bühne', art: 'Stage'},
+            {id: 'c2', name: '🕯️-ernstes'},
+            {id: 'v1', name: 'quatschen', art: 'Sprachkanal'},
+            {id: 'f1', name: 'sorgen', art: 'Forum'},
+            {id: 'c1', name: 'zebra'},
+        ]);
+        expect(istStillbarerKanal('f1')).toBe(true);
+        expect(istStillbarerKanal('k1')).toBe(false);
+    });
+
+    it('lässt Foren und Sprachkanäle aus den Kanälen heraus, in die der Bot postet', () => {
+        expect(holeTextKanaele().map(k => k.id)).toEqual(['c2', 'c1']);
+        expect(istGueltigerTextKanal('f1')).toBe(false);
+    });
+
+    it('trägt bei einem stillen Forum die Art mit', async () => {
+        vi.mocked(blahajService.getStilleKanaele).mockResolvedValue(['f1']);
+        expect(await holeStilleBlahajKanaele()).toEqual([{id: 'f1', name: 'sorgen', art: 'Forum', status: 'ok'}]);
+    });
+
+    it('reicht Hinzufügen und Entfernen an den Service durch', async () => {
+        await fuegeStillenBlahajKanalHinzu('c1');
+        await entferneStillenBlahajKanal('c2');
+        expect(blahajService.addStillerKanal).toHaveBeenCalledWith('c1');
+        expect(blahajService.removeStillerKanal).toHaveBeenCalledWith('c2');
     });
 });

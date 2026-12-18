@@ -79,7 +79,15 @@ vi.mock('./config.settings.js', () => ({
         quelleUrl: 'https://discord.com/channels/g1/c1/m1',
     }]),
     speichereBashZitat: vi.fn(async () => true),
-    entferneBashZitat: vi.fn(async () => undefined)
+    entferneBashZitat: vi.fn(async () => undefined),
+    holeStilleBlahajKanaele: vi.fn(async () => [
+        {id: 'c1', name: 'allgemein', status: 'ok'},
+        {id: 'geloescht', name: null, status: 'warnung'},
+    ]),
+    fuegeStillenBlahajKanalHinzu: vi.fn(async () => undefined),
+    holeStillbareKanaele: vi.fn(() => [{id: 'c1', name: 'allgemein'}, {id: 'f1', name: 'ernstes', art: 'Forum'}]),
+    istStillbarerKanal: vi.fn((id: string) => ['c1', 'f1'].includes(id)),
+    entferneStillenBlahajKanal: vi.fn(async () => undefined)
 }));
 
 import client from '../client.js';
@@ -106,6 +114,7 @@ import {
     handleRolleSpeichern,
     handleBashSeite,
     handleBashSpeichern,
+    handleBlahajSpeichern,
     handleSportSpeichern,
     parseIsoDateTime,
     leseMeldung,
@@ -115,6 +124,7 @@ import {
     renderLogs,
     renderBashLink,
     renderBashListe,
+    renderBlahajStilleKanaele,
     renderMeilensteinListe,
     renderMorgengrussEmojiLink,
     renderMorgengrussEmojis,
@@ -761,6 +771,103 @@ describe('config.router', () => {
         expect(html).toContain('value="entfernen"');
     });
 
+    describe('renderBlahajStilleKanaele', () => {
+        const kanaele = [{id: 'c1', name: 'allgemein'}, {id: 'c2', name: '<b>ernst</b>'}];
+
+        it('listet stille Kanäle mit Entfernen-Button und bietet nur die übrigen zum Hinzufügen an', () => {
+            const html = renderBlahajStilleKanaele([{id: 'c1', name: 'allgemein', status: 'ok'}], kanaele, 'tok');
+            expect(html).toContain('#allgemein');
+            expect(html).toContain('value="blahaj-entfernen"');
+            expect(html).toContain('value="blahaj-hinzufuegen"');
+            // c1 ist schon still -> steht nicht noch einmal im Dropdown, c2 schon (escaped).
+            expect(html).not.toContain('<option value="c1"');
+            expect(html).toContain('<option value="c2">#&lt;b&gt;ernst&lt;/b&gt;</option>');
+        });
+
+        it('zeigt einen gelöschten Kanal mit seiner ID, damit man ihn austragen kann', () => {
+            const html = renderBlahajStilleKanaele([{id: '999', name: null, status: 'warnung'}], kanaele, 'tok');
+            expect(html).toContain('999 (Kanal nicht mehr abrufbar)');
+            expect(html).toContain('name="kanal" value="999"');
+        });
+
+        it('sagt ohne stille Kanäle, dass der Blåhaj überall antwortet', () => {
+            const html = renderBlahajStilleKanaele([], kanaele, 'tok');
+            expect(html).toContain('antwortet überall');
+            expect(html).not.toContain('value="blahaj-entfernen"');
+        });
+
+        it('kennzeichnet Foren und Sprachkanäle in Liste und Dropdown', () => {
+            const html = renderBlahajStilleKanaele(
+                [{id: 'f1', name: 'ernstes', art: 'Forum', status: 'ok'}],
+                [{id: 'f1', name: 'ernstes', art: 'Forum'}, {id: 'v1', name: 'talk', art: 'Sprachkanal'}],
+                'tok');
+            expect(html).toContain('<span class="status-ok">#ernstes (Forum)</span>');
+            expect(html).toContain('<option value="v1">#talk (Sprachkanal)</option>');
+        });
+
+        it('lässt das Dropdown weg, wenn alle Kanäle schon still sind', () => {
+            const html = renderBlahajStilleKanaele([{id: 'c1', name: 'allgemein', status: 'ok'}], [kanaele[0]], 'tok');
+            expect(html).not.toContain('value="blahaj-hinzufuegen"');
+        });
+    });
+
+    describe('handleBlahajSpeichern', () => {
+        const anfrage = (body: Record<string, string>) => mockRequest({body});
+        const antwort = () => {
+            const res = mockResponse();
+            res.locals.configUserId = '12345';
+            return res;
+        };
+
+        it('macht einen gültigen Kanal still', async () => {
+            const res = antwort();
+            await handleBlahajSpeichern(anfrage({_csrf: createCsrfToken('12345'), aktion: 'blahaj-hinzufuegen', kanal: 'c1'}), res);
+            expect(settings.fuegeStillenBlahajKanalHinzu).toHaveBeenCalledWith('c1');
+            expect(res.redirect).toHaveBeenCalledWith('/config?gespeichert=blahaj-hinzufuegen#bereich-blahaj');
+        });
+
+        it('nimmt auch ein Forum an', async () => {
+            const res = antwort();
+            await handleBlahajSpeichern(anfrage({_csrf: createCsrfToken('12345'), aktion: 'blahaj-hinzufuegen', kanal: 'f1'}), res);
+            expect(settings.istStillbarerKanal).toHaveBeenCalledWith('f1');
+            expect(settings.fuegeStillenBlahajKanalHinzu).toHaveBeenCalledWith('f1');
+        });
+
+        it('lehnt einen unbekannten Kanal beim Hinzufügen ab', async () => {
+            const res = antwort();
+            await handleBlahajSpeichern(anfrage({_csrf: createCsrfToken('12345'), aktion: 'blahaj-hinzufuegen', kanal: 'fremd'}), res);
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(settings.fuegeStillenBlahajKanalHinzu).not.toHaveBeenCalled();
+        });
+
+        it('trägt auch einen gelöschten Kanal wieder aus', async () => {
+            const res = antwort();
+            await handleBlahajSpeichern(anfrage({_csrf: createCsrfToken('12345'), aktion: 'blahaj-entfernen', kanal: 'geloescht'}), res);
+            expect(settings.entferneStillenBlahajKanal).toHaveBeenCalledWith('geloescht');
+            expect(res.redirect).toHaveBeenCalledWith('/config?gespeichert=blahaj-entfernen#bereich-blahaj');
+        });
+
+        it('lehnt das Entfernen eines Kanals ab, der gar nicht still ist', async () => {
+            const res = antwort();
+            await handleBlahajSpeichern(anfrage({_csrf: createCsrfToken('12345'), aktion: 'blahaj-entfernen', kanal: 'c9'}), res);
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(settings.entferneStillenBlahajKanal).not.toHaveBeenCalled();
+        });
+
+        it('lehnt eine unbekannte Aktion ab', async () => {
+            const res = antwort();
+            await handleBlahajSpeichern(anfrage({_csrf: createCsrfToken('12345'), aktion: 'quatsch', kanal: 'c1'}), res);
+            expect(res.status).toHaveBeenCalledWith(400);
+        });
+
+        it('prüft das CSRF-Token zuerst', async () => {
+            const res = antwort();
+            await handleBlahajSpeichern(anfrage({_csrf: 'falsch', aktion: 'blahaj-hinzufuegen', kanal: 'c1'}), res);
+            expect(res.status).toHaveBeenCalledWith(403);
+            expect(settings.fuegeStillenBlahajKanalHinzu).not.toHaveBeenCalled();
+        });
+    });
+
     describe('handleSportSpeichern', () => {
         const anfrage = (body: Record<string, string>) => mockRequest({body});
 
@@ -1232,6 +1339,8 @@ describe('config.router', () => {
         meilensteine: [{kilometers: 1000, text: 'Tausend!', announced: false}],
         anzahlEmojiEintraege: 3,
         anzahlZitate: 2,
+        stilleBlahajKanaele: [],
+        stillbareKanaele: [{id: 'c1', name: 'allgemein'}],
         csrfToken: 'tok',
     });
 
@@ -1247,7 +1356,7 @@ describe('config.router', () => {
         expect(html).toContain('action="/config/sport"');
         expect(html).toContain('action="/config/morgengruss"');
         // Jeder Bereich hat sein Sprungziel.
-        for (const bereich of ['twitch', 'sport', 'protokoll', 'morgengruss', 'geburtstag', 'spielwelt', 'rollenhinweis', 'pingpong', 'event']) {
+        for (const bereich of ['twitch', 'sport', 'protokoll', 'morgengruss', 'geburtstag', 'spielwelt', 'rollenhinweis', 'pingpong', 'blahaj', 'event']) {
             expect(html).toContain(`id="bereich-${bereich}"`);
         }
         // Ohne Meldung steht keine da.
