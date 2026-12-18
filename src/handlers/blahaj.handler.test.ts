@@ -4,6 +4,7 @@ vi.mock('../services/blahaj.service.js', () => ({
     default: {
         addEuroAmount: vi.fn(),
         getTotalEur: vi.fn(),
+        getStilleKanaele: vi.fn(),
     }
 }));
 
@@ -38,12 +39,18 @@ describe('parseEuroAmounts', () => {
 describe('BlahajHandler', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        vi.mocked(blahajService.getStilleKanaele).mockResolvedValue([]);
     });
 
     describe('handleMessage', () => {
-        const mockMessage = (content: string, isBot = false) => ({
+        const mockMessage = (content: string, isBot = false, kanal: {id?: string; elternId?: string} = {}) => ({
             author: { bot: isBot },
             content,
+            channelId: kanal.id ?? 'k-allgemein',
+            channel: {
+                isThread: () => kanal.elternId !== undefined,
+                parentId: kanal.elternId ?? null,
+            },
             reply: vi.fn(),
         } as any);
 
@@ -86,6 +93,42 @@ describe('BlahajHandler', () => {
             await blahajHandler.handleMessage(message);
 
             expect(blahajService.addEuroAmount).toHaveBeenCalledWith(150);
+        });
+
+        describe('stille Kanäle', () => {
+            beforeEach(() => {
+                vi.mocked(blahajService.addEuroAmount).mockResolvedValue(60);
+                vi.mocked(blahajService.getStilleKanaele).mockResolvedValue(['k-ernst']);
+            });
+
+            it('rechnet im stillen Kanal mit, antwortet aber nicht', async () => {
+                const message = mockMessage('Die Beerdigung kostet 3000€', false, {id: 'k-ernst'});
+
+                await blahajHandler.handleMessage(message);
+
+                expect(blahajService.addEuroAmount).toHaveBeenCalledWith(3000);
+                expect(message.reply).not.toHaveBeenCalled();
+            });
+
+            it('schweigt auch in einem Thread des stillen Kanals', async () => {
+                const message = mockMessage('60€', false, {id: 'thread-1', elternId: 'k-ernst'});
+
+                await blahajHandler.handleMessage(message);
+
+                expect(blahajService.addEuroAmount).toHaveBeenCalledWith(60);
+                expect(message.reply).not.toHaveBeenCalled();
+            });
+
+            it('antwortet in anderen Kanälen und deren Threads weiter', async () => {
+                const imKanal = mockMessage('60€', false, {id: 'k-allgemein'});
+                const imThread = mockMessage('60€', false, {id: 'thread-2', elternId: 'k-allgemein'});
+
+                await blahajHandler.handleMessage(imKanal);
+                await blahajHandler.handleMessage(imThread);
+
+                expect(imKanal.reply).toHaveBeenCalled();
+                expect(imThread.reply).toHaveBeenCalled();
+            });
         });
     });
 

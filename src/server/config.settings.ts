@@ -14,6 +14,7 @@ import fehlerMeldungService from '../services/fehlerMeldung.service.js';
 import eventService from '../services/event.service.js';
 import pingPongService from '../services/pingPong.service.js';
 import bashService, {BashAenderung, parseIsoDatum} from '../services/bash.service.js';
+import blahajService from '../services/blahaj.service.js';
 import {ableiteEmoji, GRUSS_EMOJIS} from '../handlers/greeting.handler.js';
 import {EMOJI_SHORTCODES} from '../data/emoji-shortcodes.js';
 
@@ -597,4 +598,32 @@ export async function speichereBashZitat(nummer: number, text: string, kontext: 
 
 export async function entferneBashZitat(nummer: number): Promise<void> {
     await bashService.entferne(nummer);
+}
+
+// Blåhaj: Kanäle, in denen der Bot still mitrechnet, aber nicht antwortet. Eine Liste statt eines
+// Einzelwerts, deshalb nicht in KANAL_SERVICES. Der Name kommt aus dem Kanal-Cache; ein gelöschter
+// Kanal bleibt mit seiner ID sichtbar (status 'warnung'), damit man ihn austragen kann.
+export interface StillerKanal {
+    id: string;
+    name: string | null;
+    status: FeldStatus;
+}
+
+export async function holeStilleBlahajKanaele(): Promise<StillerKanal[]> {
+    const ids = await blahajService.getStilleKanaele();
+    const bekannt = new Map(holeTextKanaele().map(kanal => [kanal.id, kanal.name]));
+    return ids
+        .map(id => {
+            const name = bekannt.get(id) ?? null;
+            return {id, name, status: name === null ? 'warnung' as const : 'ok' as const};
+        })
+        .sort((a, b) => sortierschluessel(a.name ?? '').localeCompare(sortierschluessel(b.name ?? ''), 'de'));
+}
+
+export async function fuegeStillenBlahajKanalHinzu(kanalId: string): Promise<void> {
+    await blahajService.addStillerKanal(kanalId);
+}
+
+export async function entferneStillenBlahajKanal(kanalId: string): Promise<void> {
+    await blahajService.removeStillerKanal(kanalId);
 }

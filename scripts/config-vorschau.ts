@@ -44,6 +44,10 @@ const html = renderConfigSeite({
     ],
     anzahlEmojiEintraege: 4,
     anzahlZitate: 3,
+    stilleBlahajKanaele: [
+        {id: 'c4', name: 'plausch', status: 'ok'},
+        {id: '1336646220168433675', name: null, status: 'warnung'},
+    ],
     csrfToken: 'vorschau-token',
     meldung: {bereich: 'sport', text: 'Kilometerstand gesetzt.', art: 'ok'},
 });

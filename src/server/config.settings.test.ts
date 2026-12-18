@@ -60,7 +60,12 @@ vi.mock('../services/pingPong.service.js', () => ({
     }
 }));
 
+vi.mock('../services/blahaj.service.js', () => ({
+    default: {getStilleKanaele: vi.fn(async () => []), addStillerKanal: vi.fn(), removeStillerKanal: vi.fn()}
+}));
+
 import client from '../client.js';
+import blahajService from '../services/blahaj.service.js';
 import twitchUserService from '../services/twitch.user.service.js';
 import sportService from '../services/sport.service.js';
 import sportHandler from '../handlers/sport.handler.js';
@@ -81,6 +86,9 @@ import {
     speichereBashZitat,
     entferneEvent,
     entferneMeilenstein,
+    entferneStillenBlahajKanal,
+    fuegeStillenBlahajKanalHinzu,
+    holeStilleBlahajKanaele,
     holeEventFelder,
     holeLegacyKilometer,
     holeMeilensteine,
@@ -771,5 +779,34 @@ describe('config.settings – Zitatsammlung', () => {
         expect(await anzahlBashZitate()).toBe(3);
         await entferneBashZitat(7);
         expect(bashService.entferne).toHaveBeenCalledWith(7);
+    });
+});
+
+describe('config.settings – stille Blåhaj-Kanäle', () => {
+    beforeEach(() => {
+        (client.guilds as any).cache = new Map([['guild-1', {
+            channels: {
+                cache: new Collection<string, any>([
+                    ['c1', {id: 'c1', name: 'zebra', type: ChannelType.GuildText}],
+                    ['c2', {id: 'c2', name: '🕯️-ernstes', type: ChannelType.GuildText}],
+                ])
+            }
+        }]]);
+    });
+
+    it('löst die Namen auf, sortiert sie und markiert gelöschte Kanäle', async () => {
+        vi.mocked(blahajService.getStilleKanaele).mockResolvedValue(['c1', 'weg', 'c2']);
+        expect(await holeStilleBlahajKanaele()).toEqual([
+            {id: 'weg', name: null, status: 'warnung'},
+            {id: 'c2', name: '🕯️-ernstes', status: 'ok'},
+            {id: 'c1', name: 'zebra', status: 'ok'},
+        ]);
+    });
+
+    it('reicht Hinzufügen und Entfernen an den Service durch', async () => {
+        await fuegeStillenBlahajKanalHinzu('c1');
+        await entferneStillenBlahajKanal('c2');
+        expect(blahajService.addStillerKanal).toHaveBeenCalledWith('c1');
+        expect(blahajService.removeStillerKanal).toHaveBeenCalledWith('c2');
     });
 });
