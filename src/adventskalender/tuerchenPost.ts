@@ -1,10 +1,9 @@
-import {SendableChannels} from 'discord.js';
 import client from '../client.js';
 import config from '../../config.json' with {type: 'json'};
-import pingPongService from '../services/pingPong.service.js';
+import {holePingPongKanal} from '../services/pingPongKanal.service.js';
 import adventskalenderService from './adventskalender.service.js';
 import {baueTuerchenText, LETZTES_TUERCHEN, tuerchenFuer, tuerchenNummer, istVerlaengert} from './kalender.js';
-import {beschreibeFehler, holeOderWarne} from '../services/fehler.service.js';
+import {beschreibeFehler} from '../services/fehler.service.js';
 import {holeAnzeigenamen} from '../services/anzeigename.service.js';
 import pingPongHandler from '../handlers/pingPong.handler.js';
 
@@ -29,7 +28,7 @@ class TuerchenPost {
 
         // Ohne Kanal kein Post und kein Marker: wird er im Lauf des Tages gesetzt, kommt das Türchen
         // noch. Bewusst ohne Logzeile, der Kanal ist optional und der Timer läuft jede Minute.
-        const kanal = await this.holeKanal();
+        const kanal = await holePingPongKanal('Adventstürchen');
         if (!kanal) return;
 
         const gesternRoh = tuerchenNummer(jahr, tuerchen.nummer - 1);
@@ -94,22 +93,6 @@ class TuerchenPost {
             const stand = await pingPongHandler.schreibeGut(userId, sterne);
             console.log(`Adventskalender: ${sterne} Sterne von ${userId} als Punkte gutgeschrieben, jetzt ${stand}`);
         }
-    }
-
-    // /config lässt nur Text- und Ankündigungskanäle zu. Die Prüfung hier ist die zweite Linie, falls
-    // doch etwas anderes in Redis steht: lieber eine klare Logzeile als ein Fehler beim Senden.
-    private async holeKanal(): Promise<SendableChannels | null> {
-        const kanalId = await pingPongService.getKanal();
-        if (!kanalId) return null;
-        const kanal = await holeOderWarne(client.channels.fetch(kanalId),
-            `Ping-Pong-Kanal ${kanalId} nicht abrufbar, Adventstürchen wird zurückgestellt`);
-        if (!kanal) return null;
-        if (!kanal.isSendable()) {
-            console.warn(`Ping-Pong-Kanal ${kanalId} ist kein Kanal zum Schreiben (Typ ${kanal.type}), `
-                + 'Adventstürchen wird zurückgestellt. In /config einen Textkanal wählen.');
-            return null;
-        }
-        return kanal;
     }
 }
 

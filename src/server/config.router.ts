@@ -251,9 +251,10 @@ export function renderPingPongHinweis(): string {
 }
 
 export function renderPingPongKanalHinweis(): string {
-    return `<p class="feld-hinweis">Vom 1. bis 24. Dezember postet der Adventskalender hier jeden Morgen
-        um 6 Uhr das Türchen des Tages. Ohne Kanal gelten Aufgaben und Regeln trotzdem, nur sagt es
-        niemand an.</p>`;
+    return `<p class="feld-hinweis">Vom 1. bis 24. Dezember postet der Adventskalender hier um
+        Mitternacht das Türchen des Tages. Ohne Kanal gelten Aufgaben und Regeln trotzdem, nur sagt es
+        niemand an. Am 12. Dezember kommt hier außerdem die Ankündigung des Jahresrückblicks
+        (<code>/pingpong rueckblick</code>).</p>`;
 }
 
 // Baut aus nativen <input type="date"> (YYYY-MM-DD) + <input type="time"> (HH:MM, optional) einen
@@ -881,7 +882,7 @@ const MELDUNGEN: Record<string, {bereich: string; text: string}> = {
     'pingpong-champion': {bereich: 'pingpong', text: 'Champion-Rolle gespeichert.'},
     'pingpong-champion-entfernt': {bereich: 'pingpong', text: 'Champion-Rolle entfernt.'},
     'pingpong-kanal': {bereich: 'pingpong', text: 'Ping-Pong-Kanal gespeichert.'},
-    'pingpong-kanal-entfernt': {bereich: 'pingpong', text: 'Ping-Pong-Kanal entfernt, der Adventskalender postet nicht mehr.'},
+    'pingpong-kanal-entfernt': {bereich: 'pingpong', text: 'Ping-Pong-Kanal entfernt, Adventskalender und Jahresrückblick posten nicht mehr.'},
     'event': {bereich: 'event', text: 'Event gespeichert.'},
     'event-entfernt': {bereich: 'event', text: 'Event entfernt.'},
     'kilometer-setzen': {bereich: 'sport', text: 'Kilometerstand gesetzt.'},

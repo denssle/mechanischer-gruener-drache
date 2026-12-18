@@ -328,7 +328,7 @@ describe('DiagnoseHandler', () => {
 
             await diagnoseHandler.handleDiagnose(interaction);
 
-            expect(report(interaction)).toContain('Ping-Pong-Kanal (Adventskalender): ℹ️ nicht gesetzt (optional)');
+            expect(report(interaction)).toContain('Ping-Pong-Kanal (Adventskalender, Jahresrückblick): ℹ️ nicht gesetzt (optional)');
         });
 
         it('meldet eine fehlende Champion-Rolle als ❌', async () => {

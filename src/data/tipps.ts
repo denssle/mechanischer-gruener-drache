@@ -24,6 +24,7 @@ export const TIPPS: Tipp[] = [
     {befehl: 'pingpong', text: 'Tipp: `/pingpong rundlauf` eröffnet einen Rundlauf – ab drei Leuten fliegt reihum einer raus, bis zwei das Finale ausspielen.'},
     {befehl: 'pingpong', text: 'Tipp: `/pingpong rundlaeufe` zeigt alle offenen Rundläufe mit Link – hinspringen, an die Platte stellen, mitspielen.'},
     {befehl: 'pingpong', text: 'Tipp: `/pingpong erfolge` zeigt, welche Ping-Pong-Erfolge du schon hast und welche noch offen sind.'},
+    {befehl: 'pingpong', text: 'Tipp: `/pingpong rueckblick` zeigt dein Ping-Pong-Jahr – samt der Stunden, die du nicht zurückbekommst.'},
     {befehl: 'pingpong', text: 'Tipp: `/pingpong doppel` bringt vier an die Platte – mit `partner` als festes Team, ohne lost der Bot die Teams aus.'},
     {befehl: 'event', text: 'Tipp: `/event countdown` verrät dir, wie lange es noch bis zum nächsten Treffen dauert.'},
     {befehl: 'twitch', text: 'Tipp: Mit `/twitch verknuepfen` sagt der Server Bescheid, wenn du live gehst.'},

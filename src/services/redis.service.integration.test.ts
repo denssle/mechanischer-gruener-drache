@@ -141,6 +141,8 @@ describe.skipIf(!process.env.REDIS_INTEGRATION)('redisService gegen echtes Redis
 
         expect(await redisService.getHashAll(k)).toEqual({feld: 'wert'});
         expect(await redisService.hashFieldExists(k, 'feld')).toBe(true);
+        expect(await redisService.setHashFieldIfAbsent(k, 'feld', 'anders')).toBe(false);
+        expect((await redisService.getHashAll(k)).feld).toBe('wert');
         await redisService.deleteHashField(k, 'feld');
         expect(await redisService.hashFieldExists(k, 'feld')).toBe(false);
         expect(await redisService.getHashAll(k)).toEqual({});

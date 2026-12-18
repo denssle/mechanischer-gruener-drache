@@ -125,8 +125,7 @@ class RedisService {
         await this.#client.hSet(key, field, value);
     }
 
-    // Setzt ein Hash-Feld nur, wenn es noch nicht existiert (HSETNX) - true heißt "du warst zuerst".
-    // node-redis liefert 0/1 statt eines Boolean, daher der Cast.
+    // Nur schreiben, wenn es das Feld noch nicht gibt (HSETNX). true = neu angelegt.
     async setHashFieldIfAbsent(key: string, field: string, value: string): Promise<boolean> {
         return Boolean(await this.#client.hSetNX(key, field, value));
     }
