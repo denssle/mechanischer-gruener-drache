@@ -24,7 +24,11 @@ const client = new Client({
         GatewayIntentBits.GuildMessages,
         GatewayIntentBits.MessageContent,
         GatewayIntentBits.GuildMembers,
-        GatewayIntentBits.GuildModeration
+        GatewayIntentBits.GuildModeration,
+        // Hält guild.emojis.cache aktuell. Ohne den Intent liest der Bot die Server-Emojis nur beim
+        // Login ein: ein danach umbenanntes oder neu hochgeladenes Emoji kannte er bis zum nächsten
+        // Neustart nicht, /config lehnte `:neuername:` ab (2026-12-20). Nicht privilegiert.
+        GatewayIntentBits.GuildExpressions
     ],
     // Ohne Partials feuern MessageDelete/MessageUpdate für nicht (mehr) gecachte
     // Nachrichten gar nicht erst - wichtig fürs Nachrichten-Logging.
