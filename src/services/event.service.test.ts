@@ -81,6 +81,21 @@ describe('EventService', () => {
         expect(warn).toHaveBeenCalledWith(expect.stringContaining('kaputt'));
     });
 
+    it('überspringt gültiges JSON ohne brauchbaren Timestamp, statt zu werfen', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const jetzt = new Date(2026, 11, 21, 12, 0).getTime();
+        vi.mocked(redisService.getHashAll).mockResolvedValue({
+            nullwert: 'null',
+            zahl: '42',
+            ohne: JSON.stringify({ title: 'Ohne Termin' }),
+            text: JSON.stringify({ timestamp: 'morgen' }),
+            gut: JSON.stringify({ timestamp: jetzt + 86400000, title: 'Gut' }),
+        });
+
+        expect(await eventService.getEvents(jetzt)).toEqual([{ id: 'gut', timestamp: jetzt + 86400000, title: 'Gut' }]);
+        expect(warn).toHaveBeenCalledTimes(4);
+    });
+
     it('übernimmt das alte Einzel-Event aus EVENT:NEXT und löscht den alten Key', async () => {
         const alt = JSON.stringify({ timestamp: 1700000000000, title: 'X' });
         vi.mocked(redisService.get).mockResolvedValue(alt);

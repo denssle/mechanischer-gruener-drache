@@ -24,6 +24,21 @@ export function tagesbeginn(jetzt: number): number {
     return d.getTime();
 }
 
+// Gültiges JSON ist noch kein Event: `null`, eine Zahl oder ein Objekt ohne Timestamp (etwa von Hand
+// per redis-cli eingetragen) würde sonst beim Vergleich werfen oder als <t:NaN:F> in der Antwort landen.
+function leseEvent(json: string): GespeichertesEvent | null {
+    let wert: unknown;
+    try {
+        wert = JSON.parse(json);
+    } catch {
+        return null;
+    }
+    if (typeof wert !== 'object' || wert === null) return null;
+    const {timestamp, title} = wert as Record<string, unknown>;
+    if (typeof timestamp !== 'number' || !Number.isFinite(timestamp)) return null;
+    return typeof title === 'string' && title ? {timestamp, title} : {timestamp};
+}
+
 class EventService {
     async addEvent(timestamp: number, title?: string): Promise<string> {
         const id = randomUUID();
@@ -40,11 +55,9 @@ class EventService {
         const grenze = tagesbeginn(jetzt);
         const events: CommunityEvent[] = [];
         for (const [id, json] of Object.entries(roh)) {
-            let gespeichert: GespeichertesEvent;
-            try {
-                gespeichert = JSON.parse(json) as GespeichertesEvent;
-            } catch {
-                console.warn(`Event ${id}: gespeicherter Wert ist kein JSON, wird übersprungen`);
+            const gespeichert = leseEvent(json);
+            if (!gespeichert) {
+                console.warn(`Event ${id}: gespeicherter Wert ist kein gültiges Event, wird übersprungen`);
                 continue;
             }
             if (gespeichert.timestamp < grenze) {
