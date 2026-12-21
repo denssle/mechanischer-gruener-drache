@@ -31,7 +31,10 @@ const html = renderConfigSeite({
         {schluessel: 'twitch-rolle', label: 'Twitch-Benachrichtigungsrolle', aktuelleId: 'r2', status: 'ok'},
         {schluessel: 'pingpong-champion', label: 'Champion-Rolle', aktuelleId: null, status: 'leer'},
     ],
-    eventFelder: {datum: '2026-12-24', uhrzeit: '18:00', titel: 'Weihnachtstreffen'},
+    events: [
+        {id: 'vorschau-1', datum: '24.12.2026', uhrzeit: '18:00', titel: 'Weihnachtstreffen'},
+        {id: 'vorschau-2', datum: '05.01.2027', uhrzeit: '', titel: 'Neujahrs-Grillen'},
+    ],
     mitglieder: [
         {id: 'm1', name: 'Tirsis', kilometer: 128.5},
         {id: 'm2', name: 'Zerix', kilometer: 0},
