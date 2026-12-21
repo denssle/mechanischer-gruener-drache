@@ -36,12 +36,12 @@ import {
     entferneEvent,
     entferneMeilenstein,
     entferneStillenBlahajKanal,
-    EventFelder,
+    EventEintrag,
     FeldStatus,
     fuegeStillenBlahajKanalHinzu,
     holeBashZitate,
     holeEmojiVorschlaege,
-    holeEventFelder,
+    holeEvents,
     holeLegacyKilometer,
     holeMeilensteine,
     holeMitglieder,
@@ -67,7 +67,7 @@ import {
     RollenOption,
     setzeLegacyKilometer,
     speichereBashZitat,
-    speichereEventDaten,
+    fuegeEventHinzu,
     speichereKanal,
     entferneKanal,
     speichereKilometer,
@@ -337,20 +337,33 @@ export function parseIsoDateTime(datum: string, uhrzeit: string): number | null 
     return date.getTime();
 }
 
-// Event-Formular: native Datums-/Zeit-Felder (kein Dropdown) + optionaler Titel. Zwei Submit-Buttons
-// (Speichern/Entfernen) über name="aktion"; "Entfernen" ist formnovalidate, damit es auch ohne
-// ausgefülltes (required) Datum abschickbar ist.
-export function renderEventFormular(felder: EventFelder, csrfToken: string): string {
-    return `<form class="event-form" method="post" action="/config/event">
-        <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
-        <input type="date" name="datum" value="${escapeHtml(felder.datum)}" required aria-label="Datum" title="Datum">
-        <input type="time" name="uhrzeit" value="${escapeHtml(felder.uhrzeit)}" aria-label="Uhrzeit (optional)" title="Uhrzeit (optional)">
-        <input type="text" name="titel" placeholder="Titel (optional)" maxlength="100" value="${escapeHtml(felder.titel)}" aria-label="Titel">
-        <button type="submit" name="aktion" value="speichern">Speichern</button>
-        <button type="submit" name="aktion" value="entfernen" formnovalidate>Event entfernen</button>
+// Events: Liste der geplanten Termine (je ein Entfernen-Button, Muster wie die stillen Blåhaj-Kanäle)
+// plus ein Formular zum Hinzufügen mit nativen Datums-/Zeit-Feldern. Kein confirm() am Entfernen -
+// ein Event ist mit drei Feldern wieder angelegt.
+export function renderEvents(events: EventEintrag[], csrfToken: string): string {
+    const csrf = `<input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">`;
+    const liste = events.length
+        ? `<ul class="meilensteine">${events.map(event => `<li class="meilenstein">
+            <span>${escapeHtml(event.datum)}${event.uhrzeit ? `, ${escapeHtml(event.uhrzeit)} Uhr` : ''}${event.titel ? ` – ${escapeHtml(event.titel)}` : ''}</span>
+            <form method="post" action="/config/event">
+                ${csrf}
+                <input type="hidden" name="aktion" value="entfernen">
+                <input type="hidden" name="id" value="${escapeHtml(event.id)}">
+                <button type="submit">Entfernen</button>
+            </form>
+        </li>`).join('\n')}</ul>`
+        : '<p class="status-leer">Kein Event geplant.</p>';
+    return `<p class="meilenstein-titel"><strong>Geplante Events</strong></p>${liste}
+    <form class="event-form" method="post" action="/config/event">
+        ${csrf}
+        <input type="hidden" name="aktion" value="hinzufuegen">
+        <input type="date" name="datum" required aria-label="Datum" title="Datum">
+        <input type="time" name="uhrzeit" aria-label="Uhrzeit (optional)" title="Uhrzeit (optional)">
+        <input type="text" name="titel" placeholder="Titel (optional)" maxlength="100" aria-label="Titel">
+        <button type="submit">Hinzufügen</button>
     </form>
     <p class="feld-hinweis">Datum und Uhrzeit gelten in der Zeitzone des Servers (Europe/Berlin).
-    Ohne Uhrzeit wird Mitternacht angenommen.</p>`;
+    Ohne Uhrzeit wird Mitternacht angenommen. Vergangene Events verschwinden am Tag danach von selbst.</p>`;
 }
 
 // Kilometerstand fürs Dropdown-Label: auf zwei Nachkommastellen, damit aufsummierte Float-Reste
@@ -732,7 +745,7 @@ export interface ConfigSeiteDaten {
     kanaele: KanalOption[];
     rollen: RollenOption[];
     rollenFelder: RollenFeld[];
-    eventFelder: EventFelder;
+    events: EventEintrag[];
     mitglieder: MitgliedOption[];
     legacyKilometer: number;
     meilensteine: SportMilestone[];
@@ -812,8 +825,8 @@ export function renderConfigSeite(daten: ConfigSeiteDaten): string {
         renderBereich('bash', 'Zitatsammlung',
             renderBashLink(daten.anzahlZitate) + renderBashHinweis(),
             meldungFuer('bash')) +
-        renderBereich('event', 'Event',
-            renderEventFormular(daten.eventFelder, csrf),
+        renderBereich('event', 'Events',
+            renderEvents(daten.events, csrf),
             meldungFuer('event'));
     return renderPage(configBody(bereiche));
 }
@@ -938,7 +951,7 @@ const MELDUNGEN: Record<string, {bereich: string; text: string}> = {
     'pingpong-champion-entfernt': {bereich: 'pingpong', text: 'Champion-Rolle entfernt.'},
     'pingpong-kanal': {bereich: 'pingpong', text: 'Ping-Pong-Kanal gespeichert.'},
     'pingpong-kanal-entfernt': {bereich: 'pingpong', text: 'Ping-Pong-Kanal entfernt, Adventskalender und Jahresrückblick posten nicht mehr.'},
-    'event': {bereich: 'event', text: 'Event gespeichert.'},
+    'event': {bereich: 'event', text: 'Event hinzugefügt.'},
     'event-entfernt': {bereich: 'event', text: 'Event entfernt.'},
     'kilometer-setzen': {bereich: 'sport', text: 'Kilometerstand gesetzt.'},
     'altkilometer-addieren': {bereich: 'sport', text: 'Bestandskilometer addiert.'},
@@ -997,10 +1010,10 @@ export async function handleConfigPage(req: Request, res: Response): Promise<voi
         const userId = res.locals.configUserId as string;
         // Parallel: die Abfragen hängen nicht voneinander ab, und jede ist mindestens ein
         // Redis-Roundtrip (ladeKanalFelder zusätzlich vier channels.fetch).
-        const [kanalFelder, rollenFelder, eventFelder, mitglieder, legacyKilometer, meilensteine, anzahlZitate, stilleBlahajKanaele, rollenDm] = await Promise.all([
+        const [kanalFelder, rollenFelder, events, mitglieder, legacyKilometer, meilensteine, anzahlZitate, stilleBlahajKanaele, rollenDm] = await Promise.all([
             ladeKanalFelder(),
             ladeRollenFelder(),
-            holeEventFelder(),
+            holeEvents(),
             holeMitglieder(),
             holeLegacyKilometer(),
             holeMeilensteine(),
@@ -1013,7 +1026,7 @@ export async function handleConfigPage(req: Request, res: Response): Promise<voi
             kanaele: holeTextKanaele(),
             rollen: holeRollen(),
             rollenFelder,
-            eventFelder,
+            events,
             mitglieder,
             legacyKilometer,
             meilensteine,
@@ -1102,7 +1115,7 @@ export async function handleRolleSpeichern(req: Request, res: Response): Promise
     zurueckZumBereich(res, feld);
 }
 
-// Speichert oder entfernt das nächste Event. Zwei Aktionen über name="aktion" (speichern/entfernen).
+// Fügt ein Event hinzu oder entfernt eines. Zwei Aktionen über name="aktion" (hinzufuegen/entfernen).
 // Beim Speichern: Datum/Uhrzeit aus den nativen Feldern zum Timestamp, gegen Vergangenheit prüfen.
 export async function handleEventSpeichern(req: Request, res: Response): Promise<void> {
     const userId = res.locals.configUserId as string;
@@ -1115,7 +1128,14 @@ export async function handleEventSpeichern(req: Request, res: Response): Promise
     }
 
     if (body.aktion === 'entfernen') {
-        await entferneEvent();
+        // Nur, was wirklich in der Liste steht (Muster wie bei den stillen Blåhaj-Kanälen).
+        const id = typeof body.id === 'string' ? body.id : '';
+        const events = await holeEvents();
+        if (!events.some(event => event.id === id)) {
+            res.status(400).type('html').send(renderPage(eingabeFehlerBody('Dieses Event gibt es nicht (mehr).')));
+            return;
+        }
+        await entferneEvent(id);
         zurueckZumBereich(res, 'event-entfernt');
         return;
     }
@@ -1134,7 +1154,7 @@ export async function handleEventSpeichern(req: Request, res: Response): Promise
         return;
     }
 
-    await speichereEventDaten(timestamp, titel);
+    await fuegeEventHinzu(timestamp, titel);
     zurueckZumBereich(res, 'event');
 }
 
