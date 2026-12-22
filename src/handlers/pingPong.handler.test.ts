@@ -82,7 +82,11 @@ vi.mock("../adventskalender/runde.js", () => ({
 }));
 
 // Das Spielprotokoll hat eigene Tests, hier zählt nur, was die Spielarten dort abliefern.
-vi.mock("../services/pingPongSpiele.service.js", () => ({default: {merke: vi.fn(async () => undefined)}}));
+vi.mock("../services/pingPongSpiele.service.js", () => ({
+    default: {merke: vi.fn(async () => undefined), getAlleSpiele: vi.fn(async () => [])},
+}));
+// Server-Emojis (Erfolge 67/69) ziehen client mit; hier gibt es keine.
+vi.mock("../services/serverEmoji.service.js", () => ({serverEmoji: () => null}));
 
 import redisService from "../services/redis.service.js";
 import pingPongSpieleService from "../services/pingPongSpiele.service.js";
@@ -2379,8 +2383,12 @@ describe('PingPongHandler', () => {
             const {content} = await pingPongHandler.werteDuellAus('111', '222', false);
 
             expect(content).toMatch(/<@111>[^\n]*\n- \*\*Aufschlag\*\* – Ein Duell gewonnen\.\n- \*\*Zu null\*\* – Ein Match 3:0 gewonnen\./);
-            expect(redisService.addToSet).not.toHaveBeenCalledWith('PING_PONG:ERFOLGE:222', expect.anything());
             expect(redisService.addToSet).toHaveBeenCalledWith('PING_PONG:ERFOLGE:111', 'duell-sieg');
+            // Der Verlierer bekommt nur die Opfergabe aus dem Spielprotokoll: das Spiel zählt dort
+            // schon mit, bevor es eingetragen ist.
+            const fuer222 = vi.mocked(redisService.addToSet).mock.calls.filter(([key]) => key === 'PING_PONG:ERFOLGE:222');
+            expect(fuer222).toEqual([['PING_PONG:ERFOLGE:222', 'netz-opfer']]);
+            expect(pingPongSpieleService.getAlleSpiele).toHaveBeenCalledTimes(1);
             vi.mocked(Math.random).mockRestore();
         });
 
@@ -2444,9 +2452,25 @@ describe('PingPongHandler', () => {
             guild: null,
             options: {getUser: vi.fn().mockReturnValue(person)},
             reply: vi.fn().mockResolvedValue(undefined),
+            followUp: vi.fn().mockResolvedValue(undefined),
             replied: false,
             deferred: false,
         } as any);
+
+        // Seit 1.122.0 ephemer und auf mehrere Nachrichten verteilt (56 Erfolge passen nicht in eine).
+        it('antwortet nur der fragenden Person, auch in den Folge-Nachrichten', async () => {
+            vi.mocked(redisService.getSetMembers).mockResolvedValue([]);
+            const interaction = mockInteraction(null);
+
+            await pingPongHandler.handleErfolge(interaction);
+
+            expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({flags: MessageFlags.Ephemeral}));
+            expect(interaction.followUp).toHaveBeenCalled();
+            for (const [nachricht] of [...interaction.reply.mock.calls, ...interaction.followUp.mock.calls]) {
+                expect(nachricht).toMatchObject({flags: MessageFlags.Ephemeral, allowedMentions: {parse: []}});
+                expect(nachricht.content.length).toBeLessThanOrEqual(2000);
+            }
+        });
 
         it('zeigt die eigenen Erfolge ohne Ping', async () => {
             vi.mocked(userService.getUser).mockResolvedValue({displayName: 'Asca'} as any);
