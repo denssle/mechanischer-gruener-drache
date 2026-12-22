@@ -52,6 +52,7 @@ import {
 import {ErfolgsAnlass, formatErfolgsUebersicht, pruefeErfolge} from "./pingPongErfolge.handler.js";
 import {waehleZufaellig} from "../services/zufall.service.js";
 import pingPongSpieleService, {PingPongSpiel} from "../services/pingPongSpiele.service.js";
+import {teileInNachrichten} from "../services/nachricht.service.js";
 
 // Nach jeder Herausforderung darf man erst nach Ablauf dieser Zeit wieder aufschlagen -
 // verhindert, dass jemand den halben Server in Serie herausfordert.
@@ -653,11 +654,15 @@ class PingPongHandler {
             verlierer: Math.min(herausfordererPunkte, gegnerPunkte),
         };
 
+        const spiel: Spielergebnis['spiel'] = {
+            art: istAnsageDuell ? 'ansage' : 'duell', sieger: [siegerId], verlierer: [verliererId], satz: spielSatz,
+            ...(istAnsageDuell ? {ansager: herausfordererId} : {}),
+        };
+
         const {punkteZeile, serienZeile, erfolgsZeilen, adventZeilen} = await this.trageErgebnisEin(siegerId, verliererId, {
-            art: istAnsageDuell ? 'ansage' : 'duell',
+            spiel,
             bonusFuerSieger,
             zusatzFuerVerlierer: -malusFuerVerlierer,
-            satz: spielSatz,
         });
 
         const satz = herausfordererGewinnt
@@ -675,10 +680,7 @@ class PingPongHandler {
                 + haengeAn(erfolgsZeilen)
                 + haengeAn(adventZeilen),
             components: [],
-            spiel: {
-                art: istAnsageDuell ? 'ansage' : 'duell', sieger: [siegerId], verlierer: [verliererId], satz: spielSatz,
-                ...(istAnsageDuell ? {ansager: herausfordererId} : {}),
-            },
+            spiel,
         };
     }
 
@@ -686,11 +688,14 @@ class PingPongHandler {
     // `zusatzFuerVerlierer` ist der (negative) Ansage-Malus; der Clamp auf 0 greift erst danach,
     // damit auch ein doppelter Abzug niemanden ins Minus spielt. Der Adventskalender verändert die
     // Punkte ebenfalls vor dem Clamp (starteAdventRunde, außerhalb des Advents ohne Wirkung).
+    // `spiel` ist der Datensatz fürs Spielprotokoll: aus ihm kommen Spielart, Satz und Taktik-Aktion,
+    // und die Verlaufs-Erfolge rechnen ihn schon mit, bevor er im Protokoll steht.
     async trageErgebnisEin(siegerId: string, verliererId: string, optionen: {
-        art: Spielart, bonusFuerSieger?: number, zusatzFuerVerlierer?: number, satz: AdventSpiel['satz'],
-        siegerAktion?: TaktikAktion,
+        spiel: Spielergebnis['spiel'], bonusFuerSieger?: number, zusatzFuerVerlierer?: number,
     }): Promise<{punkteZeile: string, serienZeile: string | null, erfolgsZeilen: string[], adventZeilen: string[]}> {
-        const {art, bonusFuerSieger = 0, zusatzFuerVerlierer = 0, satz, siegerAktion} = optionen;
+        const {spiel, bonusFuerSieger = 0, zusatzFuerVerlierer = 0} = optionen;
+        const {art, satz} = spiel;
+        const siegerAktion = spiel.aktionen?.[siegerId];
         const siegerScore = await this.getScore(siegerId);
         const verliererScore = await this.getScore(verliererId);
         const advent = starteAdventRunde({
@@ -706,7 +711,7 @@ class PingPongHandler {
         const serienStand = await this.verarbeiteSerie(siegerId, verliererId);
         const erfolgsZeilen = await pruefeErfolge(matchAnlaesse(serienStand, art, satz,
             new Map([[siegerId, neuerSiegerScore], [verliererId, neuerVerliererScore]]),
-            siegerAktion ? {taktikAktion: siegerAktion} : {}));
+            siegerAktion ? {taktikAktion: siegerAktion} : {}), {zeit: Date.now(), ...spiel});
         const adventZeilen = await advent.abschluss();
 
         return {
@@ -813,11 +818,12 @@ class PingPongHandler {
             ? {sieger: Math.max(herausfordererPunkte, gegnerPunkte), verlierer: Math.min(herausfordererPunkte, gegnerPunkte)}
             : null;
 
-        const {punkteZeile, serienZeile, erfolgsZeilen, adventZeilen} = await this.trageErgebnisEin(siegerId, verliererId, {
-            art: 'taktik',
-            siegerAktion: herausfordererGewinnt ? herausfordererAktion : gegnerAktion,
-            satz: spielSatz,
-        });
+        const spiel: Spielergebnis['spiel'] = {
+            art: 'taktik', sieger: [siegerId], verlierer: [verliererId], satz: spielSatz,
+            aktionen: {[herausfordererId]: herausfordererAktion, [gegnerId]: gegnerAktion},
+        };
+
+        const {punkteZeile, serienZeile, erfolgsZeilen, adventZeilen} = await this.trageErgebnisEin(siegerId, verliererId, {spiel});
 
         const wahlZeile = `<@${herausfordererId}>: **${TAKTIK_LABELS[herausfordererAktion]}** `
             + `· <@${gegnerId}>: **${TAKTIK_LABELS[gegnerAktion]}**`;
@@ -839,10 +845,7 @@ class PingPongHandler {
                 + haengeAn(erfolgsZeilen)
                 + haengeAn(adventZeilen),
             components: [],
-            spiel: {
-                art: 'taktik', sieger: [siegerId], verlierer: [verliererId], satz: spielSatz,
-                aktionen: {[herausfordererId]: herausfordererAktion, [gegnerId]: gegnerAktion},
-            },
+            spiel,
         };
     }
 
@@ -1196,14 +1199,20 @@ class PingPongHandler {
         const serienStand = await this.verarbeiteSerie(siegerId, finalVerliererId);
         const serienZeile = formatSerie(serienStand);
 
-        // Wer vor dem Finale rausflog, hat kein Match gespielt: nur Punkte zählen für die Erfolge.
+        const spiel: Spielergebnis['spiel'] = {
+            art: 'rundlauf', sieger: [siegerId], verlierer: reihenfolge.slice(0, -1).reverse(),
+            satz: {sieger: finalSatz.siegerPunkte, verlierer: finalSatz.verliererPunkte},
+        };
+
+        // Wer vor dem Finale rausflog, hat kein Match gespielt: nur Punkte zählen für die Erfolge
+        // (und im Spielprotokoll die Teilnahme).
         const erfolgsZeilen = await pruefeErfolge([
             ...reihenfolge.slice(0, -2).map((userId): ErfolgsAnlass => ({
                 userId, art: 'rundlauf', gewonnen: false, satz: null, punkteNachher: punkteNachher.get(userId) ?? 0,
             })),
             ...matchAnlaesse(serienStand, 'rundlauf', {sieger: finalSatz.siegerPunkte, verlierer: finalSatz.verliererPunkte},
                 punkteNachher, {teilnehmerzahl: reihenfolge.length}),
-        ]);
+        ], {zeit: Date.now(), ...spiel});
 
         const adventZeilen = await advent.abschluss();
 
@@ -1221,10 +1230,7 @@ class PingPongHandler {
                 + (adventZeilen.length > 0 ? `\n\n${adventZeilen.join('\n')}` : '')
                 + `\n\n_Gespielt <t:${gespieltUm}:f>._`,
             components: [],
-            spiel: {
-                art: 'rundlauf', sieger: [siegerId], verlierer: reihenfolge.slice(0, -1).reverse(),
-                satz: {sieger: finalSatz.siegerPunkte, verlierer: finalSatz.verliererPunkte},
-            },
+            spiel,
         };
     }
 
@@ -1500,7 +1506,7 @@ class PingPongHandler {
             if (zeile) serienZeilen.push(zeile);
             anlaesse.push(...matchAnlaesse(stand, 'doppel', doppelSatz, punkteNachher));
         }
-        const erfolgsZeilen = await pruefeErfolge(anlaesse);
+        const erfolgsZeilen = await pruefeErfolge(anlaesse, {zeit: Date.now(), art: 'doppel', sieger, verlierer, satz: doppelSatz});
 
         const team = (ids: string[]) => ids.map(id => `<@${id}>`).join(' & ');
         const satz = `${Math.max(herausfordererPunkte, gegnerPunkte)}:${Math.min(herausfordererPunkte, gegnerPunkte)}`;
@@ -1733,8 +1739,10 @@ class PingPongHandler {
         }
     }
 
-    // /pingpong erfolge [person]: was jemand freigeschaltet hat und was noch offen ist. Öffentlich wie
-    // die Bestenliste (man soll angeben dürfen), der Name kommt als Text, nicht als Erwähnung.
+    // /pingpong erfolge [person]: was jemand freigeschaltet hat und was noch offen ist. Seit 1.122.0
+    // ephemer (User-Wunsch): die Übersicht ist auf mehrere Nachrichten angewachsen, öffentlich wäre
+    // das Kanal-Rauschen. Angegeben wird weiter über die Freischalt-Zeile im Ergebnis. Der Name kommt
+    // als Text, nicht als Erwähnung.
     async handleErfolge(interaction: ChatInputCommandInteraction) {
         try {
             const person = interaction.options.getUser('person') ?? interaction.user;
@@ -1745,10 +1753,14 @@ class PingPongHandler {
             const erfolge = new Set(await pingPongService.getErfolge(person.id));
             const namen = await holeAnzeigenamen(interaction.guild, [person.id], 'Ping-Pong-Erfolge');
 
-            return await interaction.reply({
-                content: formatErfolgsUebersicht(namen.get(person.id) ?? UNBEKANNTER_NAME, erfolge),
-                allowedMentions: {parse: []},
-            });
+            // Seit 1.122.0 passen nicht mehr alle Erfolge samt Bedingung in eine Nachricht.
+            const [erste, ...rest] = teileInNachrichten(
+                formatErfolgsUebersicht(namen.get(person.id) ?? UNBEKANNTER_NAME, erfolge));
+            await interaction.reply({content: erste, allowedMentions: {parse: []}, flags: MessageFlags.Ephemeral});
+            for (const nachricht of rest) {
+                await interaction.followUp({content: nachricht, allowedMentions: {parse: []}, flags: MessageFlags.Ephemeral});
+            }
+            return;
         } catch (error) {
             await meldeBefehlsFehler(interaction, 'Fehler beim Abrufen der Ping-Pong-Erfolge:', error,
                 'Es gab einen Fehler beim Abrufen der Erfolge.');
