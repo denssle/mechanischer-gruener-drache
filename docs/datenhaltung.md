@@ -64,7 +64,9 @@ steht in [Betrieb](betrieb.md); es enthält dieselben Daten und landet in `~/bac
 | `SPIELWELT:ANNOUNCEMENT_CHANNEL` | Channel-ID des Spielwelt-Ankündigungskanals | bis zum Überschreiben | Drachentötungs-Gratulation (gesetzt über `/config`) |
 | `MEMBER:JOIN_COUNT:<userId>` | Zahl: wie oft die Person dem Server schon beigetreten ist | dauerhaft | Beitritts-Meldung im Audit-Log |
 | `BLAHAJ:TOTAL_EUR` | eine einzige Zahl (Summe aller je erwähnten Euro-Beträge) | dauerhaft | `/blahaj` |
-| `EVENT:NEXT` | Timestamp + optionaler Titel des nächsten Community-Events | bis zum Entfernen über `/config` | `/event countdown` |
+| `BLAHAJ:STILLE_KANAELE` | Set von Kanal-IDs, in denen der Blåhaj nur still mitrechnet | dauerhaft (bis auf `/config` entfernt) | Blåhaj-Listener, `/config` |
+| `EVENT:ALLE` (Hash, Feld = Event-ID) | Timestamp + optionaler Titel je geplantem Community-Event | bis zum Entfernen über `/config`, spätestens am Tag nach dem Termin (beim Lesen gelöscht) | `/event countdown`, `/config`, `/diagnose` |
+| `EVENT:NEXT` | **Alt (bis 1.120.0):** das eine Event von früher, wird beim ersten Lesen nach `EVENT:ALLE` übernommen und gelöscht | – | – |
 | `GREETING:CHANNEL` | Channel-ID des Morgengruß-Kanals | bis zum Überschreiben | Morgengruß-Tradition (gesetzt über `/config`) |
 | `GREETING:LAST_DAY_BY_USER` (Hash userId→Tag) | Tag (YYYY-MM-DD) der zuletzt begrüßten ersten Nachricht **je Person** | bis zum Überschreiben | Doppelgruß-Schutz (jede Person einmal pro Tag). *(Vorgänger `GREETING:LAST_DAY` war ein String-Marker; umbenannt, um die WRONGTYPE-Kollision beim Wechsel auf einen Hash zu vermeiden.)* |
 | `GREETING:EMOJI` (Hash userId→Emoji) | persönliches Morgengruß-Emoji, aus der Chat-Historie gelernt (nur die Emoji-Kennung, keine Nachrichten) | bis zum Überschreiben (Lern-Button auf `/config`) | persönlicher Morgengruß (Zuordnung dort auch einsehbar) |

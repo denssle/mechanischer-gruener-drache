@@ -1,6 +1,6 @@
 # Tierchen-Feature (`/tierchen`)
 
-Ein Tamagotchi ohne schlechtes Gewissen (Stufe 1, seit 1.119.0, Idee vom 2026-12-15): Jede Person bekommt ein zufälliges Tier oder Monster, kann es taufen, füttern und streicheln. Bedient wird alles über Buttons unter `/tierchen anzeigen`. Training und Kämpfe sind die Stufen 2 und 3 und stehen mit allen Leitplanken in `TODO.md`. **Grundton: super chillig, im Zweifel gewinnt die entspanntere Variante.**
+Ein Tamagotchi ohne schlechtes Gewissen (Stufe 1, seit 1.122.0, Idee vom 2026-12-15): Jede Person bekommt ein zufälliges Tier oder Monster, kann es taufen, füttern und streicheln. Bedient wird alles über Buttons unter `/tierchen anzeigen`. Training und Kämpfe sind die Stufen 2 und 3 und stehen mit allen Leitplanken in `TODO.md`. **Grundton: super chillig, im Zweifel gewinnt die entspanntere Variante.**
 
 ## Entscheidungen
 

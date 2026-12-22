@@ -35,19 +35,24 @@ import {
     entferneBashZitat,
     entferneEvent,
     entferneMeilenstein,
-    EventFelder,
+    entferneStillenBlahajKanal,
+    EventEintrag,
     FeldStatus,
+    fuegeStillenBlahajKanalHinzu,
     holeBashZitate,
     holeEmojiVorschlaege,
-    holeEventFelder,
+    holeEvents,
     holeLegacyKilometer,
     holeMeilensteine,
     holeMitglieder,
     holeMorgengrussEmojis,
     holeRollen,
+    holeStilleBlahajKanaele,
+    holeStillbareKanaele,
     holeTextKanaele,
     istGueltigerTextKanal,
     istGueltigeRolle,
+    istStillbarerKanal,
     istGueltigesMitglied,
     istKanalFeld,
     istRollenFeld,
@@ -62,12 +67,13 @@ import {
     RollenOption,
     setzeLegacyKilometer,
     speichereBashZitat,
-    speichereEventDaten,
+    fuegeEventHinzu,
     speichereKanal,
     entferneKanal,
     speichereKilometer,
     speichereMorgengrussEmoji,
-    speichereRolle
+    speichereRolle,
+    StillerKanal
 } from './config.settings.js';
 
 // Verwaltungs-/Einstellungsseite (README-Todo), abgesichert per Discord-OAuth2-Login.
@@ -257,6 +263,49 @@ export function renderPingPongKanalHinweis(): string {
         (<code>/pingpong rueckblick</code>).</p>`;
 }
 
+// Blåhaj: Liste der stillen Kanäle (je ein Entfernen-Button) plus ein Dropdown zum Hinzufügen.
+// Kein confirm() am Entfernen - es geht nichts verloren, der Kanal ist mit einem Klick wieder drin.
+// Ein gelöschter Kanal steht mit seiner ID da, damit man ihn austragen kann.
+export function renderBlahajStilleKanaele(stille: StillerKanal[], kanaele: KanalOption[], csrfToken: string): string {
+    const csrf = `<input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">`;
+    const liste = stille.length
+        ? `<ul class="meilensteine">${stille.map(kanal => `<li class="meilenstein">
+            <span class="status-${kanal.status}">${kanal.name !== null
+                ? `#${escapeHtml(kanal.name)}${kanal.art ? ` (${escapeHtml(kanal.art)})` : ''}`
+                : `${escapeHtml(kanal.id)} (Kanal nicht mehr abrufbar)`}</span>
+            <form method="post" action="/config/blahaj">
+                ${csrf}
+                <input type="hidden" name="aktion" value="blahaj-entfernen">
+                <input type="hidden" name="kanal" value="${escapeHtml(kanal.id)}">
+                <button type="submit">Entfernen</button>
+            </form>
+        </li>`).join('\n')}</ul>`
+        : '<p class="status-leer">Noch keine stillen Kanäle, der Blåhaj antwortet überall.</p>';
+    const stilleIds = new Set(stille.map(kanal => kanal.id));
+    const frei = kanaele.filter(kanal => !stilleIds.has(kanal.id));
+    const hinzufuegen = frei.length
+        ? `<form class="setting" method="post" action="/config/blahaj">
+        ${csrf}
+        <input type="hidden" name="aktion" value="blahaj-hinzufuegen">
+        <label for="blahaj-kanal">Stillen Kanal hinzufügen</label>
+        <select id="blahaj-kanal" name="kanal" required>
+            <option value="" disabled selected>— Kanal wählen —</option>${frei.map(kanal =>
+                `<option value="${escapeHtml(kanal.id)}">#${escapeHtml(kanal.name)}${kanal.art ? ` (${escapeHtml(kanal.art)})` : ''}</option>`).join('\n')}
+        </select>
+        <button type="submit">Hinzufügen</button>
+    </form>`
+        : '';
+    return `<p class="meilenstein-titel"><strong>Stille Kanäle</strong></p>${liste}${hinzufuegen}`;
+}
+
+export function renderBlahajHinweis(): string {
+    return `<p class="feld-hinweis">Nennt jemand einen Euro-Betrag, rechnet der Bot ihn in Blåhajs um und
+        antwortet darauf. In stillen Kanälen (gedacht für ernste Themen) rechnet er nur still mit: der Betrag
+        zählt weiter zur Gesamtsumme von <code>/blahaj</code>, eine Antwort gibt es dort nicht. Threads
+        und Forenbeiträge verhalten sich wie ihr Kanal bzw. ihr Forum, Sprachkanäle lassen sich über ihren
+        Text-Chat still schalten.</p>`;
+}
+
 // Baut aus nativen <input type="date"> (YYYY-MM-DD) + <input type="time"> (HH:MM, optional) einen
 // Unix-Timestamp (ms) in lokaler TZ (Host = Europe/Berlin). null bei ungültigem/inkonsistentem
 // Datum - Round-Trip-Check wie parseGermanDateTime, damit z.B. 2026-02-31 nicht still normalisiert.
@@ -288,20 +337,33 @@ export function parseIsoDateTime(datum: string, uhrzeit: string): number | null 
     return date.getTime();
 }
 
-// Event-Formular: native Datums-/Zeit-Felder (kein Dropdown) + optionaler Titel. Zwei Submit-Buttons
-// (Speichern/Entfernen) über name="aktion"; "Entfernen" ist formnovalidate, damit es auch ohne
-// ausgefülltes (required) Datum abschickbar ist.
-export function renderEventFormular(felder: EventFelder, csrfToken: string): string {
-    return `<form class="event-form" method="post" action="/config/event">
-        <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
-        <input type="date" name="datum" value="${escapeHtml(felder.datum)}" required aria-label="Datum" title="Datum">
-        <input type="time" name="uhrzeit" value="${escapeHtml(felder.uhrzeit)}" aria-label="Uhrzeit (optional)" title="Uhrzeit (optional)">
-        <input type="text" name="titel" placeholder="Titel (optional)" maxlength="100" value="${escapeHtml(felder.titel)}" aria-label="Titel">
-        <button type="submit" name="aktion" value="speichern">Speichern</button>
-        <button type="submit" name="aktion" value="entfernen" formnovalidate>Event entfernen</button>
+// Events: Liste der geplanten Termine (je ein Entfernen-Button, Muster wie die stillen Blåhaj-Kanäle)
+// plus ein Formular zum Hinzufügen mit nativen Datums-/Zeit-Feldern. Kein confirm() am Entfernen -
+// ein Event ist mit drei Feldern wieder angelegt.
+export function renderEvents(events: EventEintrag[], csrfToken: string): string {
+    const csrf = `<input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">`;
+    const liste = events.length
+        ? `<ul class="meilensteine">${events.map(event => `<li class="meilenstein">
+            <span>${escapeHtml(event.datum)}${event.uhrzeit ? `, ${escapeHtml(event.uhrzeit)} Uhr` : ''}${event.titel ? ` – ${escapeHtml(event.titel)}` : ''}</span>
+            <form method="post" action="/config/event">
+                ${csrf}
+                <input type="hidden" name="aktion" value="entfernen">
+                <input type="hidden" name="id" value="${escapeHtml(event.id)}">
+                <button type="submit">Entfernen</button>
+            </form>
+        </li>`).join('\n')}</ul>`
+        : '<p class="status-leer">Kein Event geplant.</p>';
+    return `<p class="meilenstein-titel"><strong>Geplante Events</strong></p>${liste}
+    <form class="event-form" method="post" action="/config/event">
+        ${csrf}
+        <input type="hidden" name="aktion" value="hinzufuegen">
+        <input type="date" name="datum" required aria-label="Datum" title="Datum">
+        <input type="time" name="uhrzeit" aria-label="Uhrzeit (optional)" title="Uhrzeit (optional)">
+        <input type="text" name="titel" placeholder="Titel (optional)" maxlength="100" aria-label="Titel">
+        <button type="submit">Hinzufügen</button>
     </form>
     <p class="feld-hinweis">Datum und Uhrzeit gelten in der Zeitzone des Servers (Europe/Berlin).
-    Ohne Uhrzeit wird Mitternacht angenommen.</p>`;
+    Ohne Uhrzeit wird Mitternacht angenommen. Vergangene Events verschwinden am Tag danach von selbst.</p>`;
 }
 
 // Kilometerstand fürs Dropdown-Label: auf zwei Nachkommastellen, damit aufsummierte Float-Reste
@@ -683,7 +745,7 @@ export interface ConfigSeiteDaten {
     kanaele: KanalOption[];
     rollen: RollenOption[];
     rollenFelder: RollenFeld[];
-    eventFelder: EventFelder;
+    events: EventEintrag[];
     mitglieder: MitgliedOption[];
     legacyKilometer: number;
     meilensteine: SportMilestone[];
@@ -692,6 +754,9 @@ export interface ConfigSeiteDaten {
     anzahlEmojiEintraege: number;
     // Ebenfalls nur die Anzahl - die Zitate selbst liegen auf /config/bash.
     anzahlZitate: number;
+    stilleBlahajKanaele: StillerKanal[];
+    // Breiter als `kanaele`: auch Foren, Sprach- und Stage-Kanäle (siehe holeStillbareKanaele).
+    stillbareKanaele: KanalOption[];
     rollenDm?: RollenDmStand;
     csrfToken: string;
     meldung?: Meldung;
@@ -754,11 +819,14 @@ export function renderConfigSeite(daten: ConfigSeiteDaten): string {
         renderBereich('pingpong', 'Ping-Pong',
             rolle('pingpong-champion') + renderPingPongHinweis() + kanal('pingpong-kanal') + renderPingPongKanalHinweis(),
             meldungFuer('pingpong')) +
+        renderBereich('blahaj', 'Blåhaj',
+            renderBlahajStilleKanaele(daten.stilleBlahajKanaele, daten.stillbareKanaele, csrf) + renderBlahajHinweis(),
+            meldungFuer('blahaj')) +
         renderBereich('bash', 'Zitatsammlung',
             renderBashLink(daten.anzahlZitate) + renderBashHinweis(),
             meldungFuer('bash')) +
-        renderBereich('event', 'Event',
-            renderEventFormular(daten.eventFelder, csrf),
+        renderBereich('event', 'Events',
+            renderEvents(daten.events, csrf),
             meldungFuer('event'));
     return renderPage(configBody(bereiche));
 }
@@ -883,12 +951,14 @@ const MELDUNGEN: Record<string, {bereich: string; text: string}> = {
     'pingpong-champion-entfernt': {bereich: 'pingpong', text: 'Champion-Rolle entfernt.'},
     'pingpong-kanal': {bereich: 'pingpong', text: 'Ping-Pong-Kanal gespeichert.'},
     'pingpong-kanal-entfernt': {bereich: 'pingpong', text: 'Ping-Pong-Kanal entfernt, Adventskalender und Jahresrückblick posten nicht mehr.'},
-    'event': {bereich: 'event', text: 'Event gespeichert.'},
+    'event': {bereich: 'event', text: 'Event hinzugefügt.'},
     'event-entfernt': {bereich: 'event', text: 'Event entfernt.'},
     'kilometer-setzen': {bereich: 'sport', text: 'Kilometerstand gesetzt.'},
     'altkilometer-addieren': {bereich: 'sport', text: 'Bestandskilometer addiert.'},
     'altkilometer-setzen': {bereich: 'sport', text: 'Bestandskilometer gesetzt.'},
     'meilenstein-entfernen': {bereich: 'sport', text: 'Meilenstein entfernt.'},
+    'blahaj-hinzufuegen': {bereich: 'blahaj', text: 'Kanal ist jetzt still, der Blåhaj rechnet dort nur noch mit.'},
+    'blahaj-entfernen': {bereich: 'blahaj', text: 'Kanal ist nicht mehr still, der Blåhaj antwortet dort wieder.'},
 };
 
 // Post/Redirect/Get (kein Doppel-Speichern beim Reload) + Anker auf den Bereich, damit man dort
@@ -940,14 +1010,15 @@ export async function handleConfigPage(req: Request, res: Response): Promise<voi
         const userId = res.locals.configUserId as string;
         // Parallel: die Abfragen hängen nicht voneinander ab, und jede ist mindestens ein
         // Redis-Roundtrip (ladeKanalFelder zusätzlich vier channels.fetch).
-        const [kanalFelder, rollenFelder, eventFelder, mitglieder, legacyKilometer, meilensteine, anzahlZitate, rollenDm] = await Promise.all([
+        const [kanalFelder, rollenFelder, events, mitglieder, legacyKilometer, meilensteine, anzahlZitate, stilleBlahajKanaele, rollenDm] = await Promise.all([
             ladeKanalFelder(),
             ladeRollenFelder(),
-            holeEventFelder(),
+            holeEvents(),
             holeMitglieder(),
             holeLegacyKilometer(),
             holeMeilensteine(),
             anzahlBashZitate(),
+            holeStilleBlahajKanaele(),
             rollenDmHandler.holeStand(),
         ]);
         const html = renderConfigSeite({
@@ -955,12 +1026,14 @@ export async function handleConfigPage(req: Request, res: Response): Promise<voi
             kanaele: holeTextKanaele(),
             rollen: holeRollen(),
             rollenFelder,
-            eventFelder,
+            events,
             mitglieder,
             legacyKilometer,
             meilensteine,
             anzahlEmojiEintraege: mitglieder.length,
             anzahlZitate,
+            stilleBlahajKanaele,
+            stillbareKanaele: holeStillbareKanaele(),
             rollenDm,
             csrfToken: createCsrfToken(userId),
             meldung: leseMeldung(req),
@@ -1042,7 +1115,7 @@ export async function handleRolleSpeichern(req: Request, res: Response): Promise
     zurueckZumBereich(res, feld);
 }
 
-// Speichert oder entfernt das nächste Event. Zwei Aktionen über name="aktion" (speichern/entfernen).
+// Fügt ein Event hinzu oder entfernt eines. Zwei Aktionen über name="aktion" (hinzufuegen/entfernen).
 // Beim Speichern: Datum/Uhrzeit aus den nativen Feldern zum Timestamp, gegen Vergangenheit prüfen.
 export async function handleEventSpeichern(req: Request, res: Response): Promise<void> {
     const userId = res.locals.configUserId as string;
@@ -1055,7 +1128,14 @@ export async function handleEventSpeichern(req: Request, res: Response): Promise
     }
 
     if (body.aktion === 'entfernen') {
-        await entferneEvent();
+        // Nur, was wirklich in der Liste steht (Muster wie bei den stillen Blåhaj-Kanälen).
+        const id = typeof body.id === 'string' ? body.id : '';
+        const events = await holeEvents();
+        if (!events.some(event => event.id === id)) {
+            res.status(400).type('html').send(renderPage(eingabeFehlerBody('Dieses Event gibt es nicht (mehr).')));
+            return;
+        }
+        await entferneEvent(id);
         zurueckZumBereich(res, 'event-entfernt');
         return;
     }
@@ -1074,7 +1154,7 @@ export async function handleEventSpeichern(req: Request, res: Response): Promise
         return;
     }
 
-    await speichereEventDaten(timestamp, titel);
+    await fuegeEventHinzu(timestamp, titel);
     zurueckZumBereich(res, 'event');
 }
 
@@ -1110,6 +1190,42 @@ export async function handleSportSpeichern(req: Request, res: Response): Promise
         await setzeLegacyKilometer(kilometer);
     } else if (aktion === 'meilenstein-entfernen') {
         await entferneMeilenstein(kilometer);
+    } else {
+        res.status(400).type('html').send(renderPage(eingabeFehlerBody('Unbekannte Aktion.')));
+        return;
+    }
+
+    zurueckZumBereich(res, aktion);
+}
+
+// Stille Blåhaj-Kanäle: hinzufügen (nur Kanäle aus der Whitelist) oder entfernen (nur, was wirklich
+// in der Liste steht - so lässt sich auch ein inzwischen gelöschter Kanal austragen).
+export async function handleBlahajSpeichern(req: Request, res: Response): Promise<void> {
+    const userId = res.locals.configUserId as string;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const token = typeof body._csrf === 'string' ? body._csrf : undefined;
+
+    if (!verifyCsrfToken(userId, token)) {
+        res.status(403).type('html').send(renderPage(forbiddenBody('Ungültiges oder fehlendes CSRF-Token.')));
+        return;
+    }
+
+    const aktion = typeof body.aktion === 'string' ? body.aktion : '';
+    const kanalId = typeof body.kanal === 'string' ? body.kanal : '';
+
+    if (aktion === 'blahaj-hinzufuegen') {
+        if (!istStillbarerKanal(kanalId)) {
+            res.status(400).type('html').send(renderPage(eingabeFehlerBody('Unbekannter Kanal – bitte einen Kanal aus der Liste wählen.')));
+            return;
+        }
+        await fuegeStillenBlahajKanalHinzu(kanalId);
+    } else if (aktion === 'blahaj-entfernen') {
+        const stille = await holeStilleBlahajKanaele();
+        if (!stille.some(kanal => kanal.id === kanalId)) {
+            res.status(400).type('html').send(renderPage(eingabeFehlerBody('Dieser Kanal steht nicht in der Liste der stillen Kanäle.')));
+            return;
+        }
+        await entferneStillenBlahajKanal(kanalId);
     } else {
         res.status(400).type('html').send(renderPage(eingabeFehlerBody('Unbekannte Aktion.')));
         return;
@@ -1429,6 +1545,7 @@ postRoute('/config/sport', handleSportSpeichern, 'Fehler beim Speichern der Spor
 postRoute('/config/morgengruss', handleMorgengrussLernen, 'Fehler beim Morgengruß-Lernen', 'Lernen fehlgeschlagen.');
 postRoute('/config/morgengruss-emoji', handleMorgengrussEmojiSpeichern, 'Fehler beim Speichern des Morgengruß-Emojis');
 postRoute('/config/bash', handleBashSpeichern, 'Fehler beim Speichern des Zitats');
+postRoute('/config/blahaj', handleBlahajSpeichern, 'Fehler beim Speichern der stillen Blåhaj-Kanäle');
 
 configRouter.get('/config/login', handleLogin);
 configRouter.get('/config/callback',

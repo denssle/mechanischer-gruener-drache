@@ -14,6 +14,7 @@ import fehlerMeldungService from '../services/fehlerMeldung.service.js';
 import eventService from '../services/event.service.js';
 import pingPongService from '../services/pingPong.service.js';
 import bashService, {BashAenderung, parseIsoDatum} from '../services/bash.service.js';
+import blahajService from '../services/blahaj.service.js';
 import {ableiteEmoji, GRUSS_EMOJIS} from '../handlers/greeting.handler.js';
 import {EMOJI_SHORTCODES} from '../data/emoji-shortcodes.js';
 
@@ -30,6 +31,8 @@ export type FeldStatus = 'ok' | 'warnung' | 'leer';
 export interface KanalOption {
     id: string;
     name: string;
+    // Nur bei Foren, Sprach- und Stage-Kanälen gesetzt (siehe ART_HINWEIS).
+    art?: string;
 }
 
 // Sortierschluessel: fuehrende Nicht-Buchstaben/-Zahlen (v.a. Emojis, Symbole, Bindestriche)
@@ -43,14 +46,43 @@ function sortierschluessel(name: string): string {
 // (statt Kanal-IDs abtippen zu lassen) UND fuer die Validierung beim Speichern. Announcement-Kanäle
 // sind mit drin, weil dort ebenfalls gepostet werden kann (analog addChannelTypes bei /twitch).
 export function holeTextKanaele(): KanalOption[] {
+    return kanaeleDerArten([ChannelType.GuildText, ChannelType.GuildAnnouncement]);
+}
+
+function kanaeleDerArten(arten: ChannelType[]): KanalOption[] {
     const guild = client.guilds.cache.get(config.GUILD_ID);
     if (!guild) {
         return [];
     }
     return guild.channels.cache
-        .filter(kanal => kanal.type === ChannelType.GuildText || kanal.type === ChannelType.GuildAnnouncement)
-        .map(kanal => ({id: kanal.id, name: kanal.name}))
+        .filter(kanal => arten.includes(kanal.type))
+        .map(kanal => {
+            const art = ART_HINWEIS[kanal.type];
+            return art ? {id: kanal.id, name: kanal.name, art} : {id: kanal.id, name: kanal.name};
+        })
         .sort((a, b) => sortierschluessel(a.name).localeCompare(sortierschluessel(b.name), 'de'));
+}
+
+// Kurzer Zusatz im Dropdown für Kanäle, die keine gewöhnlichen Textkanäle sind - sonst stehen
+// "#ernstes" (Forum) und "#ernstes" (Textkanal) ununterscheidbar untereinander.
+const ART_HINWEIS: Partial<Record<ChannelType, string>> = {
+    [ChannelType.GuildForum]: 'Forum',
+    [ChannelType.GuildVoice]: 'Sprachkanal',
+    [ChannelType.GuildStageVoice]: 'Stage',
+};
+
+// Wo der Blåhaj still sein kann: überall, wo Leute schreiben. Weiter gefasst als holeTextKanaele,
+// denn dort POSTET der Bot, hier hört er nur zu. Foren zählen über ihre Beiträge (das sind Threads,
+// der Handler prüft deren Elternkanal), Sprach- und Stage-Kanäle haben einen eigenen Text-Chat.
+export function holeStillbareKanaele(): KanalOption[] {
+    return kanaeleDerArten([
+        ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum,
+        ChannelType.GuildVoice, ChannelType.GuildStageVoice,
+    ]);
+}
+
+export function istStillbarerKanal(kanalId: string): boolean {
+    return holeStillbareKanaele().some(kanal => kanal.id === kanalId);
 }
 
 // Serverseitige Validierung: nur eine ID aus der bekannten Kanalliste wird akzeptiert. Damit kann
@@ -264,9 +296,11 @@ export async function speichereRolle(schluessel: string, rolleId: string | null)
     await ROLLEN_SERVICES[schluessel].speichere(rolleId);
 }
 
-export interface EventFelder {
-    datum: string;   // YYYY-MM-DD (für <input type="date">) oder '' wenn kein Event gesetzt
-    uhrzeit: string; // HH:MM (für <input type="time">) oder ''
+// Ein Event, wie die Config-Seite es zeigt: Datum/Uhrzeit schon lokal formatiert (Host = Europe/Berlin).
+export interface EventEintrag {
+    id: string;
+    datum: string;   // TT.MM.JJJJ
+    uhrzeit: string; // HH:MM, '' bei Mitternacht (Formular: "ohne Uhrzeit wird Mitternacht angenommen")
     titel: string;
 }
 
@@ -274,27 +308,27 @@ function pad2(n: number): string {
     return String(n).padStart(2, '0');
 }
 
-// Aktueller Event-Stand als Formularfelder (rohe Werte für die native date/time-Vorauswahl).
-// Timestamp → lokale Datum/Zeit-Strings (Host läuft auf Europe/Berlin).
-export async function holeEventFelder(): Promise<EventFelder> {
-    const event = await eventService.getEvent();
-    if (!event) {
-        return {datum: '', uhrzeit: '', titel: ''};
-    }
-    const d = new Date(event.timestamp);
-    return {
-        datum: `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`,
-        uhrzeit: `${pad2(d.getHours())}:${pad2(d.getMinutes())}`,
-        titel: event.title ?? '',
-    };
+// Alle Events ab heute, aufsteigend - getEvents räumt Vergangenes dabei schon weg.
+export async function holeEvents(): Promise<EventEintrag[]> {
+    const events = await eventService.getEvents();
+    return events.map(event => {
+        const d = new Date(event.timestamp);
+        const mitternacht = d.getHours() === 0 && d.getMinutes() === 0;
+        return {
+            id: event.id,
+            datum: `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()}`,
+            uhrzeit: mitternacht ? '' : `${pad2(d.getHours())}:${pad2(d.getMinutes())}`,
+            titel: event.title ?? '',
+        };
+    });
 }
 
-export async function speichereEventDaten(timestamp: number, titel: string | undefined): Promise<void> {
-    await eventService.setEvent(timestamp, titel);
+export async function fuegeEventHinzu(timestamp: number, titel: string | undefined): Promise<void> {
+    await eventService.addEvent(timestamp, titel);
 }
 
-export async function entferneEvent(): Promise<void> {
-    await eventService.clearEvent();
+export async function entferneEvent(id: string): Promise<void> {
+    await eventService.removeEvent(id);
 }
 
 export interface MitgliedOption {
@@ -597,4 +631,35 @@ export async function speichereBashZitat(nummer: number, text: string, kontext: 
 
 export async function entferneBashZitat(nummer: number): Promise<void> {
     await bashService.entferne(nummer);
+}
+
+// Blåhaj: Kanäle, in denen der Bot still mitrechnet, aber nicht antwortet. Eine Liste statt eines
+// Einzelwerts, deshalb nicht in KANAL_SERVICES. Der Name kommt aus dem Kanal-Cache; ein gelöschter
+// Kanal bleibt mit seiner ID sichtbar (status 'warnung'), damit man ihn austragen kann.
+export interface StillerKanal {
+    id: string;
+    name: string | null;
+    art?: string;
+    status: FeldStatus;
+}
+
+export async function holeStilleBlahajKanaele(): Promise<StillerKanal[]> {
+    const ids = await blahajService.getStilleKanaele();
+    const bekannt = new Map(holeStillbareKanaele().map(kanal => [kanal.id, kanal]));
+    return ids
+        .map((id): StillerKanal => {
+            const kanal = bekannt.get(id);
+            return kanal
+                ? {id, name: kanal.name, ...(kanal.art ? {art: kanal.art} : {}), status: 'ok'}
+                : {id, name: null, status: 'warnung'};
+        })
+        .sort((a, b) => sortierschluessel(a.name ?? '').localeCompare(sortierschluessel(b.name ?? ''), 'de'));
+}
+
+export async function fuegeStillenBlahajKanalHinzu(kanalId: string): Promise<void> {
+    await blahajService.addStillerKanal(kanalId);
+}
+
+export async function entferneStillenBlahajKanal(kanalId: string): Promise<void> {
+    await blahajService.removeStillerKanal(kanalId);
 }

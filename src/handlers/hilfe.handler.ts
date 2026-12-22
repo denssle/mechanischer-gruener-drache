@@ -18,7 +18,7 @@ export const HELP_TEXT =
     `\`/sport eintragen\` – km/Minuten eintragen · \`/sport gesamt\` – Gesamtsumme · \`/sport statistik\` – deine Übersicht\n` +
     `Im Sport-Kanal: „+12 km gelaufen", „+45 min Krafttraining" – „+" ist Pflicht.\n\n` +
     `**Event** (Details: \`/event hilfe\`)\n` +
-    `\`/event countdown\` – wie lange noch bis zum nächsten Community-Event?\n\n` +
+    `\`/event countdown\` – wie lange noch bis zum nächsten Community-Event, und was kommt danach?\n\n` +
     `**Spiel & Spaß**\n` +
     `\`/pingpong herausfordern\` – jemanden zum Ping-Pong-Duell fordern, er nimmt per Button an\n` +
     `\`/pingpong ansageduell\` · \`/pingpong taktikduell\` · \`/pingpong rundlauf\` · \`/pingpong doppel\` – mit Ansage, verdeckt, reihum, zu viert\n` +

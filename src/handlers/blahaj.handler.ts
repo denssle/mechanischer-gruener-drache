@@ -61,11 +61,24 @@ class BlahajHandler {
         // bewusst nicht mehr anzeigen - hält die spontane Chat-Reaktion knapp.
         await blahajService.addEuroAmount(messageSum);
 
+        // Stille Kanäle (über /config, gedacht für ernste Themen): mitgerechnet ist oben schon,
+        // geantwortet wird nicht. Ein Thread erbt den Zustand seines Kanals, sonst wäre die
+        // Reaktion in jedem Thread eines stillen Kanals wieder da.
+        if (await this.istStill(message)) return;
+
         const messageBlahaj = Math.floor(messageSum / EURO_PER_BLAHAJ);
 
         await message.reply(
             `Für ${formatEuro(messageSum)}€ gäbe es **${messageBlahaj}** ${blahajWord(messageBlahaj)}!`
         );
+    }
+
+    private async istStill(message: OmitPartialGroupDMChannel<Message<boolean>>): Promise<boolean> {
+        const stilleKanaele = await blahajService.getStilleKanaele();
+        if (!stilleKanaele.length) return false;
+        const elternKanal = message.channel.isThread() ? message.channel.parentId : null;
+        return stilleKanaele.includes(message.channelId)
+            || (elternKanal !== null && stilleKanaele.includes(elternKanal));
     }
 
     // /blahaj: ohne Betrag die laufende Server-Gesamtsumme, mit Betrag ein reiner Rechner

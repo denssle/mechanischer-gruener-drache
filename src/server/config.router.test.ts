@@ -57,8 +57,8 @@ vi.mock('./config.settings.js', () => ({
     istRollenFeld: vi.fn((schluessel: string) => ['twitch-rolle', 'pingpong-champion'].includes(schluessel)),
     istGueltigeRolle: vi.fn((id: string) => id === 'r1'),
     speichereRolle: vi.fn(() => Promise.resolve()),
-    holeEventFelder: vi.fn(() => Promise.resolve({datum: '2026-12-24', uhrzeit: '18:00', titel: 'Weihnachtstreffen'})),
-    speichereEventDaten: vi.fn(() => Promise.resolve()),
+    holeEvents: vi.fn(() => Promise.resolve([{id: 'ev-1', datum: '24.12.2026', uhrzeit: '18:00', titel: 'Weihnachtstreffen'}])),
+    fuegeEventHinzu: vi.fn(() => Promise.resolve()),
     entferneEvent: vi.fn(() => Promise.resolve()),
     holeMitglieder: vi.fn(async () => [{id: 'm1', name: 'Tirsis', kilometer: 128.5}]),
     holeMorgengrussEmojis: vi.fn(async () => [{id: 'm1', name: 'Tirsis', herkunft: 'gelernt', emoji: {art: 'unicode', zeichen: '🦊'}, eingabeWert: '🦊'}]),
@@ -79,7 +79,15 @@ vi.mock('./config.settings.js', () => ({
         quelleUrl: 'https://discord.com/channels/g1/c1/m1',
     }]),
     speichereBashZitat: vi.fn(async () => true),
-    entferneBashZitat: vi.fn(async () => undefined)
+    entferneBashZitat: vi.fn(async () => undefined),
+    holeStilleBlahajKanaele: vi.fn(async () => [
+        {id: 'c1', name: 'allgemein', status: 'ok'},
+        {id: 'geloescht', name: null, status: 'warnung'},
+    ]),
+    fuegeStillenBlahajKanalHinzu: vi.fn(async () => undefined),
+    holeStillbareKanaele: vi.fn(() => [{id: 'c1', name: 'allgemein'}, {id: 'f1', name: 'ernstes', art: 'Forum'}]),
+    istStillbarerKanal: vi.fn((id: string) => ['c1', 'f1'].includes(id)),
+    entferneStillenBlahajKanal: vi.fn(async () => undefined)
 }));
 
 import client from '../client.js';
@@ -106,15 +114,17 @@ import {
     handleRolleSpeichern,
     handleBashSeite,
     handleBashSpeichern,
+    handleBlahajSpeichern,
     handleSportSpeichern,
     parseIsoDateTime,
     leseMeldung,
     renderConfigSeite,
-    renderEventFormular,
+    renderEvents,
     renderKanalFormular,
     renderLogs,
     renderBashLink,
     renderBashListe,
+    renderBlahajStilleKanaele,
     renderMeilensteinListe,
     renderMorgengrussEmojiLink,
     renderMorgengrussEmojis,
@@ -283,10 +293,10 @@ describe('config.router', () => {
         expect(html).toContain('name="feld" value="twitch-rolle"');
         expect(html).toContain('— keine —');
         expect(html).toContain('value="r1" selected');
-        // Event-Formular mit vorausgefüllten Datums-/Zeit-Feldern
+        // Event-Liste samt Formular zum Hinzufügen
         expect(html).toContain('action="/config/event"');
-        expect(html).toContain('value="2026-12-24"');
-        expect(html).toContain('value="18:00"');
+        expect(html).toContain('24.12.2026, 18:00 Uhr – Weihnachtstreffen');
+        expect(html).toContain('name="id" value="ev-1"');
         // Sport-Admin-Block
         expect(html).toContain('action="/config/sport"');
         expect(html).toContain('Kilometerstand eines Mitglieds setzen');
@@ -697,31 +707,43 @@ describe('config.router', () => {
             res.locals.configUserId = '12345';
 
             await handleEventSpeichern(
-                anfrage({_csrf: createCsrfToken('12345'), aktion: 'speichern', datum: '2099-12-31', uhrzeit: '20:00', titel: 'Silvester'}), res
+                anfrage({_csrf: createCsrfToken('12345'), aktion: 'hinzufuegen', datum: '2099-12-31', uhrzeit: '20:00', titel: 'Silvester'}), res
             );
 
-            expect(settings.speichereEventDaten).toHaveBeenCalledWith(new Date(2099, 11, 31, 20, 0).getTime(), 'Silvester');
+            expect(settings.fuegeEventHinzu).toHaveBeenCalledWith(new Date(2099, 11, 31, 20, 0).getTime(), 'Silvester');
             expect(res.redirect).toHaveBeenCalledWith('/config?gespeichert=event#bereich-event');
         });
 
-        it('entfernt das Event bei aktion=entfernen', async () => {
+        it('entfernt das gewählte Event bei aktion=entfernen', async () => {
             const res = mockResponse();
             res.locals.configUserId = '12345';
 
             await handleEventSpeichern(
-                anfrage({_csrf: createCsrfToken('12345'), aktion: 'entfernen'}), res
+                anfrage({_csrf: createCsrfToken('12345'), aktion: 'entfernen', id: 'ev-1'}), res
             );
 
-            expect(settings.entferneEvent).toHaveBeenCalledTimes(1);
-            expect(settings.speichereEventDaten).not.toHaveBeenCalled();
+            expect(settings.entferneEvent).toHaveBeenCalledWith('ev-1');
+            expect(settings.fuegeEventHinzu).not.toHaveBeenCalled();
             expect(res.redirect).toHaveBeenCalledWith('/config?gespeichert=event-entfernt#bereich-event');
+        });
+
+        it('lehnt das Entfernen eines unbekannten Events ab', async () => {
+            const res = mockResponse();
+            res.locals.configUserId = '12345';
+
+            await handleEventSpeichern(
+                anfrage({_csrf: createCsrfToken('12345'), aktion: 'entfernen', id: 'gibt-es-nicht'}), res
+            );
+
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(settings.entferneEvent).not.toHaveBeenCalled();
         });
 
         it('lehnt ein fehlendes CSRF-Token ab', async () => {
             const res = mockResponse();
             res.locals.configUserId = '12345';
 
-            await handleEventSpeichern(anfrage({aktion: 'entfernen'}), res);
+            await handleEventSpeichern(anfrage({aktion: 'entfernen', id: 'ev-1'}), res);
 
             expect(res.status).toHaveBeenCalledWith(403);
             expect(settings.entferneEvent).not.toHaveBeenCalled();
@@ -732,11 +754,11 @@ describe('config.router', () => {
             res.locals.configUserId = '12345';
 
             await handleEventSpeichern(
-                anfrage({_csrf: createCsrfToken('12345'), aktion: 'speichern', datum: '2020-01-01', uhrzeit: '12:00'}), res
+                anfrage({_csrf: createCsrfToken('12345'), aktion: 'hinzufuegen', datum: '2020-01-01', uhrzeit: '12:00'}), res
             );
 
             expect(res.status).toHaveBeenCalledWith(400);
-            expect(settings.speichereEventDaten).not.toHaveBeenCalled();
+            expect(settings.fuegeEventHinzu).not.toHaveBeenCalled();
         });
 
         it('lehnt ein ungültiges Datum ab', async () => {
@@ -744,21 +766,132 @@ describe('config.router', () => {
             res.locals.configUserId = '12345';
 
             await handleEventSpeichern(
-                anfrage({_csrf: createCsrfToken('12345'), aktion: 'speichern', datum: '', uhrzeit: ''}), res
+                anfrage({_csrf: createCsrfToken('12345'), aktion: 'hinzufuegen', datum: '', uhrzeit: ''}), res
             );
 
             expect(res.status).toHaveBeenCalledWith(400);
-            expect(settings.speichereEventDaten).not.toHaveBeenCalled();
+            expect(settings.fuegeEventHinzu).not.toHaveBeenCalled();
         });
     });
 
-    it('renderEventFormular füllt Datum/Uhrzeit/Titel vor und escaped den Titel', () => {
-        const html = renderEventFormular({datum: '2026-12-24', uhrzeit: '18:00', titel: '<b>Fest</b>'}, 'token-e');
-        expect(html).toContain('action="/config/event"');
-        expect(html).toContain('type="date" name="datum" value="2026-12-24"');
-        expect(html).toContain('value="18:00"');
-        expect(html).toContain('&lt;b&gt;Fest&lt;/b&gt;');
-        expect(html).toContain('value="entfernen"');
+    it('renderEvents listet die Events mit Entfernen-Button und escaped die Titel', () => {
+        const html = renderEvents([
+            {id: 'a', datum: '24.12.2026', uhrzeit: '18:00', titel: '<b>Fest</b>'},
+            {id: 'b', datum: '05.01.2027', uhrzeit: '', titel: ''},
+        ], 'token-e');
+        expect(html).toContain('24.12.2026, 18:00 Uhr – &lt;b&gt;Fest&lt;/b&gt;');
+        // Mitternacht ohne Uhrzeit, ohne Titel kein Gedankenstrich
+        expect(html).toContain('<span>05.01.2027</span>');
+        expect(html).toContain('name="id" value="a"');
+        expect(html).toContain('name="id" value="b"');
+        expect(html.match(/value="entfernen"/g)).toHaveLength(2);
+        // Das Formular zum Hinzufügen ist immer leer
+        expect(html).toContain('value="hinzufuegen"');
+        expect(html).toContain('<input type="date" name="datum" required');
+    });
+
+    it('renderEvents zeigt einen Hinweis, wenn nichts geplant ist', () => {
+        const html = renderEvents([], 'token-e');
+        expect(html).toContain('Kein Event geplant.');
+        expect(html).not.toContain('value="entfernen"');
+        expect(html).toContain('value="hinzufuegen"');
+    });
+
+    describe('renderBlahajStilleKanaele', () => {
+        const kanaele = [{id: 'c1', name: 'allgemein'}, {id: 'c2', name: '<b>ernst</b>'}];
+
+        it('listet stille Kanäle mit Entfernen-Button und bietet nur die übrigen zum Hinzufügen an', () => {
+            const html = renderBlahajStilleKanaele([{id: 'c1', name: 'allgemein', status: 'ok'}], kanaele, 'tok');
+            expect(html).toContain('#allgemein');
+            expect(html).toContain('value="blahaj-entfernen"');
+            expect(html).toContain('value="blahaj-hinzufuegen"');
+            // c1 ist schon still -> steht nicht noch einmal im Dropdown, c2 schon (escaped).
+            expect(html).not.toContain('<option value="c1"');
+            expect(html).toContain('<option value="c2">#&lt;b&gt;ernst&lt;/b&gt;</option>');
+        });
+
+        it('zeigt einen gelöschten Kanal mit seiner ID, damit man ihn austragen kann', () => {
+            const html = renderBlahajStilleKanaele([{id: '999', name: null, status: 'warnung'}], kanaele, 'tok');
+            expect(html).toContain('999 (Kanal nicht mehr abrufbar)');
+            expect(html).toContain('name="kanal" value="999"');
+        });
+
+        it('sagt ohne stille Kanäle, dass der Blåhaj überall antwortet', () => {
+            const html = renderBlahajStilleKanaele([], kanaele, 'tok');
+            expect(html).toContain('antwortet überall');
+            expect(html).not.toContain('value="blahaj-entfernen"');
+        });
+
+        it('kennzeichnet Foren und Sprachkanäle in Liste und Dropdown', () => {
+            const html = renderBlahajStilleKanaele(
+                [{id: 'f1', name: 'ernstes', art: 'Forum', status: 'ok'}],
+                [{id: 'f1', name: 'ernstes', art: 'Forum'}, {id: 'v1', name: 'talk', art: 'Sprachkanal'}],
+                'tok');
+            expect(html).toContain('<span class="status-ok">#ernstes (Forum)</span>');
+            expect(html).toContain('<option value="v1">#talk (Sprachkanal)</option>');
+        });
+
+        it('lässt das Dropdown weg, wenn alle Kanäle schon still sind', () => {
+            const html = renderBlahajStilleKanaele([{id: 'c1', name: 'allgemein', status: 'ok'}], [kanaele[0]], 'tok');
+            expect(html).not.toContain('value="blahaj-hinzufuegen"');
+        });
+    });
+
+    describe('handleBlahajSpeichern', () => {
+        const anfrage = (body: Record<string, string>) => mockRequest({body});
+        const antwort = () => {
+            const res = mockResponse();
+            res.locals.configUserId = '12345';
+            return res;
+        };
+
+        it('macht einen gültigen Kanal still', async () => {
+            const res = antwort();
+            await handleBlahajSpeichern(anfrage({_csrf: createCsrfToken('12345'), aktion: 'blahaj-hinzufuegen', kanal: 'c1'}), res);
+            expect(settings.fuegeStillenBlahajKanalHinzu).toHaveBeenCalledWith('c1');
+            expect(res.redirect).toHaveBeenCalledWith('/config?gespeichert=blahaj-hinzufuegen#bereich-blahaj');
+        });
+
+        it('nimmt auch ein Forum an', async () => {
+            const res = antwort();
+            await handleBlahajSpeichern(anfrage({_csrf: createCsrfToken('12345'), aktion: 'blahaj-hinzufuegen', kanal: 'f1'}), res);
+            expect(settings.istStillbarerKanal).toHaveBeenCalledWith('f1');
+            expect(settings.fuegeStillenBlahajKanalHinzu).toHaveBeenCalledWith('f1');
+        });
+
+        it('lehnt einen unbekannten Kanal beim Hinzufügen ab', async () => {
+            const res = antwort();
+            await handleBlahajSpeichern(anfrage({_csrf: createCsrfToken('12345'), aktion: 'blahaj-hinzufuegen', kanal: 'fremd'}), res);
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(settings.fuegeStillenBlahajKanalHinzu).not.toHaveBeenCalled();
+        });
+
+        it('trägt auch einen gelöschten Kanal wieder aus', async () => {
+            const res = antwort();
+            await handleBlahajSpeichern(anfrage({_csrf: createCsrfToken('12345'), aktion: 'blahaj-entfernen', kanal: 'geloescht'}), res);
+            expect(settings.entferneStillenBlahajKanal).toHaveBeenCalledWith('geloescht');
+            expect(res.redirect).toHaveBeenCalledWith('/config?gespeichert=blahaj-entfernen#bereich-blahaj');
+        });
+
+        it('lehnt das Entfernen eines Kanals ab, der gar nicht still ist', async () => {
+            const res = antwort();
+            await handleBlahajSpeichern(anfrage({_csrf: createCsrfToken('12345'), aktion: 'blahaj-entfernen', kanal: 'c9'}), res);
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(settings.entferneStillenBlahajKanal).not.toHaveBeenCalled();
+        });
+
+        it('lehnt eine unbekannte Aktion ab', async () => {
+            const res = antwort();
+            await handleBlahajSpeichern(anfrage({_csrf: createCsrfToken('12345'), aktion: 'quatsch', kanal: 'c1'}), res);
+            expect(res.status).toHaveBeenCalledWith(400);
+        });
+
+        it('prüft das CSRF-Token zuerst', async () => {
+            const res = antwort();
+            await handleBlahajSpeichern(anfrage({_csrf: 'falsch', aktion: 'blahaj-hinzufuegen', kanal: 'c1'}), res);
+            expect(res.status).toHaveBeenCalledWith(403);
+            expect(settings.fuegeStillenBlahajKanalHinzu).not.toHaveBeenCalled();
+        });
     });
 
     describe('handleSportSpeichern', () => {
@@ -1226,12 +1359,14 @@ describe('config.router', () => {
             {schluessel: 'twitch-rolle', label: 'Twitch-Benachrichtigungsrolle', aktuelleId: 'r1', status: 'ok' as const},
             {schluessel: 'pingpong-champion', label: 'Champion-Rolle', aktuelleId: null, status: 'leer' as const},
         ],
-        eventFelder: {datum: '2026-12-24', uhrzeit: '18:00', titel: 'Fest'},
+        events: [{id: 'ev-1', datum: '24.12.2026', uhrzeit: '18:00', titel: 'Fest'}],
         mitglieder: [{id: 'm1', name: 'Tirsis', kilometer: 128.5}],
         legacyKilometer: 1250,
         meilensteine: [{kilometers: 1000, text: 'Tausend!', announced: false}],
         anzahlEmojiEintraege: 3,
         anzahlZitate: 2,
+        stilleBlahajKanaele: [],
+        stillbareKanaele: [{id: 'c1', name: 'allgemein'}],
         csrfToken: 'tok',
     });
 
@@ -1247,7 +1382,7 @@ describe('config.router', () => {
         expect(html).toContain('action="/config/sport"');
         expect(html).toContain('action="/config/morgengruss"');
         // Jeder Bereich hat sein Sprungziel.
-        for (const bereich of ['twitch', 'sport', 'protokoll', 'morgengruss', 'geburtstag', 'spielwelt', 'rollenhinweis', 'pingpong', 'event']) {
+        for (const bereich of ['twitch', 'sport', 'protokoll', 'morgengruss', 'geburtstag', 'spielwelt', 'rollenhinweis', 'pingpong', 'blahaj', 'event']) {
             expect(html).toContain(`id="bereich-${bereich}"`);
         }
         // Ohne Meldung steht keine da.

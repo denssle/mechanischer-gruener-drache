@@ -45,7 +45,7 @@ vi.mock('../services/rollenhinweis.service.js', () => ({
     default: {getChannel: vi.fn(async () => null), setChannel: vi.fn(), getRollenKanal: vi.fn(async () => null), setRollenKanal: vi.fn(), getWillkommensKanal: vi.fn(async () => null), setWillkommensKanal: vi.fn(), removeWillkommensKanal: vi.fn(), getHauptrolle: vi.fn(async () => null), setHauptrolle: vi.fn(), removeHauptrolle: vi.fn()}
 }));
 vi.mock('../services/event.service.js', () => ({
-    default: {getEvent: vi.fn(), setEvent: vi.fn(), clearEvent: vi.fn()}
+    default: {getEvents: vi.fn(), addEvent: vi.fn(), removeEvent: vi.fn()}
 }));
 vi.mock('../services/bash.service.js', async (original) => ({
     // parseIsoDatum bleibt echt: speichereBashZitat soll gegen die tatsächliche Datumsprüfung
@@ -60,7 +60,12 @@ vi.mock('../services/pingPong.service.js', () => ({
     }
 }));
 
+vi.mock('../services/blahaj.service.js', () => ({
+    default: {getStilleKanaele: vi.fn(async () => []), addStillerKanal: vi.fn(), removeStillerKanal: vi.fn()}
+}));
+
 import client from '../client.js';
+import blahajService from '../services/blahaj.service.js';
 import twitchUserService from '../services/twitch.user.service.js';
 import sportService from '../services/sport.service.js';
 import sportHandler from '../handlers/sport.handler.js';
@@ -81,7 +86,12 @@ import {
     speichereBashZitat,
     entferneEvent,
     entferneMeilenstein,
-    holeEventFelder,
+    entferneStillenBlahajKanal,
+    fuegeStillenBlahajKanalHinzu,
+    holeStilleBlahajKanaele,
+    holeStillbareKanaele,
+    istStillbarerKanal,
+    holeEvents,
     holeLegacyKilometer,
     holeMeilensteine,
     holeMitglieder,
@@ -99,7 +109,7 @@ import {
     istKanalFeld,
     ladeKanalFelder,
     setzeLegacyKilometer,
-    speichereEventDaten,
+    fuegeEventHinzu,
     speichereKanal,
     speichereKilometer,
     speichereMorgengrussEmoji,
@@ -313,30 +323,35 @@ describe('config.settings – Twitch-Rolle (bearbeiten)', () => {
     });
 });
 
-describe('config.settings – Event (bearbeiten)', () => {
+describe('config.settings – Events (bearbeiten)', () => {
     beforeEach(() => {
         vi.clearAllMocks();
     });
 
-    it('holeEventFelder liefert leere Felder, wenn kein Event gesetzt ist', async () => {
-        (eventService.getEvent as any).mockResolvedValue(null);
-        expect(await holeEventFelder()).toEqual({datum: '', uhrzeit: '', titel: ''});
+    it('holeEvents liefert eine leere Liste, wenn kein Event geplant ist', async () => {
+        (eventService.getEvents as any).mockResolvedValue([]);
+        expect(await holeEvents()).toEqual([]);
     });
 
-    it('holeEventFelder wandelt einen Timestamp in native Datums-/Zeit-Felder', async () => {
-        // Lokale Zeit (Host/Test = Europe/Berlin): 24.12.2026 18:30
-        const ts = new Date(2026, 11, 24, 18, 30).getTime();
-        (eventService.getEvent as any).mockResolvedValue({timestamp: ts, title: 'Weihnachtstreffen'});
+    it('holeEvents formatiert Datum und Uhrzeit lokal, Mitternacht ohne Uhrzeit', async () => {
+        // Lokale Zeit (Host/Test = Europe/Berlin)
+        (eventService.getEvents as any).mockResolvedValue([
+            {id: 'a', timestamp: new Date(2026, 11, 24, 18, 30).getTime(), title: 'Weihnachtstreffen'},
+            {id: 'b', timestamp: new Date(2027, 0, 5).getTime()},
+        ]);
 
-        expect(await holeEventFelder()).toEqual({datum: '2026-12-24', uhrzeit: '18:30', titel: 'Weihnachtstreffen'});
+        expect(await holeEvents()).toEqual([
+            {id: 'a', datum: '24.12.2026', uhrzeit: '18:30', titel: 'Weihnachtstreffen'},
+            {id: 'b', datum: '05.01.2027', uhrzeit: '', titel: ''},
+        ]);
     });
 
-    it('speichereEventDaten und entferneEvent reichen an den Service durch', async () => {
-        await speichereEventDaten(123, 'Titel');
-        expect(eventService.setEvent).toHaveBeenCalledWith(123, 'Titel');
+    it('fuegeEventHinzu und entferneEvent reichen an den Service durch', async () => {
+        await fuegeEventHinzu(123, 'Titel');
+        expect(eventService.addEvent).toHaveBeenCalledWith(123, 'Titel');
 
-        await entferneEvent();
-        expect(eventService.clearEvent).toHaveBeenCalledTimes(1);
+        await entferneEvent('a');
+        expect(eventService.removeEvent).toHaveBeenCalledWith('a');
     });
 });
 
@@ -771,5 +786,60 @@ describe('config.settings – Zitatsammlung', () => {
         expect(await anzahlBashZitate()).toBe(3);
         await entferneBashZitat(7);
         expect(bashService.entferne).toHaveBeenCalledWith(7);
+    });
+});
+
+describe('config.settings – stille Blåhaj-Kanäle', () => {
+    beforeEach(() => {
+        (client.guilds as any).cache = new Map([['guild-1', {
+            channels: {
+                cache: new Collection<string, any>([
+                    ['c1', {id: 'c1', name: 'zebra', type: ChannelType.GuildText}],
+                    ['c2', {id: 'c2', name: '🕯️-ernstes', type: ChannelType.GuildText}],
+                    ['f1', {id: 'f1', name: 'sorgen', type: ChannelType.GuildForum}],
+                    ['v1', {id: 'v1', name: 'quatschen', type: ChannelType.GuildVoice}],
+                    ['s1', {id: 's1', name: 'bühne', type: ChannelType.GuildStageVoice}],
+                    ['k1', {id: 'k1', name: 'Kategorie', type: ChannelType.GuildCategory}],
+                ])
+            }
+        }]]);
+    });
+
+    it('löst die Namen auf, sortiert sie und markiert gelöschte Kanäle', async () => {
+        vi.mocked(blahajService.getStilleKanaele).mockResolvedValue(['c1', 'weg', 'c2']);
+        expect(await holeStilleBlahajKanaele()).toEqual([
+            {id: 'weg', name: null, status: 'warnung'},
+            {id: 'c2', name: '🕯️-ernstes', status: 'ok'},
+            {id: 'c1', name: 'zebra', status: 'ok'},
+        ]);
+    });
+
+    it('bietet zum Stillschalten auch Foren, Sprach- und Stage-Kanäle an, aber keine Kategorien', () => {
+        expect(holeStillbareKanaele()).toEqual([
+            {id: 's1', name: 'bühne', art: 'Stage'},
+            {id: 'c2', name: '🕯️-ernstes'},
+            {id: 'v1', name: 'quatschen', art: 'Sprachkanal'},
+            {id: 'f1', name: 'sorgen', art: 'Forum'},
+            {id: 'c1', name: 'zebra'},
+        ]);
+        expect(istStillbarerKanal('f1')).toBe(true);
+        expect(istStillbarerKanal('k1')).toBe(false);
+    });
+
+    it('lässt Foren und Sprachkanäle aus den Kanälen heraus, in die der Bot postet', () => {
+        expect(holeTextKanaele().map(k => k.id)).toEqual(['c2', 'c1']);
+        expect(istGueltigerTextKanal('f1')).toBe(false);
+    });
+
+    it('trägt bei einem stillen Forum die Art mit', async () => {
+        vi.mocked(blahajService.getStilleKanaele).mockResolvedValue(['f1']);
+        expect(await holeStilleBlahajKanaele()).toEqual([{id: 'f1', name: 'sorgen', art: 'Forum', status: 'ok'}]);
+    });
+
+    it('reicht Hinzufügen und Entfernen an den Service durch', async () => {
+        await fuegeStillenBlahajKanalHinzu('c1');
+        await entferneStillenBlahajKanal('c2');
+        expect(blahajService.addStillerKanal).toHaveBeenCalledWith('c1');
+        expect(blahajService.removeStillerKanal).toHaveBeenCalledWith('c2');
     });
 });

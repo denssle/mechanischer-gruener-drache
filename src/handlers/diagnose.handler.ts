@@ -136,10 +136,10 @@ class DiagnoseHandler {
         lines.push(`Kanal für Bot-Fehler: ${fehlerKanal ? await this.pruefeKanal(fehlerKanal) : 'ℹ️ nicht gesetzt (optional)'}`);
         lines.push(`Audit-Log-Zugriff: ${this.pruefeAuditLogRecht()}`);
 
-        const event = await eventService.getEvent();
-        lines.push(event
-            ? `Event: ✅ gesetzt für <t:${Math.floor(event.timestamp / 1000)}:F>`
-            : 'Event: ℹ️ kein Event gesetzt (optional)');
+        const events = await eventService.getEvents();
+        lines.push(events.length > 0
+            ? `Events: ✅ ${events.length} geplant, nächstes <t:${Math.floor(events[0].timestamp / 1000)}:F>`
+            : 'Events: ℹ️ kein Event gesetzt (optional)');
 
         lines.push('\n**Mitglieder ohne Rolle**');
         await this.pruefeMitglieder(lines);

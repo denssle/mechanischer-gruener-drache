@@ -1,5 +1,6 @@
 import {ChatInputCommandInteraction} from 'discord.js';
 import eventService from '../services/event.service.js';
+import {CommunityEvent} from '../types/communityEvent.js';
 
 // Parst "TT.MM.JJJJ" (+ optional "HH:MM") in einen Unix-Timestamp in ms. Gibt null bei
 // ungültiger Eingabe zurück - inkl. Kalender-Validierung (z.B. 32.13. wird abgelehnt),
@@ -65,38 +66,67 @@ export function randomNoEventReply(): string {
     return NO_EVENT_REPLIES[Math.floor(Math.random() * NO_EVENT_REPLIES.length)];
 }
 
+// So viele weitere Events listet der Countdown unter "Danach" auf, der Rest wird nur gezählt.
+export const MAX_WEITERE_EVENTS = 5;
+
+function unixVon(event: CommunityEvent): number {
+    return Math.floor(event.timestamp / 1000);
+}
+
+function heuteDaZeile(event: CommunityEvent): string {
+    const text = event.title
+        ? `**${event.title}** ist da – es ist so weit!`
+        : 'Es ist so weit – das Event ist da!';
+    return `${text} (Termin war <t:${unixVon(event)}:F>)`;
+}
+
+// Titel steht bewusst nicht in einer Präposition ("bis zum {titel}"), sondern nach einem
+// Gedankenstrich - so umgeht man Artikel/Genus-Probleme (z.B. "die LAN-Party").
+function countdownZeilen(event: CommunityEvent, jetzt: number): string {
+    const titelTeil = event.title ? ` – **${event.title}**` : '';
+    const unix = unixVon(event);
+    return `Noch **${formatRemaining(event.timestamp - jetzt)}** bis zum nächsten Event${titelTeil}!\n` +
+        `Termin: <t:${unix}:F> (<t:${unix}:R>)`;
+}
+
+function weitereEventsZeilen(weitere: CommunityEvent[]): string {
+    const gezeigt = weitere.slice(0, MAX_WEITERE_EVENTS).map(event => {
+        const unix = unixVon(event);
+        return `- ${event.title ? `**${event.title}** – ` : ''}<t:${unix}:F> (<t:${unix}:R>)`;
+    });
+    const rest = weitere.length - gezeigt.length;
+    if (rest > 0) gezeigt.push(`…und ${rest} ${rest === 1 ? 'weiteres' : 'weitere'}`);
+    return `Danach:\n${gezeigt.join('\n')}`;
+}
+
+// Baut die Countdown-Antwort: erst alles, was heute schon begonnen hat ("es ist so weit"), dann der
+// Countdown zum nächsten anstehenden Event, darunter die weiteren. null = kein Event.
+export function baueCountdown(events: CommunityEvent[], jetzt: number): string | null {
+    if (events.length === 0) return null;
+    const heuteDa = events.filter(event => event.timestamp <= jetzt);
+    const kommend = events.filter(event => event.timestamp > jetzt);
+
+    const bloecke = heuteDa.map(heuteDaZeile);
+    if (kommend.length > 0) bloecke.push(countdownZeilen(kommend[0], jetzt));
+    if (kommend.length > 1) bloecke.push(weitereEventsZeilen(kommend.slice(1)));
+    return bloecke.join('\n\n');
+}
+
 class EventHandler {
     async handleCountdown(interaction: ChatInputCommandInteraction) {
-        const event = await eventService.getEvent();
-        if (!event) {
+        const jetzt = Date.now();
+        const text = baueCountdown(await eventService.getEvents(jetzt), jetzt);
+        if (!text) {
             return interaction.reply(randomNoEventReply());
         }
-
-        const unix = Math.floor(event.timestamp / 1000);
-        const diffMs = event.timestamp - Date.now();
-        // Titel steht bewusst nicht in einer Präposition ("bis zum {titel}"), sondern nach
-        // einem Gedankenstrich - so umgeht man Artikel/Genus-Probleme (z.B. "die LAN-Party").
-        const titelTeil = event.title ? ` – **${event.title}**` : '';
-
-        if (diffMs <= 0) {
-            const text = event.title
-                ? `**${event.title}** ist da – es ist so weit!`
-                : 'Es ist so weit – das Event ist da!';
-            return interaction.reply({content: `${text} (Termin war <t:${unix}:F>)`, allowedMentions: {parse: []}});
-        }
-
-        // Der Titel ist Freitext von /config: kein Ping daraus, auch wenn er von Admins kommt.
-        return interaction.reply({
-            content: `Noch **${formatRemaining(diffMs)}** bis zum nächsten Event${titelTeil}!\n` +
-                `Termin: <t:${unix}:F> (<t:${unix}:R>)`,
-            allowedMentions: {parse: []},
-        });
+        // Die Titel sind Freitext von /config: kein Ping daraus, auch wenn sie von Admins kommen.
+        return interaction.reply({content: text, allowedMentions: {parse: []}});
     }
 
     async handleHilfe(interaction: ChatInputCommandInteraction) {
         return interaction.reply(
             `**Event-Befehle**\n\n` +
-            `**/event countdown** – Zeigt, wie lange es noch bis zum nächsten Event dauert\n` +
+            `**/event countdown** – Zeigt, wie lange es noch bis zum nächsten Event dauert, und was danach kommt\n` +
             `**/event hilfe** – Zeigt diese Übersicht`
         );
     }

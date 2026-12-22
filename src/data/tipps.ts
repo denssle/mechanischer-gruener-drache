@@ -26,7 +26,7 @@ export const TIPPS: Tipp[] = [
     {befehl: 'pingpong', text: 'Tipp: `/pingpong erfolge` zeigt, welche Ping-Pong-Erfolge du schon hast und welche noch offen sind.'},
     {befehl: 'pingpong', text: 'Tipp: `/pingpong rueckblick` zeigt dein Ping-Pong-Jahr – samt der Stunden, die du nicht zurückbekommst.'},
     {befehl: 'pingpong', text: 'Tipp: `/pingpong doppel` bringt vier an die Platte – mit `partner` als festes Team, ohne lost der Bot die Teams aus.'},
-    {befehl: 'event', text: 'Tipp: `/event countdown` verrät dir, wie lange es noch bis zum nächsten Treffen dauert.'},
+    {befehl: 'event', text: 'Tipp: `/event countdown` verrät dir, wie lange es noch bis zum nächsten Treffen dauert – und welche danach schon feststehen.'},
     {befehl: 'twitch', text: 'Tipp: Mit `/twitch verknuepfen` sagt der Server Bescheid, wenn du live gehst.'},
     {befehl: 'blahaj', text: 'Tipp: `/blahaj` rechnet dir Euro-Beträge in Blåhajs um.'},
     {befehl: 'hilfe', text: 'Tipp: `/hilfe` zeigt dir alle Befehle auf einen Blick.'},
