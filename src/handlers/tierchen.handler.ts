@@ -15,6 +15,7 @@ import {
 import tierchenService, {Tierchen, Zustand} from '../services/tierchen.service.js';
 import {holeAnzeigenamen} from '../services/anzeigename.service.js';
 import {waehleZufaellig} from '../services/zufall.service.js';
+import {formatTag, tagesbeginn} from '../services/zeit.service.js';
 import {FUTTER_ZEILEN, SATT_ZEILEN, STREICHEL_ZEILEN} from '../data/tierchen.js';
 import {Reaktionen, TIERCHEN_REAKTIONEN} from '../data/tierchenReaktionen.js';
 
@@ -77,12 +78,39 @@ function baueButtons(besitzerId: string): ActionRowBuilder<ButtonBuilder> {
     );
 }
 
+// Alter in Kalendertagen (Ortszeit), nicht in 24-Stunden-Blöcken: wer abends adoptiert, ist am
+// nächsten Morgen "seit gestern" dabei. Gerundet wegen der 23- und 25-Stunden-Tage der Zeitumstellung.
+export function tageDabei(adoptiertAm: number, jetzt: Date): number {
+    const differenz = tagesbeginn(formatTag(jetzt)).getTime() - tagesbeginn(formatTag(new Date(adoptiertAm))).getTime();
+    return Math.round(differenz / (24 * 60 * 60 * 1000));
+}
+
+// Ganze Jahre, wenn heute Adoptionstag ist, sonst 0. Wer am 29. Februar kam, feiert in
+// Nicht-Schaltjahren am 28.
+export function adoptionsjahre(adoptiertAm: number, jetzt: Date): number {
+    const adoptiert = new Date(adoptiertAm);
+    const jahre = jetzt.getFullYear() - adoptiert.getFullYear();
+    if (jahre <= 0 || jetzt.getMonth() !== adoptiert.getMonth()) return 0;
+    const letzterTagImMonat = new Date(jetzt.getFullYear(), jetzt.getMonth() + 1, 0).getDate();
+    return jetzt.getDate() === Math.min(adoptiert.getDate(), letzterTagImMonat) ? jahre : 0;
+}
+
+export function alterszeile(adoptiertAm: number | null, jetzt: Date): string | null {
+    if (adoptiertAm === null) return null;
+    const jahre = adoptionsjahre(adoptiertAm, jetzt);
+    if (jahre > 0) return `Heute ist Adoptionstag: seit ${jahre} ${jahre === 1 ? 'Jahr' : 'Jahren'} zuhause!`;
+    const tage = tageDabei(adoptiertAm, jetzt);
+    if (tage <= 0) return 'Seit heute dabei.';
+    return tage === 1 ? 'Seit gestern dabei.' : `Seit ${tage} Tagen dabei.`;
+}
+
 // Die Karte eines Tierchens: Zustand oben, darunter optional, was zuletzt passiert ist. Jeder Klick
 // baut sie aus dem aktuellen Stand neu, eine veraltete Karte heilt also beim nächsten Klick.
 export function baueKarte(tierchen: Tierchen, besitzerId: string, besitzer: string, zuletzt?: string) {
     const zeilen = [
         beschreibe(tierchen, besitzer),
         ...(tierchen.spitzname ? [`Zuhause bei: ${besitzer}`] : []),
+        ...[alterszeile(tierchen.adoptiertAm, new Date())].filter((zeile): zeile is string => zeile !== null),
         ZUSTAND_ZEILEN[tierchen.zustand],
         tierchen.gestreichelt === 0 ? 'Wurde noch nie gestreichelt.' : `Bisher ${tierchen.gestreichelt}-mal gestreichelt.`,
     ];

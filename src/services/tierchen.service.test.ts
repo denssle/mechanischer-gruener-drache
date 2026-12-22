@@ -115,6 +115,18 @@ describe('tierchen.service', () => {
         expect((await tierchenService.getTierchen('a'))?.gestreichelt).toBe(2);
     });
 
+    it('merkt sich, wann das Tier zugelaufen ist, und überschreibt es beim Füttern nicht', async () => {
+        vi.useFakeTimers({now: new Date('2027-01-10T12:00:00Z')});
+        const ergebnis = await tierchenService.suche('a');
+        vi.setSystemTime(new Date('2027-01-15T12:00:00Z'));
+        await tierchenService.fuettere('a');
+        vi.useRealTimers();
+
+        const adoptiert = new Date('2027-01-10T12:00:00Z').getTime();
+        expect(ergebnis).toMatchObject({status: 'gefunden', tierchen: {adoptiertAm: adoptiert}});
+        expect((await tierchenService.getTierchen('a'))?.adoptiertAm).toBe(adoptiert);
+    });
+
     it('lässt sich auch nach einem Jahr mit einmal Füttern versöhnen', async () => {
         vi.useFakeTimers({now: new Date('2027-01-10T12:00:00Z')});
         await tierchenService.suche('a');

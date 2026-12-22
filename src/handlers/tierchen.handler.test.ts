@@ -9,11 +9,11 @@ vi.mock('../services/anzeigename.service.js', () => ({
 }));
 
 import tierchenService from '../services/tierchen.service.js';
-import tierchenHandler, {buttonId, MODAL_PREFIX} from './tierchen.handler.js';
+import tierchenHandler, {adoptionsjahre, alterszeile, buttonId, MODAL_PREFIX, tageDabei} from './tierchen.handler.js';
 import {FUTTER_ZEILEN, SATT_ZEILEN, STREICHEL_ZEILEN, TIERCHEN_ARTEN} from '../data/tierchen.js';
 import {TIERCHEN_REAKTIONEN} from '../data/tierchenReaktionen.js';
 
-const ASSEL = {art: {id: 'kellerassel', name: 'eine leicht feuchte Kellerassel'}, spitzname: null, zustand: 'zufrieden', gestreichelt: 0} as const;
+const ASSEL = {art: {id: 'kellerassel', name: 'eine leicht feuchte Kellerassel'}, spitzname: null, zustand: 'zufrieden', gestreichelt: 0, adoptiertAm: null} as const;
 
 const slash = ({person}: {person?: string} = {}) => ({
     user: {id: 'ich'},
@@ -242,6 +242,51 @@ describe('TierchenHandler', () => {
             expect(futter.length).toBeGreaterThan(0);
             expect(streicheln.length).toBeGreaterThan(0);
         }
+    });
+
+    describe('Alter und Adoptionstag', () => {
+        const am = (text: string) => new Date(text).getTime();
+
+        it('zeigt das Alter auf der Karte', async () => {
+            vi.useFakeTimers({now: new Date('2027-01-20T12:00:00')});
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, adoptiertAm: am('2027-01-08T09:00:00')});
+            const interaction = slash();
+
+            await tierchenHandler.handleAnzeigen(interaction);
+            vi.useRealTimers();
+
+            expect(erste(interaction.reply).content.split('\n')[1]).toBe('Seit 12 Tagen dabei.');
+        });
+
+        it('zählt Kalendertage, nicht 24-Stunden-Blöcke', () => {
+            expect(alterszeile(am('2027-01-08T23:30:00'), new Date('2027-01-08T23:59:00'))).toBe('Seit heute dabei.');
+            expect(alterszeile(am('2027-01-08T23:30:00'), new Date('2027-01-09T00:10:00'))).toBe('Seit gestern dabei.');
+            // Über die Umstellung auf Sommerzeit (28.03.2027) hinweg, der Tag dort hat 23 Stunden.
+            expect(tageDabei(am('2027-03-27T12:00:00'), new Date('2027-03-29T12:00:00'))).toBe(2);
+        });
+
+        it('feiert den Adoptionstag einmal im Jahr', () => {
+            const adoptiert = am('2026-12-25T18:00:00');
+            expect(alterszeile(adoptiert, new Date('2027-12-25T08:00:00'))).toBe('Heute ist Adoptionstag: seit 1 Jahr zuhause!');
+            expect(alterszeile(adoptiert, new Date('2028-12-25T08:00:00'))).toBe('Heute ist Adoptionstag: seit 2 Jahren zuhause!');
+            expect(alterszeile(adoptiert, new Date('2027-12-26T08:00:00'))).toBe('Seit 366 Tagen dabei.');
+            expect(adoptionsjahre(adoptiert, new Date('2026-12-25T20:00:00'))).toBe(0);
+        });
+
+        it('feiert Schalttags-Tierchen in anderen Jahren am 28. Februar', () => {
+            const adoptiert = am('2028-02-29T12:00:00');
+            expect(adoptionsjahre(adoptiert, new Date('2029-02-28T12:00:00'))).toBe(1);
+            expect(adoptionsjahre(adoptiert, new Date('2032-02-28T12:00:00'))).toBe(0);
+            expect(adoptionsjahre(adoptiert, new Date('2032-02-29T12:00:00'))).toBe(4);
+        });
+
+        it('lässt die Zeile weg, wenn der Zeitpunkt fehlt', async () => {
+            const interaction = slash();
+
+            await tierchenHandler.handleAnzeigen(interaction);
+
+            expect(erste(interaction.reply).content).not.toContain('dabei');
+        });
     });
 
     describe('taufen', () => {

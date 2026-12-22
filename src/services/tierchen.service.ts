@@ -12,6 +12,8 @@ const KEYS = {
     spitzname: 'TIERCHEN:SPITZNAME',
     gefuettert: 'TIERCHEN:GEFUETTERT',
     gestreichelt: 'TIERCHEN:GESTREICHELT',
+    // Wann das Tier zugelaufen ist, daraus folgen Alter und Adoptionstag. Wird nie überschrieben.
+    adoptiert: 'TIERCHEN:ADOPTIERT',
     sucheLock: (userId: string) => `TIERCHEN:SUCHE:${userId}`,
     // Marker: diese Person hat dieses Tier in der letzten Stunde schon gestreichelt.
     gestreicheltVon: (besitzerId: string, userId: string) => `TIERCHEN:GESTREICHELT_VON:${besitzerId}:${userId}`,
@@ -34,6 +36,8 @@ export interface Tierchen {
     spitzname: string | null;
     zustand: Zustand;
     gestreichelt: number;
+    // null nur, wenn der Zeitpunkt fehlt (Absturz zwischen Vergabe und Speichern).
+    adoptiertAm: number | null;
 }
 
 export type Suchergebnis =
@@ -55,10 +59,11 @@ class TierchenService {
         const artId = Object.keys(vergeben).find(id => vergeben[id] === userId);
         if (artId === undefined) return null;
 
-        const [spitzname, gefuettert, gestreichelt] = await Promise.all([
+        const [spitzname, gefuettert, gestreichelt, adoptiert] = await Promise.all([
             redisService.getHashField(KEYS.spitzname, userId),
             redisService.getHashField(KEYS.gefuettert, userId),
             redisService.getHashField(KEYS.gestreichelt, userId),
+            redisService.getHashField(KEYS.adoptiert, userId),
         ]);
         return {
             // Fliegt eine vergebene Art aus der Liste, behält die Person trotzdem ihr Tier.
@@ -67,6 +72,7 @@ class TierchenService {
             // Ohne Zeitstempel (Absturz zwischen Vergabe und erstem Füttern) gilt es als zufrieden.
             zustand: gefuettert === null ? 'zufrieden' : berechneZustand(Number(gefuettert), Date.now()),
             gestreichelt: Number(gestreichelt ?? 0),
+            adoptiertAm: adoptiert === null ? null : Number(adoptiert),
         };
     }
 
@@ -83,8 +89,10 @@ class TierchenService {
         while (frei.length > 0) {
             const art = waehleZufaellig(frei);
             if (await redisService.setHashFieldIfAbsent(KEYS.vergeben, art.id, userId)) {
+                const jetzt = Date.now();
+                await redisService.setHashField(KEYS.adoptiert, userId, String(jetzt));
                 await this.fuettere(userId);
-                return {status: 'gefunden', tierchen: {art, spitzname: null, zustand: 'satt', gestreichelt: 0}};
+                return {status: 'gefunden', tierchen: {art, spitzname: null, zustand: 'satt', gestreichelt: 0, adoptiertAm: jetzt}};
             }
             // Jemand anders war in diesem Moment schneller: mit den übrigen weiter.
             frei = frei.filter(andere => andere.id !== art.id);
