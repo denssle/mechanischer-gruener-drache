@@ -22,3 +22,8 @@ export async function nacheinander<T>(schluessel: string, aufgabe: () => Promise
         if (schlangen.get(schluessel) === ende) schlangen.delete(schluessel);
     }
 }
+
+// Ob eine neue Aufgabe mit diesem Schlüssel warten müsste.
+export function istBelegt(schluessel: string): boolean {
+    return schlangen.has(schluessel);
+}

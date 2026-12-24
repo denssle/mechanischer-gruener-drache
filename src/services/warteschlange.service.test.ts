@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {nacheinander} from './warteschlange.service.js';
+import {istBelegt, nacheinander} from './warteschlange.service.js';
 
 describe('nacheinander', () => {
     it('lässt die zweite Aufgabe derselben Nachricht warten, eine andere Nachricht nicht', async () => {
@@ -24,5 +24,15 @@ describe('nacheinander', () => {
 
         await expect(erste).rejects.toThrow('kaputt');
         await expect(zweite).resolves.toBe('ok');
+    });
+});
+
+describe('istBelegt', () => {
+    it('meldet eine Schlange nur, solange darin etwas läuft', async () => {
+        expect(istBelegt('m1')).toBe(false);
+        const lauf = nacheinander('m1', async () => undefined);
+        expect(istBelegt('m1')).toBe(true);
+        await lauf;
+        expect(istBelegt('m1')).toBe(false);
     });
 });

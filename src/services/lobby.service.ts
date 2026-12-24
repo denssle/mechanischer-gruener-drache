@@ -18,20 +18,31 @@ export interface LobbyStand {
 export const STAND_GILT_MS = 60_000;
 
 class LobbyService {
-    private readonly staende = new Map<string, LobbyStand & {zeit: number}>();
+    private readonly staende = new Map<string, {stand: LobbyStand | null, zeit: number}>();
 
     merkeStand(messageId: string, stand: LobbyStand): void {
+        this.merke(messageId, stand);
+    }
+
+    // Eine Bearbeitung ist gescheitert, und niemand weiß, ob sie bei Discord trotzdem ankam. Weder der
+    // gemerkte Stand noch die Kopie aus dem nächsten Klick sind dann verlässlich.
+    merkeUnklar(messageId: string): void {
+        this.merke(messageId, null);
+    }
+
+    private merke(messageId: string, stand: LobbyStand | null): void {
         const jetzt = Date.now();
         for (const [id, {zeit}] of this.staende) {
             if (jetzt - zeit > STAND_GILT_MS) this.staende.delete(id);
         }
-        this.staende.set(messageId, {...stand, zeit: jetzt});
+        this.staende.set(messageId, {stand, zeit: jetzt});
     }
 
-    holeStand(nachricht: {id: string, content: string}): LobbyStand {
+    // null heißt: unklar, der Aufrufer muss die Nachricht frisch von Discord holen.
+    holeStand(nachricht: {id: string, content: string}): LobbyStand | null {
         const gemerkt = this.staende.get(nachricht.id);
         if (gemerkt && Date.now() - gemerkt.zeit <= STAND_GILT_MS) {
-            return {content: gemerkt.content, offen: gemerkt.offen};
+            return gemerkt.stand;
         }
         return {content: nachricht.content, offen: true};
     }

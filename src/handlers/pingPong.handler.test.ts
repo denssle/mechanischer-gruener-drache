@@ -2,6 +2,14 @@ import {describe, it, expect, vi, beforeEach} from 'vitest';
 import {DiscordAPIError, HTTPError, MessageFlags, RESTJSONErrorCodes} from 'discord.js';
 
 const discordCode = (code: number) => new DiscordAPIError({code, message: `Code ${code}`}, code, 400, 'POST', 'x', {});
+// Wie in discord.js: nach deferUpdate gehen nur noch editReply und followUp, reply und update werfen.
+const mitBestaetigung = (klick: any) => Object.assign(klick, {
+    deferred: false,
+    deferUpdate: vi.fn(async () => { klick.deferred = true; }),
+    followUp: vi.fn(async () => undefined),
+    reply: vi.fn(async () => { if (klick.deferred) throw new Error('InteractionAlreadyReplied'); }),
+    update: vi.fn(async () => { if (klick.deferred) throw new Error('InteractionAlreadyReplied'); }),
+});
 const http503 = () => new HTTPError(503, 'Service Unavailable', 'POST', 'x', {});
 
 // Namensauflösung ist in anzeigename.service.test.ts geprüft. Hier reicht der gespeicherte Name aus
@@ -1152,15 +1160,13 @@ describe('PingPongHandler', () => {
             replied: false,
         } as any);
 
-        const mockButton = (customId: string, userId: string, inhalt: string) => ({
+        const mockButton = (customId: string, userId: string, inhalt: string) => mitBestaetigung({
             customId,
             user: {id: userId},
             message: {...lobbyNachricht, content: inhalt, edit: vi.fn().mockResolvedValue(undefined)},
-            update: vi.fn(),
             editReply: vi.fn().mockResolvedValue(undefined),
-            reply: vi.fn().mockResolvedValue(undefined),
             replied: false,
-        } as any);
+        });
 
         const lobbyInhalt = (teilnehmer: string[]) =>
             pingPongHandler.baueLobbyText('111', teilnehmer);
@@ -1595,7 +1601,7 @@ describe('PingPongHandler', () => {
 
                 await Promise.all(klicks.map(klick => pingPongHandler.handleRundlaufButton(klick)));
 
-                expect(parseTeilnehmer(klicks[2].update.mock.calls[0][0].content)).toEqual(['111', '222', '333', '444']);
+                expect(parseTeilnehmer(klicks[2].editReply.mock.calls[0][0].content)).toEqual(['111', '222', '333', '444']);
             });
 
             // Der Klick kann auch erst eintreffen, wenn der vorige schon fertig ist, und trotzdem alt sein.
@@ -1618,7 +1624,59 @@ describe('PingPongHandler', () => {
 
                 expect(start.editReply).toHaveBeenCalled();
                 expect(beitritt.update).not.toHaveBeenCalled();
-                expect(beitritt.reply.mock.calls[0][0].content).toContain('Zu spät');
+                expect(beitritt.followUp.mock.calls[0][0]).toMatchObject({
+                    content: expect.stringContaining('Zu spät'), flags: MessageFlags.Ephemeral,
+                });
+            });
+
+            // Discord wartet nur 3 s auf eine Antwort, die Zeit in der Schlange zählt mit.
+            it('bestätigt einen wartenden Klick sofort, noch bevor er an der Reihe ist', async () => {
+                const erster = mockButton('pingpong-rundlauf:beitreten:111', '222', lobbyInhalt(['111']));
+                const doppelt = mockButton('pingpong-rundlauf:beitreten:111', '222', lobbyInhalt(['111']));
+                let weiter!: () => void;
+                erster.update.mockImplementation(() => new Promise<void>(resolve => { weiter = resolve; }));
+
+                const laeufe = [erster, doppelt].map(klick => pingPongHandler.handleRundlaufButton(klick));
+                await vi.waitFor(() => expect(erster.update).toHaveBeenCalled());
+
+                expect(erster.deferUpdate).not.toHaveBeenCalled();
+                expect(doppelt.deferUpdate).toHaveBeenCalledOnce();
+                expect(doppelt.followUp).not.toHaveBeenCalled();
+                weiter();
+                await Promise.all(laeufe);
+                expect(doppelt.followUp.mock.calls[0][0].content).toBe('Du stehst schon an der Platte.');
+            });
+
+            it.each([['10062', discordCode(10062)], ['40060', discordCode(40060)], ['503', http503()]])(
+                'zählt den Beitritt auch, wenn die frühe Bestätigung mit %s scheitert', async (_name, fehler) => {
+                    const warnung = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+                    const [erster, zweiter] = ['222', '333'].map(id =>
+                        mockButton('pingpong-rundlauf:beitreten:111', id, lobbyInhalt(['111'])));
+                    zweiter.deferUpdate.mockRejectedValue(fehler);
+
+                    await Promise.all([erster, zweiter].map(klick => pingPongHandler.handleRundlaufButton(klick)));
+
+                    expect(zweiter.update).not.toHaveBeenCalled();
+                    expect(parseTeilnehmer(zweiter.message.edit.mock.calls[0][0].content)).toEqual(['111', '222', '333']);
+                    warnung.mockRestore();
+                });
+
+            // Beide Schreibwege melden einen Fehler, bei Discord steht die Änderung trotzdem.
+            it('fragt nach einer gescheiterten Bearbeitung Discord nach dem Stand', async () => {
+                const stumm = [vi.spyOn(console, 'warn'), vi.spyOn(console, 'error')].map(s => s.mockImplementation(() => undefined));
+                const klick = (id: string) => mockButton('pingpong-rundlauf:beitreten:111', id, lobbyInhalt(['111']));
+                const [a, b, c, d] = ['222', '333', '444', '555'].map(klick);
+                b.update.mockRejectedValue(http503());
+                b.message.edit.mockRejectedValue(http503());
+                c.message.fetch = vi.fn(async () => ({id: c.message.id, content: lobbyInhalt(['111', '222', '333']), components: [{}]}));
+                d.message.fetch = vi.fn();
+
+                for (const k of [a, b, c, d]) await pingPongHandler.handleRundlaufButton(k);
+
+                expect(parseTeilnehmer(c.update.mock.calls[0][0].content)).toEqual(['111', '222', '333', '444']);
+                expect(d.message.fetch).not.toHaveBeenCalled();
+                expect(parseTeilnehmer(d.update.mock.calls[0][0].content)).toEqual(['111', '222', '333', '444', '555']);
+                stumm.forEach(s => s.mockRestore());
             });
 
             it('trägt Platzierung und Punkte für alle Teilnehmer ein', async () => {
@@ -1783,15 +1841,13 @@ describe('PingPongHandler', () => {
             reply: vi.fn().mockResolvedValue(undefined),
         } as any);
 
-        const mockButton = (customId: string, userId: string, inhalt: string) => ({
+        const mockButton = (customId: string, userId: string, inhalt: string) => mitBestaetigung({
             customId,
             user: {id: userId},
             message: {id: 'msg-1', content: inhalt, edit: vi.fn().mockResolvedValue(undefined)},
-            update: vi.fn(),
             editReply: vi.fn().mockResolvedValue(undefined),
-            reply: vi.fn().mockResolvedValue(undefined),
             replied: false,
-        } as any);
+        });
 
         const festerInhalt = (team1: string[], team2: string[], ausstehend: string[]) =>
             pingPongHandler.baueFestenDoppelText('111', {team1, team2, ausstehend});
@@ -2017,7 +2073,7 @@ describe('PingPongHandler', () => {
 
                     await Promise.all(klicks.map(klick => pingPongHandler.handleDoppelButton(klick)));
 
-                    const ergebnis = klicks[2].editReply.mock.calls[0][0].content;
+                    const ergebnis = klicks[2].editReply.mock.calls.at(-1)[0].content;
                     for (const id of ['111', '222', '333', '444']) expect(ergebnis).toContain(`<@${id}>`);
                 });
 
@@ -2056,7 +2112,7 @@ describe('PingPongHandler', () => {
 
                     await Promise.all([partner, gegner].map(klick => pingPongHandler.handleDoppelButton(klick)));
 
-                    expect(parseDoppelLobby(gegner.update.mock.calls[0][0].content)).toEqual({
+                    expect(parseDoppelLobby(gegner.editReply.mock.calls[0][0].content)).toEqual({
                         team1: ['111', '222'], team2: ['333'], ausstehend: [],
                     });
                 });

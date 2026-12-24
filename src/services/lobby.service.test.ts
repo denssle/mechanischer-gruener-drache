@@ -18,5 +18,14 @@ describe('lobbyService', () => {
             vi.advanceTimersByTime(STAND_GILT_MS + 1);
             expect(lobbyService.holeStand({id: 'm1', content: 'alt'})).toEqual({content: 'alt', offen: true});
         });
+
+        it('kennt nach einer gescheiterten Bearbeitung keinen Stand mehr, bis wieder einer gemerkt wird', () => {
+            lobbyService.merkeStand('m1', {content: 'alt', offen: true});
+            lobbyService.merkeUnklar('m1');
+            expect(lobbyService.holeStand({id: 'm1', content: 'kopie'})).toBeNull();
+
+            lobbyService.merkeStand('m1', {content: 'neu', offen: true});
+            expect(lobbyService.holeStand({id: 'm1', content: 'kopie'})).toEqual({content: 'neu', offen: true});
+        });
     });
 });

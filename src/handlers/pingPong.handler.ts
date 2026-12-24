@@ -52,7 +52,7 @@ import {
 import {ErfolgsAnlass, formatErfolgsUebersicht, pruefeErfolge} from "./pingPongErfolge.handler.js";
 import {waehleZufaellig} from "../services/zufall.service.js";
 import lobbyService from "../services/lobby.service.js";
-import {nacheinander} from "../services/warteschlange.service.js";
+import {istBelegt, nacheinander} from "../services/warteschlange.service.js";
 import pingPongSpieleService, {PingPongSpiel} from "../services/pingPongSpiele.service.js";
 import {teileInNachrichten} from "../services/nachricht.service.js";
 
@@ -115,7 +115,14 @@ export type Antwortweg = 'interaction' | 'nachricht';
 // Wer geklickt hat, sieht trotzdem "Interaktion fehlgeschlagen", aber der Klick zählt.
 // 40060 heißt: die erste Antwort war doch angekommen (discord.js hat nur wiederholt), es ist alles da.
 export async function bearbeite(interaction: ButtonInteraction, inhalt: PingPongInhalt): Promise<Antwortweg> {
-    const weg = await schreibeBearbeitung(interaction, inhalt);
+    let weg: Antwortweg;
+    try {
+        weg = await schreibeBearbeitung(interaction, inhalt);
+    } catch (error) {
+        // Auch nach einem Fehler kann die Änderung bei Discord angekommen sein.
+        lobbyService.merkeUnklar(interaction.message.id);
+        throw error;
+    }
     // Der nächste Klick kann noch eine ältere Kopie der Nachricht mitbringen, siehe lobby.service.
     lobbyService.merkeStand(interaction.message.id, {content: inhalt.content, offen: inhalt.components.length > 0});
     return weg;
@@ -123,8 +130,16 @@ export async function bearbeite(interaction: ButtonInteraction, inhalt: PingPong
 
 async function schreibeBearbeitung(interaction: ButtonInteraction, inhalt: PingPongInhalt): Promise<Antwortweg> {
     const mitFreigabe = {...inhalt, allowedMentions: erwaehnteUser(inhalt.content)};
+    if (bestaetigungGescheitert.has(interaction)) {
+        await interaction.message.edit(mitFreigabe);
+        return 'nachricht';
+    }
     try {
-        await interaction.update(mitFreigabe);
+        if (interaction.deferred) {
+            await interaction.editReply(mitFreigabe);
+        } else {
+            await interaction.update(mitFreigabe);
+        }
         return 'interaction';
     } catch (error) {
         if (istSchonBeantwortet(error)) {
@@ -139,14 +154,51 @@ async function schreibeBearbeitung(interaction: ButtonInteraction, inhalt: PingP
     }
 }
 
+// Klicks, deren frühe Bestätigung gescheitert ist. Ob sie bei Discord doch ankam, ist offen; ein update
+// danach bekäme im ungünstigen Fall 40060 und sähe damit aus wie zugestellt. Deshalb schreibt
+// schreibeBearbeitung für sie gleich über die Nachricht.
+const bestaetigungGescheitert = new WeakSet<ButtonInteraction>();
+
+async function bestaetigeFrueh(interaction: ButtonInteraction): Promise<void> {
+    try {
+        await interaction.deferUpdate();
+    } catch (error) {
+        bestaetigungGescheitert.add(interaction);
+        console.warn(`Ping-Pong: Klick (${interaktionsKennung(interaction)}) nicht vorab bestätigt: ${beschreibeFehler(error)}`);
+    }
+}
+
+// Ein Klick auf eine Lobby: einer nach dem anderen je Nachricht. Muss er warten, wird er vorher bestätigt,
+// sonst läuft beim Anstehen Discords 3-Sekunden-Frist ab. Ohne Andrang bleibt es bei einem einzigen Aufruf.
+// Angestellt wird sofort, nicht erst nach der Bestätigung, damit die Reihenfolge der Klicks erhalten bleibt.
+async function stelleKlickAn(interaction: ButtonInteraction, bearbeiteKlick: () => Promise<unknown>): Promise<void> {
+    const schlange = `lobby:${interaction.message.id}`;
+    const bestaetigung = istBelegt(schlange) ? bestaetigeFrueh(interaction) : null;
+    await nacheinander(schlange, async () => {
+        await bestaetigung;
+        await bearbeiteKlick();
+    });
+}
+
+// Eine Antwort, die nur die klickende Person sieht. Nach einer frühen Bestätigung geht das nur per followUp.
+async function antworteEphemer(interaction: ButtonInteraction, antwort: {content: string, flags: MessageFlags.Ephemeral}) {
+    return interaction.deferred ? interaction.followUp(antwort) : interaction.reply(antwort);
+}
+
 // Der Stand einer Lobby für einen Klick, oder null, wenn sie inzwischen gestartet oder abgesagt ist
 // (dann ist der Klick hier schon beantwortet). Ohne die Prüfung schriebe ein Beitritt, der sich mit dem
 // Start überschneidet, wieder eine offene Lobby über das laufende Spiel.
 // Nur innerhalb von nacheinander aufrufen, sonst ist der Stand gleich wieder alt.
 async function holeOffeneLobby(interaction: ButtonInteraction): Promise<string | null> {
-    const stand = lobbyService.holeStand(interaction.message);
+    let stand = lobbyService.holeStand(interaction.message);
+    if (stand === null) {
+        // Die letzte Bearbeitung ist gescheitert, vielleicht aber doch angekommen: Discord fragen.
+        const frisch = await interaction.message.fetch();
+        stand = {content: frisch.content, offen: frisch.components.length > 0};
+        lobbyService.merkeStand(frisch.id, stand);
+    }
     if (stand.offen) return stand.content;
-    await interaction.reply({
+    await antworteEphemer(interaction, {
         content: 'Zu spät – die Runde ist schon gestartet oder abgesagt.',
         flags: MessageFlags.Ephemeral
     });
@@ -1045,7 +1097,7 @@ class PingPongHandler {
     // Nachricht, nicht aus der customId - dort steht nur, wer die Runde eröffnet hat.
     async handleRundlaufButton(interaction: ButtonInteraction) {
         if (!interaction.customId.startsWith(RUNDLAUF_PREFIX)) return;
-        await nacheinander(`lobby:${interaction.message.id}`, () => this.bearbeiteRundlaufKlick(interaction));
+        await stelleKlickAn(interaction, () => this.bearbeiteRundlaufKlick(interaction));
     }
 
     async bearbeiteRundlaufKlick(interaction: ButtonInteraction) {
@@ -1059,7 +1111,7 @@ class PingPongHandler {
 
             if (aktion === 'abbrechen') {
                 if (!istEroeffner) {
-                    return await interaction.reply({
+                    return await antworteEphemer(interaction, {
                         content: 'Nur wer den Rundlauf eröffnet hat, kann ihn absagen.',
                         flags: MessageFlags.Ephemeral
                     });
@@ -1073,13 +1125,13 @@ class PingPongHandler {
 
             if (aktion === 'beitreten') {
                 if (teilnehmer.includes(interaction.user.id)) {
-                    return await interaction.reply({
+                    return await antworteEphemer(interaction, {
                         content: 'Du stehst schon an der Platte.',
                         flags: MessageFlags.Ephemeral
                     });
                 }
                 if (teilnehmer.length >= MAX_RUNDLAUF) {
-                    return await interaction.reply({
+                    return await antworteEphemer(interaction, {
                         content: `An der Platte ist kein Platz mehr – mehr als ${MAX_RUNDLAUF} Leute werden zum Gedränge.`,
                         flags: MessageFlags.Ephemeral
                     });
@@ -1094,13 +1146,13 @@ class PingPongHandler {
                 // Der Eröffner ist der Gastgeber: ginge er, bliebe eine Runde stehen, die niemand
                 // mehr starten kann (der Start hängt an seiner ID in der customId).
                 if (istEroeffner) {
-                    return await interaction.reply({
+                    return await antworteEphemer(interaction, {
                         content: 'Du hast die Runde eröffnet – wenn du nicht mehr magst, sag sie über **Abbrechen** ab.',
                         flags: MessageFlags.Ephemeral
                     });
                 }
                 if (!teilnehmer.includes(interaction.user.id)) {
-                    return await interaction.reply({
+                    return await antworteEphemer(interaction, {
                         content: 'Du stehst gar nicht an der Platte.',
                         flags: MessageFlags.Ephemeral
                     });
@@ -1112,13 +1164,13 @@ class PingPongHandler {
             }
 
             if (!istEroeffner) {
-                return await interaction.reply({
+                return await antworteEphemer(interaction, {
                     content: 'Nur wer den Rundlauf eröffnet hat, startet ihn auch.',
                     flags: MessageFlags.Ephemeral
                 });
             }
             if (teilnehmer.length < MIN_RUNDLAUF) {
-                return await interaction.reply({
+                return await antworteEphemer(interaction, {
                     content: `Zu zweit ist das ein Duell, kein Rundlauf – es braucht mindestens **${MIN_RUNDLAUF}** Leute `
                         + `(\`/pingpong herausfordern\` wäre der richtige Befehl).`,
                     flags: MessageFlags.Ephemeral
@@ -1132,7 +1184,7 @@ class PingPongHandler {
         } catch (error) {
             console.error('Fehler beim Austragen des Ping-Pong-Rundlaufs:', fehlerFuersLog(error));
             if (!interaction.replied && !istAntwortVerbraucht(error)) {
-                await interaction.reply({
+                await antworteEphemer(interaction, {
                     content: 'Der Rundlauf konnte nicht ausgetragen werden.',
                     flags: MessageFlags.Ephemeral
                 }).catch(warneUndWeiter('Ping-Pong: Fehlermeldung zum Rundlauf nicht zustellbar'));
@@ -1151,7 +1203,7 @@ class PingPongHandler {
         const lock = PING_PONG_KEYS.spielStart(interaction.message.id);
 
         if (!await redisService.setIfAbsent(lock, '1', SPIEL_LOCK_SECONDS)) {
-            return interaction.reply({content: texte.belegt, flags: MessageFlags.Ephemeral});
+            return antworteEphemer(interaction, {content: texte.belegt, flags: MessageFlags.Ephemeral});
         }
 
         let weg: Antwortweg;
@@ -1367,7 +1419,7 @@ class PingPongHandler {
     // Eigener Einstiegspunkt wie beim Rundlauf (in interaction.handler.ts zusätzlich verkabelt).
     async handleDoppelButton(interaction: ButtonInteraction) {
         if (!interaction.customId.startsWith(DOPPEL_PREFIX)) return;
-        await nacheinander(`lobby:${interaction.message.id}`, () => this.bearbeiteDoppelKlick(interaction));
+        await stelleKlickAn(interaction, () => this.bearbeiteDoppelKlick(interaction));
     }
 
     async bearbeiteDoppelKlick(interaction: ButtonInteraction) {
@@ -1380,7 +1432,7 @@ class PingPongHandler {
 
             if (aktion === 'abbrechen') {
                 if (userId !== eroeffnerId) {
-                    return await interaction.reply({
+                    return await antworteEphemer(interaction, {
                         content: 'Nur wer das Doppel eröffnet hat, kann es absagen.',
                         flags: MessageFlags.Ephemeral
                     });
@@ -1393,7 +1445,7 @@ class PingPongHandler {
 
             // Wie beim Rundlauf: ginge der Eröffner, bliebe eine Lobby stehen, die niemand absagen kann.
             if (aktion === 'raus' && userId === eroeffnerId) {
-                return await interaction.reply({
+                return await antworteEphemer(interaction, {
                     content: 'Du hast das Doppel eröffnet – wenn du nicht mehr magst, sag es über **Abbrechen** ab.',
                     flags: MessageFlags.Ephemeral
                 });
@@ -1405,7 +1457,7 @@ class PingPongHandler {
         } catch (error) {
             console.error('Fehler beim Austragen des Ping-Pong-Doppels:', fehlerFuersLog(error));
             if (!interaction.replied && !istAntwortVerbraucht(error)) {
-                await interaction.reply({
+                await antworteEphemer(interaction, {
                     content: 'Das Doppel konnte nicht ausgetragen werden.',
                     flags: MessageFlags.Ephemeral
                 }).catch(warneUndWeiter('Ping-Pong: Fehlermeldung zum Doppel nicht zustellbar'));
@@ -1419,7 +1471,7 @@ class PingPongHandler {
 
         if (aktion === 'raus') {
             if (!teilnehmer.includes(userId)) {
-                return interaction.reply({content: 'Du stehst gar nicht an der Platte.', flags: MessageFlags.Ephemeral});
+                return antworteEphemer(interaction, {content: 'Du stehst gar nicht an der Platte.', flags: MessageFlags.Ephemeral});
             }
             return bearbeite(interaction, {
                 content: this.baueOffenenDoppelText(eroeffnerId, teilnehmer.filter(id => id !== userId)),
@@ -1428,7 +1480,7 @@ class PingPongHandler {
         }
 
         if (teilnehmer.includes(userId)) {
-            return interaction.reply({content: 'Du stehst schon an der Platte.', flags: MessageFlags.Ephemeral});
+            return antworteEphemer(interaction, {content: 'Du stehst schon an der Platte.', flags: MessageFlags.Ephemeral});
         }
 
         const neu = [...teilnehmer, userId];
@@ -1458,7 +1510,7 @@ class PingPongHandler {
                 });
             }
             if (!lobby.team2.includes(userId)) {
-                return interaction.reply({content: 'Du bist gar nicht dabei.', flags: MessageFlags.Ephemeral});
+                return antworteEphemer(interaction, {content: 'Du bist gar nicht dabei.', flags: MessageFlags.Ephemeral});
             }
             // Ein Gegner (eingeladen oder freiwillig) gibt seinen Platz frei, der Rest bleibt stehen.
             return bearbeite(interaction, {
@@ -1475,9 +1527,9 @@ class PingPongHandler {
         if (lobby.ausstehend.includes(userId)) {
             neu = {...lobby, ausstehend: lobby.ausstehend.filter(id => id !== userId)};
         } else if (istDabei) {
-            return interaction.reply({content: 'Du bist schon dabei.', flags: MessageFlags.Ephemeral});
+            return antworteEphemer(interaction, {content: 'Du bist schon dabei.', flags: MessageFlags.Ephemeral});
         } else if (lobby.team2.length >= 2) {
-            return interaction.reply({
+            return antworteEphemer(interaction, {
                 content: 'Beide Gegner-Plätze sind schon vergeben.',
                 flags: MessageFlags.Ephemeral
             });
