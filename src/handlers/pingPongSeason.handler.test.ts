@@ -40,7 +40,8 @@ vi.mock("../../config.json", () => ({default: {GUILD_ID: 'guild-1'}}));
 vi.mock("../client.js", () => ({default: {guilds: {cache: new Map()}}}));
 
 import redisService from "../services/redis.service.js";
-import pingPongService from "../services/pingPong.service.js";
+import pingPongService, {PUNKTE_SCHLANGE} from "../services/pingPong.service.js";
+import {nacheinander} from "../services/warteschlange.service.js";
 import client from "../client.js";
 import pingPongSeasonHandler, {formatMonat, monatsSchluessel, waehleSieger} from "./pingPongSeason.handler.js";
 
@@ -109,6 +110,25 @@ describe('PingPongSeasonHandler', () => {
 
         afterEach(() => {
             vi.useRealTimers();
+        });
+
+        // Sonst schriebe das Spiel nach dem Reset den alten Stand in die neue Season.
+        it('wartet mit dem Reset, bis eine laufende Buchung fertig ist', async () => {
+            vi.mocked(pingPongService.getLastSeason).mockResolvedValue('2026-06');
+            const ablauf: string[] = [];
+            vi.mocked(redisService.delete).mockImplementation(async () => { ablauf.push('reset'); });
+            let fertig!: () => void;
+            const buchung = nacheinander(PUNKTE_SCHLANGE, async () => {
+                await new Promise<void>(resolve => { fertig = resolve; });
+                ablauf.push('gebucht');
+            });
+
+            const abrechnung = pingPongSeasonHandler.rechneSeasonAb();
+            await vi.advanceTimersByTimeAsync(10);
+            fertig();
+            await Promise.all([buchung, abrechnung]);
+
+            expect(ablauf).toEqual(['gebucht', 'reset']);
         });
 
         it('setzt den Monatsmarker beim allerersten Lauf, ohne abzurechnen', async () => {

@@ -65,6 +65,11 @@ const KEYS = {
     seasonsUeber100: (userId: string) => `PING_PONG:SEASONS_100:${userId}`,
 };
 
+// Die Warteschlange (warteschlange.service) für alles, was Punkte liest und zurückschreibt: die Auswertung
+// aller Spielarten (spieleEinmal), schreibeGut und der Season-Reset. Der Score wird gelesen, verrechnet
+// und gesetzt (Untergrenze 0, Adventsregeln), zwei gleichzeitige Buchungen verlören sonst eine.
+export const PUNKTE_SCHLANGE = 'pingpong-punkte';
+
 class PingPongService {
     async getLastSeason(): Promise<string | null> {
         return redisService.get(KEYS.lastSeason);

@@ -2181,6 +2181,40 @@ describe('PingPongHandler', () => {
         });
     });
 
+    // Dieselbe Person steckt in zwei Spielen, die im selben Moment gebucht werden.
+    describe('Gleichzeitige Buchungen', () => {
+        it('verliert keine Punkte bei zwei Spielen und einer Gutschrift zugleich', async () => {
+            const speicher = new Map([['1PING_PONG', '50'], ['2PING_PONG', '50'], ['3PING_PONG', '50']]);
+            vi.mocked(redisService.setIfAbsent).mockResolvedValue(true);
+            vi.mocked(redisService.get).mockImplementation(async (key: string) => speicher.get(key) ?? null);
+            vi.mocked(redisService.set).mockImplementation(async (key: string, wert: string) => {
+                speicher.set(key, wert);
+                return wert;
+            });
+            const klick = (id: string) => ({
+                customId: 'pingpong-duell:annehmen:1:2', user: {id: '2'}, message: {id, content: '', edit: vi.fn()},
+                update: vi.fn(), editReply: vi.fn(async () => undefined), reply: vi.fn(), replied: false,
+            } as any);
+            const spiel = (gegner: string) => async () => {
+                await pingPongHandler.trageErgebnisEin('1', gegner, {spiel: {
+                    art: 'duell', sieger: ['1'], verlierer: [gegner], satz: {sieger: 3, verlierer: 1},
+                }});
+                return {content: '', components: [] as [], spiel: {
+                    art: 'duell' as const, sieger: ['1'], verlierer: [gegner], satz: {sieger: 3, verlierer: 1},
+                }};
+            };
+            const texte = {belegt: '', laeuft: ''};
+
+            await Promise.all([
+                pingPongHandler.spieleEinmal(klick('a'), texte, spiel('2')),
+                pingPongHandler.spieleEinmal(klick('b'), texte, spiel('3')),
+                pingPongHandler.schreibeGut('1', 20),
+            ]);
+
+            expect(speicher.get('1PING_PONG')).toBe('72');
+        });
+    });
+
     describe('Adventskalender-Anbindung', () => {
         it('schreibt Punkte ohne Spiel an beiden Speicherorten gut', async () => {
             vi.mocked(redisService.get).mockImplementation(async (key: string) => key === '7PING_PONG' ? '12' : null as any);

@@ -13,7 +13,7 @@ import {
 } from "discord.js";
 import redisService from "../services/redis.service.js";
 import {formatMonat, monatsSchluessel} from "./pingPongSeason.handler.js";
-import pingPongService, {PING_PONG_KEYS} from "../services/pingPong.service.js";
+import pingPongService, {PING_PONG_KEYS, PUNKTE_SCHLANGE} from "../services/pingPong.service.js";
 // Nur für das persönliche Morgengruß-Emoji in der Bestenliste. greeting.handler nutzt client
 // ausschließlich in Methodenkörpern - die Zirkular-Import-Falle greift also nicht.
 import greetingHandler, {emojiFuerNachricht} from "./greeting.handler.js";
@@ -52,6 +52,7 @@ import {
 import {ErfolgsAnlass, formatErfolgsUebersicht, pruefeErfolge} from "./pingPongErfolge.handler.js";
 import {waehleZufaellig} from "../services/zufall.service.js";
 import lobbyService from "../services/lobby.service.js";
+import {nacheinander} from "../services/warteschlange.service.js";
 import pingPongSpieleService, {PingPongSpiel} from "../services/pingPongSpiele.service.js";
 import {teileInNachrichten} from "../services/nachricht.service.js";
 
@@ -141,7 +142,7 @@ async function schreibeBearbeitung(interaction: ButtonInteraction, inhalt: PingP
 // Der Stand einer Lobby für einen Klick, oder null, wenn sie inzwischen gestartet oder abgesagt ist
 // (dann ist der Klick hier schon beantwortet). Ohne die Prüfung schriebe ein Beitritt, der sich mit dem
 // Start überschneidet, wieder eine offene Lobby über das laufende Spiel.
-// Nur innerhalb von lobbyService.nacheinander aufrufen, sonst ist der Stand gleich wieder alt.
+// Nur innerhalb von nacheinander aufrufen, sonst ist der Stand gleich wieder alt.
 async function holeOffeneLobby(interaction: ButtonInteraction): Promise<string | null> {
     const stand = lobbyService.holeStand(interaction.message);
     if (stand.offen) return stand.content;
@@ -1044,7 +1045,7 @@ class PingPongHandler {
     // Nachricht, nicht aus der customId - dort steht nur, wer die Runde eröffnet hat.
     async handleRundlaufButton(interaction: ButtonInteraction) {
         if (!interaction.customId.startsWith(RUNDLAUF_PREFIX)) return;
-        await lobbyService.nacheinander(interaction.message.id, () => this.bearbeiteRundlaufKlick(interaction));
+        await nacheinander(`lobby:${interaction.message.id}`, () => this.bearbeiteRundlaufKlick(interaction));
     }
 
     async bearbeiteRundlaufKlick(interaction: ButtonInteraction) {
@@ -1165,7 +1166,8 @@ class PingPongHandler {
 
         let ergebnis: Spielergebnis;
         try {
-            ergebnis = await auswerten();
+            // Nacheinander über ALLE Spiele, nicht nur dieses: dieselbe Person kann in zweien stecken.
+            ergebnis = await nacheinander(PUNKTE_SCHLANGE, auswerten);
         } catch (error) {
             console.error('Fehler beim Auswerten eines Ping-Pong-Spiels:', fehlerFuersLog(error));
             await bearbeiteErneut(interaction, weg,
@@ -1365,7 +1367,7 @@ class PingPongHandler {
     // Eigener Einstiegspunkt wie beim Rundlauf (in interaction.handler.ts zusätzlich verkabelt).
     async handleDoppelButton(interaction: ButtonInteraction) {
         if (!interaction.customId.startsWith(DOPPEL_PREFIX)) return;
-        await lobbyService.nacheinander(interaction.message.id, () => this.bearbeiteDoppelKlick(interaction));
+        await nacheinander(`lobby:${interaction.message.id}`, () => this.bearbeiteDoppelKlick(interaction));
     }
 
     async bearbeiteDoppelKlick(interaction: ButtonInteraction) {
@@ -1624,7 +1626,8 @@ class PingPongHandler {
     // Punkte ohne Spiel gutschreiben - bisher nur für den Adventskalender (Sterne werden an Heiligabend
     // zu Punkten). Läuft über getScore/updateScore, damit beide Speicherorte des Scores bedient werden.
     async schreibeGut(userId: string, punkte: number): Promise<number> {
-        return this.updateScore(userId, Math.max(0, await this.getScore(userId) + punkte));
+        return nacheinander(PUNKTE_SCHLANGE, async () =>
+            this.updateScore(userId, Math.max(0, await this.getScore(userId) + punkte)));
     }
 
     async getScore(userId: string): Promise<number> {
