@@ -196,6 +196,18 @@ describe('SportService', () => {
             expect(redisService.incrementSortedSet).toHaveBeenCalledWith('SPORT:HIGHSCORE', 'user-123', -12);
         });
 
+        it('zieht die Kilometer nur einmal ab, wenn der Befehl doppelt ankommt', async () => {
+            let gespeichert: string | null = JSON.stringify(mockEntry({ id: 'neuester', kilometers: 12 }));
+            vi.mocked(redisService.getList).mockResolvedValue(['neuester']);
+            vi.mocked(redisService.get).mockImplementation(async () => gespeichert);
+            vi.mocked(redisService.delete).mockImplementation(async () => { gespeichert = null; });
+
+            const ergebnisse = await Promise.all([1, 2].map(() => sportService.deleteLastEntry('user-123')));
+
+            expect(ergebnisse.filter(e => e !== null)).toHaveLength(1);
+            expect(redisService.incrementSortedSet).toHaveBeenCalledTimes(1);
+        });
+
         it('gibt null zurück wenn der User keinen Eintrag hat', async () => {
             vi.mocked(redisService.getList).mockResolvedValue([]);
 
@@ -594,6 +606,17 @@ describe('SportService', () => {
     });
 
     describe('checkAndMarkReachedMilestones', () => {
+        it('meldet einen Meilenstein bei zwei gleichzeitigen Einträgen nur einmal', async () => {
+            let gespeichert = JSON.stringify({kilometers: 100, text: 'x', announced: false});
+            vi.mocked(redisService.getSortedSetAll).mockResolvedValue([{value: 'u1', score: 120}] as any);
+            vi.mocked(redisService.getHashAll).mockImplementation(async () => ({'100': gespeichert}));
+            vi.mocked(redisService.setHashField).mockImplementation(async (_k, _f, wert) => { gespeichert = wert; });
+
+            const erreicht = await Promise.all([1, 2].map(() => sportService.checkAndMarkReachedMilestones()));
+
+            expect(erreicht.flat()).toHaveLength(1);
+        });
+
         it('markiert nur noch nicht angekündigte, erreichte Meilensteine und gibt sie zurück', async () => {
             // Gesamtsumme = 2500
             vi.mocked(redisService.getSortedSetAll).mockResolvedValue([{value: 'u1', score: 2500}] as any);

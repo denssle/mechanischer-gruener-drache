@@ -10,6 +10,7 @@ import {
     TextInputStyle,
 } from 'discord.js';
 import bashService, {BashZitat} from '../services/bash.service.js';
+import {nacheinander} from '../services/warteschlange.service.js';
 import {holeAnzeigenamen, UNBEKANNTER_NAME} from '../services/anzeigename.service.js';
 
 // Zitatsammlung (Vorbild: die !quote-Funktion in Twitch-Chats). Erfasst wird per RECHTSKLICK auf
@@ -202,15 +203,28 @@ class BashHandler {
 
         if (modus === 'neu') {
             const [personId, channelId, messageId] = rest;
-            const zitat = await bashService.speichereNeu({
-                text,
-                personId,
-                kontext,
-                datum: datum.wert,
-                erstellerId: interaction.user.id,
-                erstelltAm: new Date().toISOString(),
-                quelle: {channelId, messageId},
+            // Beim Öffnen des Formulars wurde das schon geprüft, aber zwei Leute können es für dieselbe
+            // Nachricht gleichzeitig offen haben.
+            const {zitat, schonDa} = await nacheinander('bash-neu', async () => {
+                const vorhanden = await bashService.findeNachNachricht(messageId);
+                if (vorhanden) return {zitat: vorhanden, schonDa: true};
+                const neu = await bashService.speichereNeu({
+                    text,
+                    personId,
+                    kontext,
+                    datum: datum.wert,
+                    erstellerId: interaction.user.id,
+                    erstelltAm: new Date().toISOString(),
+                    quelle: {channelId, messageId},
+                });
+                return {zitat: neu, schonDa: false};
             });
+            if (schonDa) {
+                return interaction.reply({
+                    content: `Da war jemand schneller: Diese Nachricht steht schon als **Zitat #${zitat.nummer}** in der Sammlung.`,
+                    flags: MessageFlags.Ephemeral,
+                });
+            }
             // Öffentlich: das Festhalten ist der halbe Spaß, und die zitierte Person soll sehen können,
             // dass sie in der Sammlung steht (löschen darf sie es selbst).
             return this.zeigeZitat(interaction, zitat);

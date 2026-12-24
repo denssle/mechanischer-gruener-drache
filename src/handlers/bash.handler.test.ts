@@ -183,6 +183,28 @@ describe('BashHandler – Modal-Rücklauf', () => {
         expect(service.speichereNeu).not.toHaveBeenCalled();
     });
 
+    beforeEach(() => {
+        service.findeNachNachricht.mockResolvedValue(null);
+    });
+
+    // Zwei Leute haben das Formular für dieselbe Nachricht gleichzeitig offen.
+    it('speichert dieselbe Nachricht nicht doppelt', async () => {
+        const gespeichert: ReturnType<typeof zitat>[] = [];
+        service.findeNachNachricht.mockImplementation(async () => gespeichert[0] ?? null);
+        service.speichereNeu.mockImplementation(async () => {
+            const neu = zitat({nummer: 5});
+            gespeichert.push(neu);
+            return neu;
+        });
+        const klicks = [1, 2].map(() => modalInteraction(`${MODAL_PREFIX}:neu:person-1:c1:m1`, {text: 'x'}));
+
+        await Promise.all(klicks.map(klick => bashHandler.handleModal(klick)));
+
+        expect(gespeichert).toHaveLength(1);
+        expect(klicks[1].reply.mock.calls[0][0].content).toContain('Zitat #5');
+        expect(klicks[1].reply.mock.calls[0][0].flags).toBe(MessageFlags.Ephemeral);
+    });
+
     it('speichert ein neues Zitat mit Person und Herkunft aus der customId', async () => {
         service.speichereNeu.mockResolvedValue(zitat());
         const interaction = modalInteraction(`${MODAL_PREFIX}:neu:person-1:c1:m1`, {
