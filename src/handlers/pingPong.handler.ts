@@ -51,6 +51,7 @@ import {
 } from "../data/pingpongTexte.js";
 import {ErfolgsAnlass, formatErfolgsUebersicht, pruefeErfolge} from "./pingPongErfolge.handler.js";
 import {waehleZufaellig} from "../services/zufall.service.js";
+import lobbyService from "../services/lobby.service.js";
 import pingPongSpieleService, {PingPongSpiel} from "../services/pingPongSpiele.service.js";
 import {teileInNachrichten} from "../services/nachricht.service.js";
 
@@ -113,6 +114,13 @@ export type Antwortweg = 'interaction' | 'nachricht';
 // Wer geklickt hat, sieht trotzdem "Interaktion fehlgeschlagen", aber der Klick zählt.
 // 40060 heißt: die erste Antwort war doch angekommen (discord.js hat nur wiederholt), es ist alles da.
 export async function bearbeite(interaction: ButtonInteraction, inhalt: PingPongInhalt): Promise<Antwortweg> {
+    const weg = await schreibeBearbeitung(interaction, inhalt);
+    // Der nächste Klick kann noch eine ältere Kopie der Nachricht mitbringen, siehe lobby.service.
+    lobbyService.merkeStand(interaction.message.id, {content: inhalt.content, offen: inhalt.components.length > 0});
+    return weg;
+}
+
+async function schreibeBearbeitung(interaction: ButtonInteraction, inhalt: PingPongInhalt): Promise<Antwortweg> {
     const mitFreigabe = {...inhalt, allowedMentions: erwaehnteUser(inhalt.content)};
     try {
         await interaction.update(mitFreigabe);
@@ -128,6 +136,20 @@ export async function bearbeite(interaction: ButtonInteraction, inhalt: PingPong
         await interaction.message.edit(mitFreigabe);
         return 'nachricht';
     }
+}
+
+// Der Stand einer Lobby für einen Klick, oder null, wenn sie inzwischen gestartet oder abgesagt ist
+// (dann ist der Klick hier schon beantwortet). Ohne die Prüfung schriebe ein Beitritt, der sich mit dem
+// Start überschneidet, wieder eine offene Lobby über das laufende Spiel.
+// Nur innerhalb von lobbyService.nacheinander aufrufen, sonst ist der Stand gleich wieder alt.
+async function holeOffeneLobby(interaction: ButtonInteraction): Promise<string | null> {
+    const stand = lobbyService.holeStand(interaction.message);
+    if (stand.offen) return stand.content;
+    await interaction.reply({
+        content: 'Zu spät – die Runde ist schon gestartet oder abgesagt.',
+        flags: MessageFlags.Ephemeral
+    });
+    return null;
 }
 
 // Jede weitere Änderung nach bearbeite (Ergebnis, Hinweis): auf dem Weg, den bearbeite genommen
@@ -1022,10 +1044,16 @@ class PingPongHandler {
     // Nachricht, nicht aus der customId - dort steht nur, wer die Runde eröffnet hat.
     async handleRundlaufButton(interaction: ButtonInteraction) {
         if (!interaction.customId.startsWith(RUNDLAUF_PREFIX)) return;
+        await lobbyService.nacheinander(interaction.message.id, () => this.bearbeiteRundlaufKlick(interaction));
+    }
 
+    async bearbeiteRundlaufKlick(interaction: ButtonInteraction) {
         try {
+            const inhalt = await holeOffeneLobby(interaction);
+            if (inhalt === null) return;
+
             const [aktion, eroeffnerId] = interaction.customId.slice(RUNDLAUF_PREFIX.length).split(':');
-            const teilnehmer = parseTeilnehmer(interaction.message.content);
+            const teilnehmer = parseTeilnehmer(inhalt);
             const istEroeffner = interaction.user.id === eroeffnerId;
 
             if (aktion === 'abbrechen') {
@@ -1337,8 +1365,14 @@ class PingPongHandler {
     // Eigener Einstiegspunkt wie beim Rundlauf (in interaction.handler.ts zusätzlich verkabelt).
     async handleDoppelButton(interaction: ButtonInteraction) {
         if (!interaction.customId.startsWith(DOPPEL_PREFIX)) return;
+        await lobbyService.nacheinander(interaction.message.id, () => this.bearbeiteDoppelKlick(interaction));
+    }
 
+    async bearbeiteDoppelKlick(interaction: ButtonInteraction) {
         try {
+            const inhalt = await holeOffeneLobby(interaction);
+            if (inhalt === null) return;
+
             const [aktion, eroeffnerId, modus] = interaction.customId.slice(DOPPEL_PREFIX.length).split(':');
             const userId = interaction.user.id;
 
@@ -1364,8 +1398,8 @@ class PingPongHandler {
             }
 
             return modus === 'offen'
-                ? await this.bearbeiteOffenesDoppel(interaction, aktion, eroeffnerId)
-                : await this.bearbeiteFestesDoppel(interaction, aktion, eroeffnerId);
+                ? await this.bearbeiteOffenesDoppel(interaction, inhalt, aktion, eroeffnerId)
+                : await this.bearbeiteFestesDoppel(interaction, inhalt, aktion, eroeffnerId);
         } catch (error) {
             console.error('Fehler beim Austragen des Ping-Pong-Doppels:', fehlerFuersLog(error));
             if (!interaction.replied && !istAntwortVerbraucht(error)) {
@@ -1377,9 +1411,9 @@ class PingPongHandler {
         }
     }
 
-    async bearbeiteOffenesDoppel(interaction: ButtonInteraction, aktion: string, eroeffnerId: string) {
+    async bearbeiteOffenesDoppel(interaction: ButtonInteraction, inhalt: string, aktion: string, eroeffnerId: string) {
         const userId = interaction.user.id;
-        const teilnehmer = parseTeilnehmer(interaction.message.content);
+        const teilnehmer = parseTeilnehmer(inhalt);
 
         if (aktion === 'raus') {
             if (!teilnehmer.includes(userId)) {
@@ -1407,9 +1441,9 @@ class PingPongHandler {
         return this.starteDoppel(interaction, team1, team2, true);
     }
 
-    async bearbeiteFestesDoppel(interaction: ButtonInteraction, aktion: string, eroeffnerId: string) {
+    async bearbeiteFestesDoppel(interaction: ButtonInteraction, inhalt: string, aktion: string, eroeffnerId: string) {
         const userId = interaction.user.id;
-        const lobby = parseDoppelLobby(interaction.message.content);
+        const lobby = parseDoppelLobby(inhalt);
         const [, partnerId] = lobby.team1;
         const istDabei = [...lobby.team1, ...lobby.team2].includes(userId);
 

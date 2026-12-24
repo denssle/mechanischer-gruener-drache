@@ -89,6 +89,7 @@ vi.mock("../services/pingPongSpiele.service.js", () => ({
 vi.mock("../services/serverEmoji.service.js", () => ({serverEmoji: () => null}));
 
 import redisService from "../services/redis.service.js";
+import lobbyService from "../services/lobby.service.js";
 import pingPongSpieleService from "../services/pingPongSpiele.service.js";
 import {liesSpielAusNachricht} from "../services/pingPongNachricht.js";
 import userService from "../services/user.service.js";
@@ -122,6 +123,8 @@ import pingPongHandler, {
 describe('PingPongHandler', () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        // Die Lobbys hier tragen alle dieselbe Nachrichten-ID.
+        lobbyService.vergissAlles();
         // clearAllMocks leert nur die Aufrufe, nicht die Implementierungen - die Defaults hier
         // setzen, sonst schleppt ein Test seine mockRejectedValue/mockImplementation in den nächsten.
         vi.mocked(redisService.get).mockResolvedValue(null);
@@ -1584,6 +1587,40 @@ describe('PingPongHandler', () => {
                 expect(interaction.reply.mock.calls[0][0].content).toContain(`${MIN_RUNDLAUF}`);
             });
 
+            // Gemeldet 2026-12-24: bei gleichzeitigen Klicks flog wieder raus, wer kurz vorher beigetreten
+            // war. Alle Klicks tragen hier dieselbe alte Kopie der Lobby, wie Discord sie dann liefert.
+            it('behält bei gleichzeitigen Beitritten alle', async () => {
+                const klicks = ['222', '333', '444'].map(id =>
+                    mockButton('pingpong-rundlauf:beitreten:111', id, lobbyInhalt(['111'])));
+
+                await Promise.all(klicks.map(klick => pingPongHandler.handleRundlaufButton(klick)));
+
+                expect(parseTeilnehmer(klicks[2].update.mock.calls[0][0].content)).toEqual(['111', '222', '333', '444']);
+            });
+
+            // Der Klick kann auch erst eintreffen, wenn der vorige schon fertig ist, und trotzdem alt sein.
+            it('behält den vorigen Beitritt auch bei einem verspäteten Klick mit alter Kopie', async () => {
+                const erster = mockButton('pingpong-rundlauf:beitreten:111', '222', lobbyInhalt(['111']));
+                const zweiter = mockButton('pingpong-rundlauf:beitreten:111', '333', lobbyInhalt(['111']));
+
+                await pingPongHandler.handleRundlaufButton(erster);
+                await pingPongHandler.handleRundlaufButton(zweiter);
+
+                expect(parseTeilnehmer(zweiter.update.mock.calls[0][0].content)).toEqual(['111', '222', '333']);
+            });
+
+            it('überschreibt mit einem Beitritt während des Starts nicht das laufende Spiel', async () => {
+                scoresInRedis({});
+                const start = mockButton('pingpong-rundlauf:starten:111', '111', lobbyInhalt(['111', '222', '333']));
+                const beitritt = mockButton('pingpong-rundlauf:beitreten:111', '444', lobbyInhalt(['111', '222', '333']));
+
+                await Promise.all([start, beitritt].map(klick => pingPongHandler.handleRundlaufButton(klick)));
+
+                expect(start.editReply).toHaveBeenCalled();
+                expect(beitritt.update).not.toHaveBeenCalled();
+                expect(beitritt.reply.mock.calls[0][0].content).toContain('Zu spät');
+            });
+
             it('trägt Platzierung und Punkte für alle Teilnehmer ein', async () => {
                 scoresInRedis({
                     '111PING_PONG': '10',
@@ -1973,6 +2010,17 @@ describe('PingPongHandler', () => {
                     }
                 });
 
+                it('zählt gleichzeitige Beitritte zusammen und spielt mit allen vieren', async () => {
+                    scoresInRedis({});
+                    const klicks = ['222', '333', '444'].map(id =>
+                        mockButton('pingpong-doppel:dabei:111:offen', id, offenerInhalt(['111'])));
+
+                    await Promise.all(klicks.map(klick => pingPongHandler.handleDoppelButton(klick)));
+
+                    const ergebnis = klicks[2].editReply.mock.calls[0][0].content;
+                    for (const id of ['111', '222', '333', '444']) expect(ergebnis).toContain(`<@${id}>`);
+                });
+
                 // Klicken der vierte und ein fünfter gleichzeitig, darf nur EIN Match laufen.
                 it('spielt nicht, wenn ein gleichzeitiger Klick schon gestartet hat', async () => {
                     vi.mocked(redisService.setIfAbsent).mockResolvedValue(false);
@@ -1997,6 +2045,19 @@ describe('PingPongHandler', () => {
 
                     expect(parseDoppelLobby(interaction.update.mock.calls[0][0].content)).toEqual({
                         team1: ['111', '222'], team2: [], ausstehend: [],
+                    });
+                });
+
+                it('behält gleichzeitige Zusagen', async () => {
+                    const partner = mockButton('pingpong-doppel:dabei:111:fest', '222',
+                        festerInhalt(['111', '222'], [], ['222']));
+                    const gegner = mockButton('pingpong-doppel:dabei:111:fest', '333',
+                        festerInhalt(['111', '222'], [], ['222']));
+
+                    await Promise.all([partner, gegner].map(klick => pingPongHandler.handleDoppelButton(klick)));
+
+                    expect(parseDoppelLobby(gegner.update.mock.calls[0][0].content)).toEqual({
+                        team1: ['111', '222'], team2: ['333'], ausstehend: [],
                     });
                 });
 
