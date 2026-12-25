@@ -17,7 +17,7 @@ import {holeAnzeigenamen} from '../services/anzeigename.service.js';
 import {waehleZufaellig} from '../services/zufall.service.js';
 import {formatTag, tagesbeginn} from '../services/zeit.service.js';
 import {teileInNachrichten} from '../services/nachricht.service.js';
-import {FUTTER_ZEILEN, SATT_ZEILEN, STREICHEL_ZEILEN, TIERCHEN_ARTEN} from '../data/tierchen.js';
+import {FUND_ZEILEN, FUTTER_ZEILEN, SATT_ZEILEN, STREICHEL_ZEILEN, TAUF_ZEILEN, TIERCHEN_ARTEN, WALD_ZEILEN} from '../data/tierchen.js';
 import {Reaktionen, TIERCHEN_REAKTIONEN} from '../data/tierchenReaktionen.js';
 
 // Bedient wird das Tierchen über Buttons unter `/tierchen anzeigen`, nicht über eigene Befehle
@@ -26,9 +26,10 @@ import {Reaktionen, TIERCHEN_REAKTIONEN} from '../data/tierchenReaktionen.js';
 
 export const MAX_SPITZNAME = 32;
 
-// Wie oft statt einer allgemeinen Zeile die eigene der Tierart kommt. Nicht immer, sonst liest man
-// bei nur einer eigenen Zeile jedes Mal dasselbe.
-export const CHANCE_EIGENE_REAKTION = 0.6;
+// Wie oft statt einer allgemeinen Zeile die eigene der Tierart kommt. Seltener als die allgemeinen,
+// weil es je Art meist nur eine eigene Zeile gibt: bei 0.6 (bis 1.124.0) las man sie bei jedem
+// zweiten Klick (Feedback 2026-12-25, mehr Abwechslung).
+export const CHANCE_EIGENE_REAKTION = 0.35;
 
 export const BUTTON_PREFIX = 'tierchen:';
 export const MODAL_PREFIX = 'tierchen-taufen:';
@@ -45,7 +46,7 @@ const ZUSTAND_ZEILEN: Record<Zustand, string> = {
 
 export const TIERCHEN_HILFE =
     `**Tierchen-Befehle**\n` +
-    `\`/tierchen anzeigen\` – zeigt dein Tierchen, mit \`person\` das von jemand anderem. Die Karte siehst nur du, mit \`zeigen\` postest du sie für alle. Darunter liegen die Buttons:\n` +
+    `\`/tierchen anzeigen\` – zeigt dein Tierchen, mit \`person\` das von jemand anderem. Alle sehen die Karte, mit \`privat\` nur du. Darunter liegen die Buttons:\n` +
     `- **Füttern** und **Taufen** (Spitzname, jederzeit änderbar) gehen nur beim eigenen Tierchen\n` +
     `- **Streicheln** geht bei allen. Pro Person und Tierchen zählt höchstens ein Streicheln pro Stunde, gefreut wird sich trotzdem jedes Mal\n` +
     `Wer noch keins hat, bekommt dort den Button **Tierchen finden**: dir läuft ein zufälliges Tier oder Monster zu. Jedes gibt es nur einmal, und du behältst, was du bekommst.\n` +
@@ -61,6 +62,18 @@ function beschreibe(tierchen: Tierchen, besitzer: string): string {
     return tierchen.spitzname
         ? `**${escapeMarkdown(tierchen.spitzname, {maskedLink: true})}** (${tierchen.art.name})`
         : `Das Tierchen von **${besitzer}** (${tierchen.art.name})`;
+}
+
+// Die Zeile nach dem Streicheln, als zwei ganze Sätze: Wer streichelt wen, dann reagiert das Tier mit
+// "Es …". Vorher stand dort "Anna streichelt. Das Tierchen von Bernd (…) …": der Punkt nach
+// "streichelt" las sich falsch, und das Tier zweimal zu nennen wäre holprig (Feedback 2026-12-25).
+// "Es" passt zu jeder Art, weil es sich auf "das Tierchen" bezieht, auch bei der Wolke oder drei Asseln.
+export function streichelSatz(tierchen: Tierchen, besitzer: string, streichler: string, eigenes: boolean, reaktion: string): string {
+    const spitzname = tierchen.spitzname ? `**${escapeMarkdown(tierchen.spitzname, {maskedLink: true})}**` : null;
+    const wen = eigenes
+        ? `das eigene Tierchen${spitzname ? ` ${spitzname}` : ''}`
+        : spitzname ? `${spitzname}, das Tierchen von **${besitzer}**` : `das Tierchen von **${besitzer}**`;
+    return `**${streichler}** streichelt ${wen} (${tierchen.art.name}). Es ${reaktion}`;
 }
 
 function waehleReaktion(tierchen: Tierchen, anlass: keyof Reaktionen, allgemein: readonly string[]): string {
@@ -139,13 +152,13 @@ class TierchenHandler {
                     .setCustomId(buttonId('finden', interaction.user.id)).setLabel('Tierchen finden').setStyle(ButtonStyle.Primary))],
             });
         }
-        // Standardmäßig nur für die Person selbst: sonst postet jeder jeden Morgen seine Karte, und der
-        // Kanal läuft voll (User-Wunsch 2026-12-25). Öffentlich nur, wer es mit `zeigen` will.
+        // Standardmäßig für alle, damit man sein Tierchen herumzeigen kann. 1.124.0 war die Karte
+        // standardmäßig privat, das kam nicht gut an (2026-12-25). Nur für sich selbst mit `privat`.
         const karte = baueKarte(tierchen, besitzerId, await nameVon(interaction.guild, besitzerId));
-        return interaction.reply(interaction.options.getBoolean('zeigen') ? karte : {...karte, flags: MessageFlags.Ephemeral});
+        return interaction.reply(interaction.options.getBoolean('privat') ? {...karte, flags: MessageFlags.Ephemeral} : karte);
     }
 
-    // Die Galerie: wer welches Tierchen hat. Wie die Karte standardmäßig nur für die Person selbst,
+    // Die Galerie: wer welches Tierchen hat. Anders als die Karte standardmäßig nur für die Person selbst,
     // sonst postet sie eine lange Liste in den Kanal. Namen als Text statt Pings (holeAnzeigenamen),
     // bei vielen Tieren auf mehrere Nachrichten verteilt statt gekürzt.
     async handleAlle(interaction: ChatInputCommandInteraction) {
@@ -205,7 +218,7 @@ class TierchenHandler {
         await tierchenService.setSpitzname(besitzerId, spitzname);
         const getauft = {...tierchen, spitzname};
         const karte = baueKarte(getauft, besitzerId, await nameVon(interaction.guild, besitzerId),
-            `${beschreibe(getauft, '')} hört ab jetzt auf diesen Namen. Meistens.`);
+            `${beschreibe(getauft, '')} ${waehleZufaellig(TAUF_ZEILEN)}`);
         return interaction.isFromMessage() ? interaction.update(karte) : interaction.reply(karte);
     }
 
@@ -224,7 +237,7 @@ class TierchenHandler {
                 const name = await nameVon(interaction.guild, interaction.user.id);
                 await interaction.update({content: 'Im Gebüsch raschelt es ...', components: []});
                 return interaction.followUp(baueKarte(ergebnis.tierchen, interaction.user.id, name,
-                    `**${name}** hat ein neues Tierchen gefunden. Einen Spitznamen gibt es mit **Taufen**.`));
+                    `${waehleZufaellig(FUND_ZEILEN).replace('{name}', name)} Einen Spitznamen gibt es mit **Taufen**.`));
             }
         }
     }
@@ -244,7 +257,7 @@ class TierchenHandler {
         }
         await tierchenService.fuettere(besitzerId, tierchen.zustand === 'wald');
         const zuletzt = tierchen.zustand === 'wald'
-            ? `${wer} kommt aus dem Wald zurück, frisst alles auf und tut so, als wäre nie etwas gewesen.`
+            ? `${wer} ${waehleZufaellig(WALD_ZEILEN)}`
             : `${wer} ${waehleReaktion(tierchen, 'futter', FUTTER_ZEILEN)}`;
         return interaction.update(baueKarte({...tierchen, zustand: 'satt'}, besitzerId, besitzer, zuletzt));
     }
@@ -262,7 +275,8 @@ class TierchenHandler {
         const streichler = await nameVon(interaction.guild, interaction.user.id);
         const aktuell = {...tierchen, gestreichelt: tierchen.gestreichelt + (gezaehlt ? 1 : 0)};
         return interaction.update(baueKarte(aktuell, besitzerId, besitzer,
-            `**${streichler}** streichelt. ${wer} ${waehleReaktion(tierchen, 'streicheln', STREICHEL_ZEILEN)}`));
+            streichelSatz(tierchen, besitzer, streichler, besitzerId === interaction.user.id,
+                waehleReaktion(tierchen, 'streicheln', STREICHEL_ZEILEN))));
     }
 
     private async oeffneTaufe(interaction: ButtonInteraction, besitzerId: string) {

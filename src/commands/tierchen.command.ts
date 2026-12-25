@@ -14,8 +14,8 @@ export default {
                 .setDescription('Wessen Tierchen? Ohne Angabe dein eigenes')
                 .setRequired(false))
             .addBooleanOption(option => option
-                .setName('zeigen')
-                .setDescription('Für alle im Kanal posten? Ohne Angabe siehst nur du die Karte')
+                .setName('privat')
+                .setDescription('Nur für dich anzeigen? Ohne Angabe sehen alle die Karte')
                 .setRequired(false)))
         .addSubcommand(sub => sub
             .setName('alle')

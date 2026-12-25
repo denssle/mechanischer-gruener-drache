@@ -337,7 +337,10 @@ export const TIERCHEN_ARTEN: TierchenArt[] = [
 ];
 
 // Alle Zeilen unten sind Satzteile, die hinter dem Tier stehen ("**Brunhilde** (eine Kellerassel)
-// mampft ..."). Sie müssen zu JEDER Art passen, auch zum Stein und zur Wolke: keine Pfoten, kein Fell.
+// mampft ..."). Sie müssen zu JEDER Art passen, auch zum Stein und zur Wolke: keine Pfoten, kein Fell,
+// kein "er/sie/sein/ihr" fürs Tier, das Verb vorn. Die Streichelzeilen stehen hinter "Es" (siehe
+// streichelSatz im Handler). Viele Zeilen, damit man beim täglichen Nachschauen nicht ständig
+// dasselbe liest.
 export const FUTTER_ZEILEN = [
     'mampft zufrieden vor sich hin.',
     'hat alles verputzt und schaut, ob noch was kommt.',
@@ -347,6 +350,22 @@ export const FUTTER_ZEILEN = [
     'isst sehr langsam und mit vollem Augenkontakt.',
     'krümelt alles voll und bereut nichts.',
     'macht ein Geräusch, das vermutlich „danke“ heißt.',
+    'schmatzt so laut, dass es die ganze Nachbarschaft mitbekommt.',
+    'teilt das Futter gerecht auf: alles für sich.',
+    'isst die Hälfte und bewacht den Rest mit großem Ernst.',
+    'wirkt nach dem Essen deutlich runder.',
+    'bedankt sich mit einem kleinen, zufriedenen Seufzer.',
+    'hat schon fertig gegessen, bevor der Napf ganz unten war.',
+    'sortiert das Futter erst nach Farben und isst es dann trotzdem durcheinander.',
+    'legt sich nach dem Essen sofort hin. Verdauung ist harte Arbeit.',
+    'kaut sehr gründlich, als hinge eine Prüfung davon ab.',
+    'schaut nach dem letzten Bissen auffällig unauffällig zur Futterdose.',
+    'frisst mit unerwarteter Würde.',
+    'nimmt einen Happen, denkt kurz nach und nimmt dann alles.',
+    'isst so ordentlich wie nie. Irgendetwas ist im Busch.',
+    'ist nach dem Essen bester Laune und summt ein bisschen.',
+    'hebt sich ein Krümelchen für schlechte Zeiten auf.',
+    'verputzt alles in Rekordzeit und tut dann, als wäre nichts gewesen.',
 ];
 
 export const SATT_ZEILEN = [
@@ -354,8 +373,17 @@ export const SATT_ZEILEN = [
     'kriegt beim besten Willen nichts mehr runter.',
     'versteckt das Futter für später.',
     'winkt ab. Höchstens noch ein Minzblättchen.',
+    'schiebt den Napf höflich, aber bestimmt zurück.',
+    'schaut das Futter an, dann dich, dann wieder das Futter. Nein, wirklich nicht.',
+    'ist so satt, dass schon das Angucken des Futters anstrengt.',
+    'legt das Futter zur Seite und gibt dir stattdessen ein Stück davon ab.',
+    'hat gerade erst gegessen und erinnert dich sehr deutlich daran.',
+    'schnuppert kurz und dreht sich dann diplomatisch weg.',
+    'bunkert das Futter in einer Ecke, wo es bestimmt niemand findet.',
+    'nimmt aus Höflichkeit einen winzigen Krümel und gibt dann auf.',
 ];
 
+// Hinter "Es": "**Anna** streichelt das Tierchen von **Bernd** (…). Es genießt es sichtlich."
 export const STREICHEL_ZEILEN = [
     'genießt es sichtlich.',
     'macht ein sehr leises, sehr zufriedenes Geräusch.',
@@ -365,4 +393,54 @@ export const STREICHEL_ZEILEN = [
     'hält ganz still, damit es nicht aufhört.',
     'ist kurz überrascht und dann sehr einverstanden.',
     'strahlt, soweit das anatomisch möglich ist.',
+    'schmiegt sich an die Hand und tut so, als wäre das Zufall.',
+    'seufzt so tief, dass die Umgebung kurz mitseufzt.',
+    'wackelt vor Freude ein bisschen hin und her.',
+    'verlangt mit sehr deutlichem Blick eine Zugabe.',
+    'wird ganz weich, auch an Stellen, die vorher hart waren.',
+    'schnurrt. Niemand weiß, wie, aber es schnurrt.',
+    'legt sich auf den Rücken, falls es so etwas wie einen Rücken hat.',
+    'leuchtet ein ganz kleines bisschen.',
+    'vergisst kurz alle Sorgen, die es nie hatte.',
+    'murmelt etwas, das wie „nochmal“ klingt.',
+    'schließt die Augen, soweit vorhanden.',
+    'zittert vor Wohlbehagen und kippt dann gemütlich um.',
+    'tut erst beleidigt und hält dann doch hin.',
+    'ist danach den ganzen Tag gut gelaunt.',
+    'macht ein Geräusch wie eine sehr glückliche Teekanne.',
+    'erklärt diese Hand hiermit zur Lieblingshand.',
+];
+
+// Hinter dem Tier, wenn es mit Futter aus dem Wald zurückkommt.
+export const WALD_ZEILEN = [
+    'kommt aus dem Wald zurück, frisst alles auf und tut so, als wäre nie etwas gewesen.',
+    'kommt mit Blättern im Gesicht aus dem Wald und verlangt Nachschlag.',
+    'taucht wieder auf und behauptet, nur kurz Brötchen geholt zu haben.',
+    'verzeiht dir. Diesmal noch. Das Futter hilft enorm.',
+    'kehrt aus dem Wald heim und bringt ein Stöckchen als Friedensangebot mit.',
+    'schleicht aus dem Unterholz, frisst schweigend, und dann ist alles wie früher.',
+    'hat im Wald offenbar viel nachgedacht und entschieden: Futter schlägt Stolz.',
+    'kommt zurück, frisst und erzählt nichts vom Wald. Gar nichts.',
+];
+
+// Hinter dem Tier mit seinem neuen Spitznamen.
+export const TAUF_ZEILEN = [
+    'hört ab jetzt auf diesen Namen. Meistens.',
+    'probiert den neuen Namen aus und findet: passt.',
+    'tut so, als wäre das schon immer der Name gewesen.',
+    'wiederholt den Namen leise, um sich daran zu gewöhnen.',
+    'reagiert prompt auf den neuen Namen. Zum ersten und vielleicht letzten Mal.',
+    'wirkt mit dem neuen Namen gleich ein paar Zentimeter größer.',
+    'nimmt den Namen würdevoll an und verlangt ein Namensschild.',
+    'hat den alten Namen schon vergessen. Falls es einen gab.',
+];
+
+// Die Vorstellung nach "Tierchen finden". {name} wird durch den Namen der Person ersetzt.
+export const FUND_ZEILEN = [
+    '**{name}** hat ein neues Tierchen gefunden.',
+    'Aus dem Gebüsch stolpert etwas direkt in die Arme von **{name}**.',
+    '**{name}** wollte eigentlich nur spazieren gehen und kommt jetzt nicht mehr allein nach Hause.',
+    'Etwas ist **{name}** nachgelaufen und hat beschlossen zu bleiben.',
+    '**{name}** hat jetzt einen Begleiter. Gefragt wurde niemand.',
+    'Unter einem großen Blatt findet **{name}** einen neuen Mitbewohner.',
 ];

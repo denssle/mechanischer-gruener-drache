@@ -9,18 +9,18 @@ vi.mock('../services/anzeigename.service.js', () => ({
 }));
 
 import tierchenService from '../services/tierchen.service.js';
-import tierchenHandler, {adoptionsjahre, alterszeile, buttonId, MODAL_PREFIX, tageDabei} from './tierchen.handler.js';
-import {FUTTER_ZEILEN, SATT_ZEILEN, STREICHEL_ZEILEN, TIERCHEN_ARTEN} from '../data/tierchen.js';
+import tierchenHandler, {adoptionsjahre, alterszeile, buttonId, MODAL_PREFIX, streichelSatz, tageDabei} from './tierchen.handler.js';
+import {FUND_ZEILEN, FUTTER_ZEILEN, SATT_ZEILEN, STREICHEL_ZEILEN, TAUF_ZEILEN, TIERCHEN_ARTEN, WALD_ZEILEN} from '../data/tierchen.js';
 import {TIERCHEN_REAKTIONEN} from '../data/tierchenReaktionen.js';
 
 const ASSEL = {art: {id: 'kellerassel', name: 'eine leicht feuchte Kellerassel'}, spitzname: null, zustand: 'zufrieden', gestreichelt: 0, adoptiertAm: null} as const;
 
-const slash = ({person, zeigen}: {person?: string; zeigen?: boolean} = {}) => ({
+const slash = ({person, zeigen, privat}: {person?: string; zeigen?: boolean; privat?: boolean} = {}) => ({
     user: {id: 'ich'},
     guild: {},
     options: {
         getUser: vi.fn().mockReturnValue(person ? {id: person} : null),
-        getBoolean: vi.fn().mockReturnValue(zeigen ?? null),
+        getBoolean: vi.fn((name: string) => (name === 'privat' ? privat : zeigen) ?? null),
     },
     reply: vi.fn(),
     deferReply: vi.fn(),
@@ -71,22 +71,22 @@ describe('TierchenHandler', () => {
             expect(antwort.allowedMentions).toEqual({parse: []});
         });
 
-        it('zeigt die Karte standardmäßig nur der Person selbst', async () => {
+        it('zeigt die Karte standardmäßig allen, damit man sein Tierchen herumzeigen kann', async () => {
             const interaction = slash();
-
-            await tierchenHandler.handleAnzeigen(interaction);
-
-            expect(erste(interaction.reply).flags).toBe(MessageFlags.Ephemeral);
-            expect(buttonIds(erste(interaction.reply))).toEqual(['tierchen:fuettern:ich', 'tierchen:streicheln:ich', 'tierchen:taufen:ich']);
-        });
-
-        it('postet die Karte mit zeigen für alle', async () => {
-            const interaction = slash({zeigen: true});
 
             await tierchenHandler.handleAnzeigen(interaction);
 
             expect(erste(interaction.reply).flags).toBeUndefined();
             expect(erste(interaction.reply).allowedMentions).toEqual({parse: []});
+        });
+
+        it('zeigt die Karte mit privat nur der Person selbst, mit allen Buttons', async () => {
+            const interaction = slash({privat: true});
+
+            await tierchenHandler.handleAnzeigen(interaction);
+
+            expect(erste(interaction.reply).flags).toBe(MessageFlags.Ephemeral);
+            expect(buttonIds(erste(interaction.reply))).toEqual(['tierchen:fuettern:ich', 'tierchen:streicheln:ich', 'tierchen:taufen:ich']);
         });
 
         it('bietet ohne eigenes Tier nur dir den Button zum Finden an', async () => {
@@ -185,7 +185,8 @@ describe('TierchenHandler', () => {
             expect(erste(interaction.update).components).toEqual([]);
             const vorstellung = erste(interaction.followUp);
             expect(vorstellung.content).toContain('eine leicht feuchte Kellerassel');
-            expect(vorstellung.content).toContain('**Name-ich** hat ein neues Tierchen gefunden');
+            expect(vorstellung.content).toContain('**Name-ich**');
+            expect(FUND_ZEILEN.some(zeile => vorstellung.content.includes(zeile.replace('{name}', 'Name-ich')))).toBe(true);
             expect(vorstellung.allowedMentions).toEqual({parse: []});
             expect(vorstellung.flags).toBeUndefined();
             expect(buttonIds(vorstellung)).toContain('tierchen:fuettern:ich');
@@ -237,7 +238,7 @@ describe('TierchenHandler', () => {
             await tierchenHandler.handleButton(interaction);
 
             expect(tierchenService.fuettere).toHaveBeenCalledWith('ich', true);
-            expect(erste(interaction.update).content).toContain('kommt aus dem Wald zurück');
+            expect(WALD_ZEILEN.some(zeile => erste(interaction.update).content.endsWith(zeile))).toBe(true);
         });
 
         it('geht bei fremden Tieren nicht', async () => {
@@ -261,7 +262,7 @@ describe('TierchenHandler', () => {
             expect(tierchenService.streichle).toHaveBeenCalledWith('du', 'ich');
             const karte = erste(interaction.update);
             expect(karte.content).toContain('Bisher 5-mal gestreichelt.');
-            expect(karte.content).toContain('**Name-ich** streichelt. Das Tierchen von **Name-du**');
+            expect(karte.content).toContain('**Name-ich** streichelt das Tierchen von **Name-du** (eine leicht feuchte Kellerassel). Es ');
             expect(karte.allowedMentions).toEqual({parse: []});
         });
 
@@ -273,7 +274,16 @@ describe('TierchenHandler', () => {
             await tierchenHandler.handleButton(interaction);
 
             expect(erste(interaction.update).content).toContain('Bisher 4-mal gestreichelt.');
-            expect(erste(interaction.update).content).toContain('streichelt.');
+            expect(erste(interaction.update).content).toContain('**Name-ich** streichelt');
+        });
+
+        it.each([
+            [false, null, '**Anna** streichelt das Tierchen von **Bernd** (eine leicht feuchte Kellerassel). Es genießt es sichtlich.'],
+            [false, 'Brun*hilde', '**Anna** streichelt **Brun\\*hilde**, das Tierchen von **Bernd** (eine leicht feuchte Kellerassel). Es genießt es sichtlich.'],
+            [true, null, '**Anna** streichelt das eigene Tierchen (eine leicht feuchte Kellerassel). Es genießt es sichtlich.'],
+            [true, 'Brunhilde', '**Anna** streichelt das eigene Tierchen **Brunhilde** (eine leicht feuchte Kellerassel). Es genießt es sichtlich.'],
+        ] as const)('baut zwei ganze Sätze und nennt das Tier nur einmal (eigenes: %s, Spitzname: %s)', (eigenes, spitzname, erwartet) => {
+            expect(streichelSatz({...ASSEL, spitzname}, 'Bernd', 'Anna', eigenes, 'genießt es sichtlich.')).toBe(erwartet);
         });
 
         it('geht nicht, solange das Tier im Wald ist', async () => {
@@ -364,6 +374,25 @@ describe('TierchenHandler', () => {
 
             expect(erste(interaction.reply).content).not.toContain('dabei');
         });
+    });
+
+    // Die allgemeinen Zeilen stehen hinter jeder Art und beim Streicheln hinter "Es": Verb vorn, also
+    // klein, mit Punkt am Ende, und kein Pronomen fürs Tier (das passte nicht zu jedem Subjekt).
+    it.each([
+        ['FUTTER_ZEILEN', FUTTER_ZEILEN], ['SATT_ZEILEN', SATT_ZEILEN], ['STREICHEL_ZEILEN', STREICHEL_ZEILEN],
+        ['WALD_ZEILEN', WALD_ZEILEN], ['TAUF_ZEILEN', TAUF_ZEILEN],
+    ] as const)('%s sind Satzteile, die hinter jedes Tier passen', (_name, zeilen) => {
+        expect(new Set(zeilen).size).toBe(zeilen.length);
+        for (const zeile of zeilen) {
+            expect(zeile).toMatch(/^[a-zäöü]/);
+            expect(zeile).toMatch(/[.!?]$/);
+            // Wortgrenzen per \p{L}: \b kennt keine Umlaute und hielte das "er" in "größer" für ein Wort.
+            expect(zeile).not.toMatch(/(?<!\p{L})(er|sie|sein|seine[nmrs]?|ihr|ihre[nmrs]?|ihm|ihn)(?!\p{L})/iu);
+        }
+    });
+
+    it('jede Fund-Zeile nennt die Person', () => {
+        for (const zeile of FUND_ZEILEN) expect(zeile).toContain('**{name}**');
     });
 
     describe('taufen', () => {
