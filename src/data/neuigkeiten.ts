@@ -15,6 +15,10 @@ export const NEUIGKEITEN: Neuigkeit[] = [
         punkte: ['Eure Tierchen haben jetzt eine Persönlichkeit. Welche, zeigt sich erst, wenn ihr euch besser kennt: Füttern und Streicheln helfen, auch das Streicheln durch andere.'],
     },
     {
+        version: '1.127.0',
+        punkte: ['Bei `/camp ressourcen` zeige ich dir jetzt auch, wie viele Kilometer und Aktivitätsminuten du für Baumaterial und Vorräte benötigst.'],
+    },
+    {
         version: '1.126.0',
         punkte: ['Alle Hilfetexte (`/hilfe`, `/spielwelt`, `/sport hilfe` und so weiter) siehst jetzt nur noch du selbst. Weniger Spam im Channel, und nachschlagen geht, so oft du magst.'],
     },
