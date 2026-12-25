@@ -151,6 +151,28 @@ describe('tierchen.service', () => {
         expect(new Set(alle.map(t => t.art.id)).size).toBe(2);
     });
 
+    it('zählt einen Doppelklick auf Füttern nur einmal', async () => {
+        vi.useFakeTimers({now: new Date('2027-01-10T12:00:00Z')});
+        await tierchenService.suche('a');
+        vi.setSystemTime(new Date('2027-01-11T12:00:00Z'));
+
+        const ergebnisse = await Promise.all([tierchenService.fuettereWennNoetig('a'), tierchenService.fuettereWennNoetig('a')]);
+
+        expect(ergebnisse.map(e => e?.ergebnis)).toEqual(['gefuettert', 'satt']);
+        expect(speicher.hashes.get('TIERCHEN:FUETTER_ZAHL')!.get('a')).toBe('1');
+        const protokoll = speicher.listen.get('TIERCHEN:PROTOKOLL:2027')!.map(e => JSON.parse(e).aktion);
+        expect(protokoll.filter(a => a === 'gefuettert')).toHaveLength(1);
+    });
+
+    it('meldet beim Füttern ohne Tier null und lockt aus dem Wald zurück', async () => {
+        expect(await tierchenService.fuettereWennNoetig('niemand')).toBeNull();
+        vi.useFakeTimers({now: new Date('2027-01-10T12:00:00Z')});
+        await tierchenService.suche('a');
+        vi.setSystemTime(new Date('2027-02-10T12:00:00Z'));
+
+        expect((await tierchenService.fuettereWennNoetig('a'))?.ergebnis).toBe('zurueckgelockt');
+    });
+
     it('zählt Füttern und Streicheln je Person und merkt sich, wessen Tiere jemand gestreichelt hat', async () => {
         await tierchenService.suche('a');
         await tierchenService.suche('b');

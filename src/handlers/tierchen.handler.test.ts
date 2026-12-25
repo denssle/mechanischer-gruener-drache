@@ -2,14 +2,14 @@ import {describe, it, expect, vi, beforeEach} from 'vitest';
 import {MessageFlags} from 'discord.js';
 
 vi.mock('../services/tierchen.service.js', () => ({
-    default: {suche: vi.fn(), getTierchen: vi.fn(), setSpitzname: vi.fn(), fuettere: vi.fn(), streichle: vi.fn(), alleTierchen: vi.fn(), merkeSatt: vi.fn()}
+    default: {suche: vi.fn(), getTierchen: vi.fn(), setSpitzname: vi.fn(), fuettere: vi.fn(), streichle: vi.fn(), alleTierchen: vi.fn(), merkeSatt: vi.fn(), fuettereWennNoetig: vi.fn()}
 }));
 vi.mock('../services/anzeigename.service.js', () => ({
     holeAnzeigenamen: vi.fn(async (_guild: unknown, ids: string[]) => new Map(ids.map(id => [id, `Name-${id}`])))
 }));
 
 import tierchenService from '../services/tierchen.service.js';
-import tierchenHandler, {adoptionsjahre, alterszeile, buttonId, MODAL_PREFIX, streichelSatz, tageDabei} from './tierchen.handler.js';
+import tierchenHandler, {adoptionsjahre, alterszeile, buttonId, fundZeile, MODAL_PREFIX, streichelSatz, tageDabei} from './tierchen.handler.js';
 import {FUND_ZEILEN, FUTTER_ZEILEN, SATT_ZEILEN, STREICHEL_ZEILEN, TAUF_ZEILEN, TIERCHEN_ARTEN, WALD_ZEILEN} from '../data/tierchen.js';
 import {TIERCHEN_REAKTIONEN} from '../data/tierchenReaktionen.js';
 
@@ -34,6 +34,8 @@ const klick = (aktion: Parameters<typeof buttonId>[0], besitzerId = 'ich', von =
     guild: {},
     reply: vi.fn(),
     update: vi.fn(),
+    deferUpdate: vi.fn(),
+    editReply: vi.fn(),
     followUp: vi.fn(),
     showModal: vi.fn(),
 } as any);
@@ -46,6 +48,9 @@ const modal = (spitzname: string, besitzerId = 'ich', {ausNachricht = true} = {}
     isFromMessage: () => ausNachricht,
     reply: vi.fn(),
     update: vi.fn(),
+    deferUpdate: vi.fn(),
+    deferReply: vi.fn(),
+    editReply: vi.fn(),
 } as any);
 
 const erste = (fn: any) => fn.mock.calls[0][0];
@@ -55,6 +60,12 @@ describe('TierchenHandler', () => {
     beforeEach(() => {
         vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL});
         vi.mocked(tierchenService.streichle).mockResolvedValue(true);
+        // Wie der echte Service: nachsehen, dann je nach Zustand füttern.
+        vi.mocked(tierchenService.fuettereWennNoetig).mockImplementation(async (userId: string) => {
+            const tierchen = await tierchenService.getTierchen(userId);
+            if (!tierchen) return null;
+            return {tierchen, ergebnis: tierchen.zustand === 'satt' ? 'satt' : tierchen.zustand === 'wald' ? 'zurueckgelockt' : 'gefuettert'};
+        });
     });
 
     describe('anzeigen', () => {
@@ -64,7 +75,7 @@ describe('TierchenHandler', () => {
 
             await tierchenHandler.handleAnzeigen(interaction);
 
-            const antwort = erste(interaction.reply);
+            const antwort = erste(interaction.editReply);
             expect(antwort.content).toBe(
                 '**Brunhilde** (eine leicht feuchte Kellerassel)\nZuhause bei: Name-du\nHat Hunger und schmollt ein bisschen.\nBisher 7-mal gestreichelt.');
             expect(buttonIds(antwort)).toEqual(['tierchen:fuettern:du', 'tierchen:streicheln:du', 'tierchen:taufen:du']);
@@ -76,8 +87,8 @@ describe('TierchenHandler', () => {
 
             await tierchenHandler.handleAnzeigen(interaction);
 
-            expect(erste(interaction.reply).flags).toBeUndefined();
-            expect(erste(interaction.reply).allowedMentions).toEqual({parse: []});
+            expect(erste(interaction.deferReply).flags).toBeUndefined();
+            expect(erste(interaction.editReply).allowedMentions).toEqual({parse: []});
         });
 
         it('zeigt die Karte mit privat nur der Person selbst, mit allen Buttons', async () => {
@@ -85,8 +96,8 @@ describe('TierchenHandler', () => {
 
             await tierchenHandler.handleAnzeigen(interaction);
 
-            expect(erste(interaction.reply).flags).toBe(MessageFlags.Ephemeral);
-            expect(buttonIds(erste(interaction.reply))).toEqual(['tierchen:fuettern:ich', 'tierchen:streicheln:ich', 'tierchen:taufen:ich']);
+            expect(erste(interaction.deferReply).flags).toBe(MessageFlags.Ephemeral);
+            expect(buttonIds(erste(interaction.editReply))).toEqual(['tierchen:fuettern:ich', 'tierchen:streicheln:ich', 'tierchen:taufen:ich']);
         });
 
         it('bietet ohne eigenes Tier nur dir den Button zum Finden an', async () => {
@@ -182,7 +193,7 @@ describe('TierchenHandler', () => {
             await tierchenHandler.handleButton(interaction);
 
             expect(tierchenService.suche).toHaveBeenCalledWith('ich');
-            expect(erste(interaction.update).components).toEqual([]);
+            expect(erste(interaction.editReply).components).toEqual([]);
             const vorstellung = erste(interaction.followUp);
             expect(vorstellung.content).toContain('eine leicht feuchte Kellerassel');
             expect(vorstellung.content).toContain('**Name-ich**');
@@ -202,9 +213,9 @@ describe('TierchenHandler', () => {
 
             await tierchenHandler.handleButton(interaction);
 
-            expect(erste(interaction.reply).content).toContain(text);
-            expect(erste(interaction.reply).flags).toBe(MessageFlags.Ephemeral);
-            expect(interaction.update).not.toHaveBeenCalled();
+            expect(erste(interaction.followUp).content).toContain(text);
+            expect(erste(interaction.followUp).flags).toBe(MessageFlags.Ephemeral);
+            expect(interaction.editReply).not.toHaveBeenCalled();
         });
     });
 
@@ -215,9 +226,9 @@ describe('TierchenHandler', () => {
 
             await tierchenHandler.handleButton(interaction);
 
-            expect(tierchenService.fuettere).toHaveBeenCalledWith('ich', false);
-            expect(erste(interaction.update).content).toContain('Satt und rundum zufrieden.');
-            expect(erste(interaction.update).allowedMentions).toEqual({parse: []});
+            expect(tierchenService.fuettereWennNoetig).toHaveBeenCalledWith('ich');
+            expect(erste(interaction.editReply).content).toContain('Satt und rundum zufrieden.');
+            expect(erste(interaction.editReply).allowedMentions).toEqual({parse: []});
         });
 
         it('lässt ein sattes Tier in Ruhe', async () => {
@@ -226,9 +237,8 @@ describe('TierchenHandler', () => {
 
             await tierchenHandler.handleButton(interaction);
 
-            expect(tierchenService.fuettere).not.toHaveBeenCalled();
-            expect(tierchenService.merkeSatt).toHaveBeenCalledWith('ich');
-            expect(SATT_ZEILEN.some(zeile => erste(interaction.update).content.endsWith(zeile))).toBe(true);
+            expect(erste(interaction.editReply).content).toContain('Satt und rundum zufrieden.');
+            expect(SATT_ZEILEN.some(zeile => erste(interaction.editReply).content.endsWith(zeile))).toBe(true);
         });
 
         it('holt das Tier aus dem Wald zurück', async () => {
@@ -237,8 +247,8 @@ describe('TierchenHandler', () => {
 
             await tierchenHandler.handleButton(interaction);
 
-            expect(tierchenService.fuettere).toHaveBeenCalledWith('ich', true);
-            expect(WALD_ZEILEN.some(zeile => erste(interaction.update).content.endsWith(zeile))).toBe(true);
+            expect(tierchenService.fuettereWennNoetig).toHaveBeenCalledWith('ich');
+            expect(WALD_ZEILEN.some(zeile => erste(interaction.editReply).content.endsWith(zeile))).toBe(true);
         });
 
         it('geht bei fremden Tieren nicht', async () => {
@@ -246,9 +256,9 @@ describe('TierchenHandler', () => {
 
             await tierchenHandler.handleButton(interaction);
 
-            expect(tierchenService.fuettere).not.toHaveBeenCalled();
+            expect(tierchenService.fuettereWennNoetig).not.toHaveBeenCalled();
             expect(erste(interaction.reply).flags).toBe(MessageFlags.Ephemeral);
-            expect(interaction.update).not.toHaveBeenCalled();
+            expect(interaction.editReply).not.toHaveBeenCalled();
         });
     });
 
@@ -260,7 +270,7 @@ describe('TierchenHandler', () => {
             await tierchenHandler.handleButton(interaction);
 
             expect(tierchenService.streichle).toHaveBeenCalledWith('du', 'ich');
-            const karte = erste(interaction.update);
+            const karte = erste(interaction.editReply);
             expect(karte.content).toContain('Bisher 5-mal gestreichelt.');
             expect(karte.content).toContain('**Name-ich** streichelt das Tierchen von **Name-du** (eine leicht feuchte Kellerassel). Es ');
             expect(karte.allowedMentions).toEqual({parse: []});
@@ -273,8 +283,8 @@ describe('TierchenHandler', () => {
 
             await tierchenHandler.handleButton(interaction);
 
-            expect(erste(interaction.update).content).toContain('Bisher 4-mal gestreichelt.');
-            expect(erste(interaction.update).content).toContain('**Name-ich** streichelt');
+            expect(erste(interaction.editReply).content).toContain('Bisher 4-mal gestreichelt.');
+            expect(erste(interaction.editReply).content).toContain('**Name-ich** streichelt');
         });
 
         it.each([
@@ -293,7 +303,7 @@ describe('TierchenHandler', () => {
             await tierchenHandler.handleButton(interaction);
 
             expect(tierchenService.streichle).not.toHaveBeenCalled();
-            expect(erste(interaction.reply).flags).toBe(MessageFlags.Ephemeral);
+            expect(erste(interaction.followUp).flags).toBe(MessageFlags.Ephemeral);
         });
 
         it('kommt mit einer Art ohne eigene Reaktionen klar', async () => {
@@ -302,7 +312,7 @@ describe('TierchenHandler', () => {
 
             await tierchenHandler.handleButton(interaction);
 
-            expect(STREICHEL_ZEILEN.some(zeile => erste(interaction.update).content.endsWith(zeile))).toBe(true);
+            expect(STREICHEL_ZEILEN.some(zeile => erste(interaction.editReply).content.endsWith(zeile))).toBe(true);
         });
     });
 
@@ -318,8 +328,8 @@ describe('TierchenHandler', () => {
         await tierchenHandler.handleButton(andere);
         zufall.mockRestore();
 
-        expect(erste(eigene.update).content).toContain(TIERCHEN_REAKTIONEN.kellerassel[anlass][0]);
-        expect(allgemein.some(zeile => erste(andere.update).content.endsWith(zeile))).toBe(true);
+        expect(erste(eigene.editReply).content).toContain(TIERCHEN_REAKTIONEN.kellerassel[anlass][0]);
+        expect(allgemein.some(zeile => erste(andere.editReply).content.endsWith(zeile))).toBe(true);
     });
 
     // Eine neue Art ohne Reaktionen (oder ein Tippfehler in der id) fiele sonst nie auf.
@@ -342,7 +352,7 @@ describe('TierchenHandler', () => {
             await tierchenHandler.handleAnzeigen(interaction);
             vi.useRealTimers();
 
-            expect(erste(interaction.reply).content.split('\n')[1]).toBe('Seit 12 Tagen dabei.');
+            expect(erste(interaction.editReply).content.split('\n')[1]).toBe('Seit 12 Tagen dabei.');
         });
 
         it('zählt Kalendertage, nicht 24-Stunden-Blöcke', () => {
@@ -372,7 +382,7 @@ describe('TierchenHandler', () => {
 
             await tierchenHandler.handleAnzeigen(interaction);
 
-            expect(erste(interaction.reply).content).not.toContain('dabei');
+            expect(erste(interaction.editReply).content).not.toContain('dabei');
         });
     });
 
@@ -389,6 +399,28 @@ describe('TierchenHandler', () => {
             // Wortgrenzen per \p{L}: \b kennt keine Umlaute und hielte das "er" in "größer" für ein Wort.
             expect(zeile).not.toMatch(/(?<!\p{L})(er|sie|sein|seine[nmrs]?|ihr|ihre[nmrs]?|ihm|ihn)(?!\p{L})/iu);
         }
+    });
+
+    it('setzt den Namen in die Fund-Zeile, auch mit $-Zeichen darin', () => {
+        expect(fundZeile('**{name}** hat ein neues Tierchen gefunden.', "Lea$'")).toBe("**Lea$'** hat ein neues Tierchen gefunden.");
+        expect(fundZeile('**{name}** ist da.', 'A$&B$$')).toBe('**A$&B$$** ist da.');
+    });
+
+    // Vor allem Weiteren zurückmelden: Redis und Namensabruf dürfen die 3 Sekunden nicht auffressen.
+    it.each(['fuettern', 'streicheln', 'finden'] as const)('%s meldet sich bei Discord, bevor es rechnet', async (aktion) => {
+        const interaction = klick(aktion);
+        const reihenfolge: string[] = [];
+        interaction.deferUpdate.mockImplementation(async () => { reihenfolge.push('defer'); });
+        if (aktion === 'finden') {
+            vi.mocked(tierchenService.suche).mockImplementationOnce(async () => { reihenfolge.push('redis'); return {status: 'suche_laeuft'}; });
+        } else {
+            vi.mocked(tierchenService.getTierchen).mockImplementationOnce(async () => { reihenfolge.push('redis'); return {...ASSEL}; });
+        }
+
+        await tierchenHandler.handleButton(interaction);
+
+        expect(reihenfolge[0]).toBe('defer');
+        expect(reihenfolge).toContain('redis');
     });
 
     it('jede Fund-Zeile nennt die Person', () => {
@@ -430,8 +462,8 @@ describe('TierchenHandler', () => {
             await tierchenHandler.handleModal(interaction);
 
             expect(tierchenService.setSpitzname).toHaveBeenCalledWith('ich', '**Brun hilde**');
-            expect(erste(interaction.update).content).toContain('\\*\\*Brun hilde\\*\\*');
-            expect(erste(interaction.update).allowedMentions).toEqual({parse: []});
+            expect(erste(interaction.editReply).content).toContain('\\*\\*Brun hilde\\*\\*');
+            expect(erste(interaction.editReply).allowedMentions).toEqual({parse: []});
         });
 
         it('antwortet neu, wenn das Fenster nicht an einer Nachricht hing', async () => {
@@ -439,7 +471,7 @@ describe('TierchenHandler', () => {
 
             await tierchenHandler.handleModal(interaction);
 
-            expect(erste(interaction.reply).content).toContain('**Brunhilde**');
+            expect(erste(interaction.editReply).content).toContain('**Brunhilde**');
         });
 
         it.each(['   ', 'x'.repeat(33)])('lehnt "%s" ab', async (spitzname) => {
