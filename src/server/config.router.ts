@@ -634,6 +634,11 @@ export function renderFehlerKanalHinweis(): string {
     Minuten und nur mit der ersten Zeile. Ein Kanal nur für Admins passt am besten.</p>`;
 }
 
+export function renderNeuigkeitenHinweis(): string {
+    return `<p class="feld-hinweis">Nach einem Update erzählt der Bot hier, was es Neues gibt, ohne jemanden
+    zu pingen. Reine Fehlerbehebungen lässt er meist weg. Ohne Kanal passiert nichts.</p>`;
+}
+
 export function renderRollenhinweisHinweis(): string {
     return `<p class="feld-hinweis">Wer in diesem Kanal schreibt und noch gar keine Rolle hat, bekommt
     vom Bot einmalig (pro Person, für immer) diese Antwort: „${escapeHtml(ROLLENHINWEIS_TEXT)}"
@@ -811,6 +816,9 @@ export function renderConfigSeite(daten: ConfigSeiteDaten): string {
         renderBereich('spielwelt', 'Spielwelt',
             kanal('spielwelt-kanal') + renderSpielweltHinweis(),
             meldungFuer('spielwelt')) +
+        renderBereich('neuigkeiten', 'Bot-Neuigkeiten',
+            kanal('neuigkeiten-kanal') + renderNeuigkeitenHinweis(),
+            meldungFuer('neuigkeiten')) +
         renderBereich('rollenhinweis', 'Rollenhinweis',
             kanal('rollenhinweis-kanal') + kanal('rollenhinweis-rollenkanal') + kanal('rollenhinweis-willkommen') +
                 rolle('rollenhinweis-hauptrolle') + renderRollenhinweisHinweis() +
@@ -951,6 +959,8 @@ const MELDUNGEN: Record<string, {bereich: string; text: string}> = {
     'pingpong-champion-entfernt': {bereich: 'pingpong', text: 'Champion-Rolle entfernt.'},
     'pingpong-kanal': {bereich: 'pingpong', text: 'Ping-Pong-Kanal gespeichert.'},
     'pingpong-kanal-entfernt': {bereich: 'pingpong', text: 'Ping-Pong-Kanal entfernt, Adventskalender und Jahresrückblick posten nicht mehr.'},
+    'neuigkeiten-kanal': {bereich: 'neuigkeiten', text: 'Neuigkeiten-Kanal gespeichert.'},
+    'neuigkeiten-kanal-entfernt': {bereich: 'neuigkeiten', text: 'Neuigkeiten-Kanal entfernt, Updates werden nicht mehr angekündigt.'},
     'event': {bereich: 'event', text: 'Event hinzugefügt.'},
     'event-entfernt': {bereich: 'event', text: 'Event entfernt.'},
     'kilometer-setzen': {bereich: 'sport', text: 'Kilometerstand gesetzt.'},

@@ -21,6 +21,7 @@ Ein Discord-Bot für den Discord-Server von [LotgD](http://www.lotgd.de/), gesch
 - **Tierchen**: Bei `/tierchen anzeigen` läuft einem ein zufälliges Tier oder Monster zu, das man per Button taufen, füttern und streicheln kann. Jedes gibt es nur einmal, sterben kann keins.
 - **Morgengruß**: Die erste Nachricht einer Person am Tag im Morgengruß-Kanal bekommt 👋 und ein persönliches Emoji.
 - **Rollenhinweis**: Wer im konfigurierten Kanal noch ohne Rolle schreibt, bekommt einmalig einen Hinweis, wo es Rollen gibt. Neue Mitglieder werden beim Beitritt begrüßt und auf die Rollen hingewiesen. Auf `/config` lässt sich einmalig eine Erinnerung per DM an alle ohne Hauptrolle starten.
+- **Bot-Neuigkeiten**: Nach einem Update erzählt der Bot im dafür festgelegten Kanal, was es Neues gibt (optional, über `/config`).
 - **Tipps & Nettigkeiten**: Selten (~15 %, höchstens einmal pro Person und Tag) hängt der Bot an eine ohnehin ausgelöste Antwort eine kleine, **nur für dich sichtbare** Zeile – meist ein Tipp zu einem Befehl, den man vielleicht noch nicht kennt, manchmal einfach ein netter Gruß.
 
 ## 💬 Befehle

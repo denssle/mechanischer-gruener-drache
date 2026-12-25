@@ -83,6 +83,8 @@ steht in [Betrieb](betrieb.md); es enthält dieselben Daten und landet in `~/bac
 | `GEBURTSTAG:DATEN` (Hash userId→Datum) | **Geburtstag**, ausschließlich selbst eingetragen (`/geburtstag setzen`): Tag + Monat, **Jahr nur, wenn die Person es freiwillig angibt** (`TT.MM` bzw. `TT.MM.JJJJ`) | bis `/geburtstag entfernen` | Glückwunsch am Tag, `/geburtstag liste` |
 | `GEBURTSTAG:CHANNEL` | Channel-ID des Geburtstagskanals | bis zum Überschreiben | Glückwunsch-Post (gesetzt über `/config`) |
 | `GEBURTSTAG:LAST_DAY` | Tag (YYYY-MM-DD) der zuletzt geposteten Glückwunsch-Runde | bis zum Überschreiben | Doppelpost-Schutz |
+| `NEUIGKEITEN:CHANNEL` | Channel-ID des Neuigkeiten-Kanals | bis zum Überschreiben oder Entfernen | Ankündigung von Bot-Updates (optional, gesetzt über `/config`) |
+| `NEUIGKEITEN:LETZTE_VERSION` | Bot-Version, bis zu der alles erzählt ist | bis zum Überschreiben | jede Neuigkeit nur einmal |
 | `BASH:ZITATE` (Hash Nummer→JSON) | **Zitat im Wortlaut** samt Discord-ID der zitierten Person, Ersteller-ID, optionalem Kontext/Datum und der Herkunftsnachricht (Kanal- + Nachrichten-ID) | dauerhaft (bis es entfernt wird) | `/bash zitat`, Übersicht auf `/config/bash` |
 | `BASH:NAECHSTE_NUMMER` | Zähler der zuletzt vergebenen Zitat-Nummer | dauerhaft | Nummernvergabe (gelöschte Nummern werden nie neu vergeben) |
 | `RP:SUCHENDE` (Hash userId→Art) | wer aktuell Roleplay sucht und welche Art (`pbp`/`live`/`beides`) – nur User-ID + Art, kein Zeitstempel, kein Inhalt | bis `/rollenspiel beenden` (kein automatisches Ablaufen) | `/rollenspiel suchende` |
