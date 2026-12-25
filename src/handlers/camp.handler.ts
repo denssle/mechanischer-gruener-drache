@@ -4,7 +4,10 @@ import {
     PermissionFlagsBits
 } from 'discord.js';
 
-import campService from '../services/camp.service.js';
+import campService, {
+    KILOMETER_PRO_BAUMATERIAL,
+    MINUTEN_PRO_VORRAT
+} from '../services/camp.service.js';
 import ankuendigungskanalService from '../services/ankuendigungskanal.service.js';
 
 class CampHandler {
@@ -55,6 +58,10 @@ class CampHandler {
                 `\n\n**Nächste Stufe:**\n` +
                 `Phase ${naechsteStufe.phase} – ${naechsteStufe.name}`;
         }
+        antwort +=
+            `\n\n**Umrechnung:**\n` +
+            `${KILOMETER_PRO_BAUMATERIAL} km = 1 Baumaterial (BM)\n` +
+            `${MINUTEN_PRO_VORRAT} Aktivitätsminuten = 1 Vorrat`;
 
         await interaction.reply(antwort);
     }

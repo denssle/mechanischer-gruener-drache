@@ -8,8 +8,8 @@ interface CampFortschrittsPruefung {
     erreichteStufen: CampStufe[];
 }
 
-const KILOMETER_PRO_BAUMATERIAL = 10;
-const MINUTEN_PRO_VORRAT = 10;
+export const KILOMETER_PRO_BAUMATERIAL = 10;
+export const MINUTEN_PRO_VORRAT = 10;
 
 const KEYS = {
     currentLevel: 'CAMP:CURRENT_LEVEL',

@@ -1,6 +1,8 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 vi.mock('../services/camp.service.js', () => ({
+    KILOMETER_PRO_BAUMATERIAL: 10,
+    MINUTEN_PRO_VORRAT: 10,
     default: {
         pruefeCampFortschrittSeitStart: vi.fn(),
         getCampFortschrittSeitStart: vi.fn(),
@@ -76,6 +78,9 @@ describe('CampHandler', () => {
         expect(antwort).toContain('95 Vorräte');
         expect(antwort).toContain('Feuerstelle & Vorratsplatz');
         expect(antwort).toContain('Phase 1 – Bewohnbares Lager');
+        expect(antwort).toContain('**Umrechnung:**');
+        expect(antwort).toContain('10 km = 1 Baumaterial (BM)');
+        expect(antwort).toContain('10 Aktivitätsminuten = 1 Vorrat');
     });
 
     it('rundet Camp-Ressourcen in der Anzeige auf eine Nachkommastelle', async () => {
