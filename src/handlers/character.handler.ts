@@ -189,7 +189,7 @@ class CharacterHandler {
     }
 
     async handleHilfe(interaction: ChatInputCommandInteraction) {
-        return interaction.reply(CHARAKTER_HELP);
+        return interaction.reply({content: CHARAKTER_HELP, flags: MessageFlags.Ephemeral});
     }
 }
 

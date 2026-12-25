@@ -236,7 +236,7 @@ class GeburtstagHandler {
     }
 
     async handleHilfe(interaction: ChatInputCommandInteraction) {
-        return interaction.reply(GEBURTSTAG_HILFE);
+        return interaction.reply({content: GEBURTSTAG_HILFE, flags: MessageFlags.Ephemeral});
     }
 
     // Wird vom 60-s-Timer in index.ts angestupst und entscheidet selbst, ob etwas zu tun ist.

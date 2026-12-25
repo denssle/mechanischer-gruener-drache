@@ -959,7 +959,7 @@ describe('PingPongHandler', () => {
 
             await pingPongHandler.handleHilfe(interaction);
 
-            const text = interaction.reply.mock.calls[0][0];
+            const text = interaction.reply.mock.calls[0][0].content;
             expect(text).toContain('/pingpong herausfordern');
             expect(text).toContain('/pingpong ansageduell');
             expect(text).toContain('/pingpong taktikduell');
@@ -974,7 +974,7 @@ describe('PingPongHandler', () => {
 
             await pingPongHandler.handleHilfe(interaction);
 
-            expect(interaction.reply.mock.calls[0][0].length).toBeLessThanOrEqual(2000);
+            expect(interaction.reply.mock.calls[0][0].content.length).toBeLessThanOrEqual(2000);
         });
     });
 

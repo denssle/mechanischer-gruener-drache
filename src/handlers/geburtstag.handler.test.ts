@@ -318,7 +318,7 @@ describe('GeburtstagHandler', () => {
 
             await geburtstagHandler.handleHilfe(interaction);
 
-            expect(interaction.reply).toHaveBeenCalledWith(GEBURTSTAG_HILFE);
+            expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({content: GEBURTSTAG_HILFE}));
         });
     });
 

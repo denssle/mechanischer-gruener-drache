@@ -1,4 +1,4 @@
-import {ChatInputCommandInteraction} from 'discord.js';
+import {ChatInputCommandInteraction, MessageFlags} from 'discord.js';
 import eventService from '../services/event.service.js';
 import {CommunityEvent} from '../types/communityEvent.js';
 
@@ -124,11 +124,13 @@ class EventHandler {
     }
 
     async handleHilfe(interaction: ChatInputCommandInteraction) {
-        return interaction.reply(
-            `**Event-Befehle**\n\n` +
-            `**/event countdown** – Zeigt, wie lange es noch bis zum nächsten Event dauert, und was danach kommt\n` +
-            `**/event hilfe** – Zeigt diese Übersicht`
-        );
+        return interaction.reply({
+            content:
+                `**Event-Befehle**\n\n` +
+                `**/event countdown** – Zeigt, wie lange es noch bis zum nächsten Event dauert, und was danach kommt\n` +
+                `**/event hilfe** – Zeigt diese Übersicht`,
+            flags: MessageFlags.Ephemeral,
+        });
     }
 }
 

@@ -329,16 +329,18 @@ class BashHandler {
     }
 
     async handleHilfe(interaction: ChatInputCommandInteraction) {
-        return interaction.reply(
-            `**Zitat-Befehle**\n\n` +
-            `**Zitat festhalten:** Rechtsklick auf die Nachricht (mobil: gedrückt halten) → Apps → „Als Bash-Zitat speichern". ` +
-            `Wortlaut, Ort/Kontext und Datum kannst du im Formular noch anpassen oder leer lassen.\n\n` +
-            `**/bash zitat** – ein zufälliges Zitat, mit \`nummer\` genau das gewünschte\n` +
-            `**/bash bearbeiten** – Wortlaut/Kontext/Datum ändern (nur eigene Zitate, Admins alle)\n` +
-            `**/bash entfernen** – Zitat löschen (eigene, solche über dich selbst, Admins alle)\n` +
-            `**/bash anzahl** – wie viele Zitate bislang gesammelt wurden\n` +
-            `**/bash hilfe** – Zeigt diese Übersicht`
-        );
+        return interaction.reply({
+            content:
+                `**Zitat-Befehle**\n\n` +
+                `**Zitat festhalten:** Rechtsklick auf die Nachricht (mobil: gedrückt halten) → Apps → „Als Bash-Zitat speichern". ` +
+                `Wortlaut, Ort/Kontext und Datum kannst du im Formular noch anpassen oder leer lassen.\n\n` +
+                `**/bash zitat** – ein zufälliges Zitat, mit \`nummer\` genau das gewünschte\n` +
+                `**/bash bearbeiten** – Wortlaut/Kontext/Datum ändern (nur eigene Zitate, Admins alle)\n` +
+                `**/bash entfernen** – Zitat löschen (eigene, solche über dich selbst, Admins alle)\n` +
+                `**/bash anzahl** – wie viele Zitate bislang gesammelt wurden\n` +
+                `**/bash hilfe** – Zeigt diese Übersicht`,
+            flags: MessageFlags.Ephemeral,
+        });
     }
 }
 

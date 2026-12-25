@@ -328,7 +328,7 @@ describe('CampHandler', () => {
 
         expect(reply).toHaveBeenCalledOnce();
 
-        const antwort = reply.mock.calls[0][0];
+        const antwort = reply.mock.calls[0][0].content;
 
         expect(antwort).toContain('/camp ressourcen');
         expect(antwort).toContain('/camp hilfe');

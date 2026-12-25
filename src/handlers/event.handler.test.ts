@@ -176,7 +176,7 @@ describe('EventHandler', () => {
 
             await eventHandler.handleHilfe(interaction);
 
-            const reply = interaction.reply.mock.calls[0][0];
+            const reply = interaction.reply.mock.calls[0][0].content;
             expect(reply).toContain('/event countdown');
             // Admin-Aktionen (setzen/entfernen) werden in der Hilfe bewusst nicht mehr gelistet.
             expect(reply).not.toContain('/event setzen');
