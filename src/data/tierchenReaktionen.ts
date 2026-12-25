@@ -1,7 +1,8 @@
 // Reine Daten: eigene Reaktionen je Tierart, Schlüssel ist die `id` aus data/tierchen.ts. Sie wechseln
 // sich mit den allgemeinen Zeilen dort ab. Pro Liste dürfen es beliebig viele sein.
 // Satzteile, die hinter dem Tier stehen ("**Brunhilde** (eine Kellerassel) knabbert ..."). Das Subjekt
-// ist mal der Spitzname, mal "Das Tierchen von X": deshalb kein "er/sie/sein/ihr" fürs Tier.
+// ist mal der Spitzname, mal "Das Tierchen von X", beim Streicheln "Es": deshalb kein "er/sie/sein/ihr"
+// fürs Tier, und das Verb steht vorn.
 export interface Reaktionen {
     futter: string[];
     streicheln: string[];
