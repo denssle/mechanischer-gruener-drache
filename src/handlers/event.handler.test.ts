@@ -2,14 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../services/event.service.js', () => ({
     default: {
-        setEvent: vi.fn(),
-        getEvent: vi.fn(),
-        clearEvent: vi.fn(),
+        getEvents: vi.fn(),
     }
 }));
 
 import eventService from '../services/event.service.js';
-import eventHandler, { parseGermanDateTime, formatRemaining, randomNoEventReply, NO_EVENT_REPLIES } from './event.handler.js';
+import eventHandler, { parseGermanDateTime, formatRemaining, randomNoEventReply, NO_EVENT_REPLIES, baueCountdown, MAX_WEITERE_EVENTS } from './event.handler.js';
 
 describe('parseGermanDateTime', () => {
     it('parst ein gültiges Datum ohne Uhrzeit', () => {
@@ -63,6 +61,53 @@ describe('randomNoEventReply', () => {
     });
 });
 
+describe('baueCountdown', () => {
+    const jetzt = new Date(2026, 11, 21, 12, 0).getTime();
+    const tag = 86400000;
+    const unix = (ts: number) => Math.floor(ts / 1000);
+
+    it('liefert null ohne Events', () => {
+        expect(baueCountdown([], jetzt)).toBeNull();
+    });
+
+    it('zeigt bei einem Event nur den Countdown, ohne "Danach"', () => {
+        const text = baueCountdown([{ id: 'a', timestamp: jetzt + 3 * tag, title: 'LAN-Party' }], jetzt)!;
+        expect(text).toContain('Noch **3 Tage** bis zum nächsten Event – **LAN-Party**!');
+        expect(text).not.toContain('Danach');
+    });
+
+    it('listet weitere Events unter "Danach", das nächste steht im Countdown', () => {
+        const text = baueCountdown([
+            { id: 'a', timestamp: jetzt + tag, title: 'Grillen' },
+            { id: 'b', timestamp: jetzt + 10 * tag, title: 'LAN-Party' },
+            { id: 'c', timestamp: jetzt + 20 * tag },
+        ], jetzt)!;
+        expect(text).toContain('bis zum nächsten Event – **Grillen**!');
+        expect(text).toContain(`Danach:\n- **LAN-Party** – <t:${unix(jetzt + 10 * tag)}:F>`);
+        // Ohne Titel nur der Termin, kein leerer Gedankenstrich
+        expect(text).toContain(`\n- <t:${unix(jetzt + 20 * tag)}:F>`);
+    });
+
+    it('kürzt lange Listen und nennt den Rest nur als Zahl', () => {
+        const events = Array.from({ length: MAX_WEITERE_EVENTS + 3 }, (_, i) =>
+            ({ id: String(i), timestamp: jetzt + (i + 1) * tag, title: `Event ${i}` }));
+        const text = baueCountdown(events, jetzt)!;
+        expect(text).toContain(`Event ${MAX_WEITERE_EVENTS}`);
+        expect(text).not.toContain(`Event ${MAX_WEITERE_EVENTS + 1}**`);
+        expect(text).toContain('…und 2 weitere');
+    });
+
+    it('meldet ein heute schon begonnenes Event und zählt trotzdem zum nächsten herunter', () => {
+        const text = baueCountdown([
+            { id: 'a', timestamp: jetzt - 3600000, title: 'Frühstück' },
+            { id: 'b', timestamp: jetzt + 2 * tag, title: 'Grillen' },
+        ], jetzt)!;
+        expect(text).toMatch(/^\*\*Frühstück\*\* ist da – es ist so weit!/);
+        expect(text).toContain('bis zum nächsten Event – **Grillen**!');
+        expect(text).not.toContain('Danach');
+    });
+});
+
 describe('EventHandler', () => {
     beforeEach(() => {
         vi.resetAllMocks();
@@ -85,7 +130,7 @@ describe('EventHandler', () => {
 
     describe('handleCountdown', () => {
         it('antwortet mit einem spielerischen Fallback wenn kein Event gesetzt ist', async () => {
-            vi.mocked(eventService.getEvent).mockResolvedValue(null);
+            vi.mocked(eventService.getEvents).mockResolvedValue([]);
             const interaction = mockInteraction();
 
             await eventHandler.handleCountdown(interaction);
@@ -95,7 +140,7 @@ describe('EventHandler', () => {
         });
 
         it('zeigt den Countdown für ein zukünftiges Event mit Titel', async () => {
-            vi.mocked(eventService.getEvent).mockResolvedValue({ timestamp: Date.now() + 3 * 86400000, title: 'LAN-Party' });
+            vi.mocked(eventService.getEvents).mockResolvedValue([{ id: 'e', timestamp: Date.now() + 3 * 86400000, title: 'LAN-Party' }]);
             const interaction = mockInteraction();
 
             await eventHandler.handleCountdown(interaction);
@@ -105,7 +150,7 @@ describe('EventHandler', () => {
         });
 
         it('zeigt den Countdown ohne Titel neutral (ohne Gedankenstrich-Teil)', async () => {
-            vi.mocked(eventService.getEvent).mockResolvedValue({ timestamp: Date.now() + 3 * 86400000 });
+            vi.mocked(eventService.getEvents).mockResolvedValue([{ id: 'e', timestamp: Date.now() + 3 * 86400000 }]);
             const interaction = mockInteraction();
 
             await eventHandler.handleCountdown(interaction);
@@ -116,7 +161,7 @@ describe('EventHandler', () => {
         });
 
         it('meldet wenn das Event schon da/vorbei ist', async () => {
-            vi.mocked(eventService.getEvent).mockResolvedValue({ timestamp: Date.now() - 1000, title: 'LAN-Party' });
+            vi.mocked(eventService.getEvents).mockResolvedValue([{ id: 'e', timestamp: Date.now() - 1000, title: 'LAN-Party' }]);
             const interaction = mockInteraction();
 
             await eventHandler.handleCountdown(interaction);
@@ -131,7 +176,7 @@ describe('EventHandler', () => {
 
             await eventHandler.handleHilfe(interaction);
 
-            const reply = interaction.reply.mock.calls[0][0];
+            const reply = interaction.reply.mock.calls[0][0].content;
             expect(reply).toContain('/event countdown');
             // Admin-Aktionen (setzen/entfernen) werden in der Hilfe bewusst nicht mehr gelistet.
             expect(reply).not.toContain('/event setzen');

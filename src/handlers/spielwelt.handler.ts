@@ -1,4 +1,4 @@
-import {ChatInputCommandInteraction} from 'discord.js';
+import {ChatInputCommandInteraction, MessageFlags} from 'discord.js';
 
 // Detail-Hilfe für die drei Spiel-Daten-Befehle. Sie sind flache Commands (kein eigenes
 // `hilfe`-Subcommand möglich, sonst fiele das blanke `/news` weg), deshalb bündelt dieser
@@ -14,7 +14,7 @@ export const SPIELWELT_HELP =
 
 class SpielweltHandler {
     async handleSpielwelt(interaction: ChatInputCommandInteraction) {
-        return interaction.reply(SPIELWELT_HELP);
+        return interaction.reply({content: SPIELWELT_HELP, flags: MessageFlags.Ephemeral});
     }
 }
 

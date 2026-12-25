@@ -27,6 +27,9 @@ const KEYS = {
     angekuendigt: 'PING_PONG:RUECKBLICK_ANGEKUENDIGT',
 };
 
+// Das Protokoll beginnt 2026 (PvP-Start am 11.07., per Import nachgetragen).
+const ERSTES_JAHR = 2026;
+
 const schluessel = (spiel: PingPongSpiel) => KEYS.spiele(new Date(spiel.zeit).getFullYear());
 
 class PingPongSpieleService {
@@ -63,6 +66,16 @@ class PingPongSpieleService {
             }
         }
         return spiele.sort((a, b) => a.zeit - b.zeit);
+    }
+
+    // Alle Spiele seit Beginn des Protokolls, das älteste zuerst. Grundlage der Verlaufs-Erfolge,
+    // gelesen bei jedem Spiel (Ende 2026 rund 3.500 Einträge, gut 600 KB).
+    async getAlleSpiele(jetzt = new Date()): Promise<PingPongSpiel[]> {
+        const spiele: PingPongSpiel[] = [];
+        for (let jahr = ERSTES_JAHR; jahr <= jetzt.getFullYear(); jahr++) {
+            spiele.push(...await this.getSpiele(jahr));
+        }
+        return spiele;
     }
 }
 

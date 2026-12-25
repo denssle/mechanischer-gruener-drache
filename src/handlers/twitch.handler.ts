@@ -1,4 +1,4 @@
-import {ChatInputCommandInteraction, TextChannel} from "discord.js";
+import {ChatInputCommandInteraction, MessageFlags, TextChannel} from "discord.js";
 import twitchUserService from "../services/twitch.user.service.js";
 import twitchService from "../services/twitch.service.js";
 import {StreamOnlineEvent} from "../types/streamOnlineEvent.js";
@@ -92,13 +92,15 @@ class TwitchHandler {
     }
 
     async handleHilfe(interaction: ChatInputCommandInteraction) {
-        return interaction.reply(
-            `**Twitch-Befehle**\n\n` +
-            `**/twitch verknuepfen** – Deinen Twitch-Kanal hinterlegen\n` +
-            `**/twitch entfernen** – Deine Twitch-Verknüpfung entfernen\n` +
-            `**/twitch status** – Deine aktuelle Verknüpfung anzeigen\n` +
-            `**/twitch hilfe** – Zeigt diese Übersicht`
-        );
+        return interaction.reply({
+            content:
+                `**Twitch-Befehle**\n\n` +
+                `**/twitch verknuepfen** – Deinen Twitch-Kanal hinterlegen\n` +
+                `**/twitch entfernen** – Deine Twitch-Verknüpfung entfernen\n` +
+                `**/twitch status** – Deine aktuelle Verknüpfung anzeigen\n` +
+                `**/twitch hilfe** – Zeigt diese Übersicht`,
+            flags: MessageFlags.Ephemeral,
+        });
     }
 
     async handleStreamOnline(twitchUserId: string, event: StreamOnlineEvent) {

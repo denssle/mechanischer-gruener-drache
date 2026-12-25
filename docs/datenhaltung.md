@@ -48,8 +48,9 @@ steht in [Betrieb](betrieb.md); es enthält dieselben Daten und landet in `~/bac
 | `PING_PONG:PECHREKORD_HIGHSCORE` (Sorted Set) | Dieselben Pech-Rekorde ranglistenfähig (Quelle bleibt `PING_PONG:PECHREKORD:<userId>`) | dauerhaft, **nicht** vom Season-Reset betroffen | `/pingpong pechstraehnen` |
 | `PING_PONG:ERFOLGE:<userId>` (Set) | IDs der freigeschalteten Ping-Pong-Erfolge | dauerhaft, **nicht** vom Season-Reset betroffen | Ergebnis-Zeile, `/pingpong erfolge` |
 | `PING_PONG:TAKTIKSIEGE:<userId>` (Set) | Mit welchen Aktionen die Person je ein Taktikduell gewonnen hat | dauerhaft | Erfolg „Taktikfuchs“ |
+| `PING_PONG:SEASONS_100:<userId>` (Set) | Monatsschlüssel der Seasons, in denen die Person 100 Punkte erreicht hat (seit 1.122.0) | dauerhaft, **nicht** vom Season-Reset betroffen | Erfolg „Wiederholungstäter“ |
 | `PING_PONG:RUNDLAUF_OFFEN` (Sorted Set) | Wo offene Rundlauf-Lobbys liegen (`guildId:channelId:messageId`, Score = Eröffnungszeit) – nur IDs, Teilnehmer stehen in der Nachricht | bis Start/Absage der Runde, sonst bis zur nächsten Abfrage nach 7 Tagen oder nachdem die Nachricht gelöscht wurde | `/pingpong rundlaeufe` |
-| `PING_PONG:SPIELE:<jahr>` (Hash) | je Spiel (Feld = Nachrichten-ID): Zeitpunkt, Spielart, User-IDs der Sieger und Verlierer, Satz, bei Ansage wer angesagt hat, bei Taktik die Aktionen – keine Namen, keine Texte | dauerhaft (je Jahr eigener Key), **nicht** vom Season-Reset betroffen | `/pingpong rueckblick` |
+| `PING_PONG:SPIELE:<jahr>` (Hash) | je Spiel (Feld = Nachrichten-ID): Zeitpunkt, Spielart, User-IDs der Sieger und Verlierer, Satz, bei Ansage wer angesagt hat, bei Taktik die Aktionen – keine Namen, keine Texte | dauerhaft (je Jahr eigener Key), **nicht** vom Season-Reset betroffen | `/pingpong rueckblick`, Verlaufs-Erfolge (seit 1.122.0, bei jedem Spiel gelesen) |
 | `PING_PONG:RUECKBLICK_ANGEKUENDIGT` | Jahr des zuletzt angekündigten Jahresrückblicks | bis zum Überschreiben | Doppelpost-Schutz, Nachholen |
 | `PING_PONG:KANAL` | Admin-Konfiguration: Ping-Pong-Kanal (dort posten der Adventskalender und die Ankündigung des Jahresrückblicks) | bis zum Überschreiben/Entfernen | `/config` |
 | `ADVENTSKALENDER:<jahr>:GEPOSTET` (Hash) | je Türchennummer der Zeitpunkt des Posts | dauerhaft (je Jahr eigener Key) | Doppelpost-Schutz, Nachholen/Verlängern |
@@ -65,7 +66,8 @@ steht in [Betrieb](betrieb.md); es enthält dieselben Daten und landet in `~/bac
 | `MEMBER:JOIN_COUNT:<userId>` | Zahl: wie oft die Person dem Server schon beigetreten ist | dauerhaft | Beitritts-Meldung im Audit-Log |
 | `BLAHAJ:TOTAL_EUR` | eine einzige Zahl (Summe aller je erwähnten Euro-Beträge) | dauerhaft | `/blahaj` |
 | `BLAHAJ:STILLE_KANAELE` | Set von Kanal-IDs, in denen der Blåhaj nur still mitrechnet | dauerhaft (bis auf `/config` entfernt) | Blåhaj-Listener, `/config` |
-| `EVENT:NEXT` | Timestamp + optionaler Titel des nächsten Community-Events | bis zum Entfernen über `/config` | `/event countdown` |
+| `EVENT:ALLE` (Hash, Feld = Event-ID) | Timestamp + optionaler Titel je geplantem Community-Event | bis zum Entfernen über `/config`, spätestens am Tag nach dem Termin (beim Lesen gelöscht) | `/event countdown`, `/config`, `/diagnose` |
+| `EVENT:NEXT` | **Alt (bis 1.120.0):** das eine Event von früher, wird beim ersten Lesen nach `EVENT:ALLE` übernommen und gelöscht | – | – |
 | `GREETING:CHANNEL` | Channel-ID des Morgengruß-Kanals | bis zum Überschreiben | Morgengruß-Tradition (gesetzt über `/config`) |
 | `GREETING:LAST_DAY_BY_USER` (Hash userId→Tag) | Tag (YYYY-MM-DD) der zuletzt begrüßten ersten Nachricht **je Person** | bis zum Überschreiben | Doppelgruß-Schutz (jede Person einmal pro Tag). *(Vorgänger `GREETING:LAST_DAY` war ein String-Marker; umbenannt, um die WRONGTYPE-Kollision beim Wechsel auf einen Hash zu vermeiden.)* |
 | `GREETING:EMOJI` (Hash userId→Emoji) | persönliches Morgengruß-Emoji, aus der Chat-Historie gelernt (nur die Emoji-Kennung, keine Nachrichten) | bis zum Überschreiben (Lern-Button auf `/config`) | persönlicher Morgengruß (Zuordnung dort auch einsehbar) |
@@ -81,9 +83,23 @@ steht in [Betrieb](betrieb.md); es enthält dieselben Daten und landet in `~/bac
 | `GEBURTSTAG:DATEN` (Hash userId→Datum) | **Geburtstag**, ausschließlich selbst eingetragen (`/geburtstag setzen`): Tag + Monat, **Jahr nur, wenn die Person es freiwillig angibt** (`TT.MM` bzw. `TT.MM.JJJJ`) | bis `/geburtstag entfernen` | Glückwunsch am Tag, `/geburtstag liste` |
 | `GEBURTSTAG:CHANNEL` | Channel-ID des Geburtstagskanals | bis zum Überschreiben | Glückwunsch-Post (gesetzt über `/config`) |
 | `GEBURTSTAG:LAST_DAY` | Tag (YYYY-MM-DD) der zuletzt geposteten Glückwunsch-Runde | bis zum Überschreiben | Doppelpost-Schutz |
+| `NEUIGKEITEN:CHANNEL` | Channel-ID des Neuigkeiten-Kanals | bis zum Überschreiben oder Entfernen | Ankündigung von Bot-Updates (optional, gesetzt über `/config`) |
+| `NEUIGKEITEN:LETZTE_VERSION` | Bot-Version, bis zu der alles erzählt ist | bis zum Überschreiben | jede Neuigkeit nur einmal |
 | `BASH:ZITATE` (Hash Nummer→JSON) | **Zitat im Wortlaut** samt Discord-ID der zitierten Person, Ersteller-ID, optionalem Kontext/Datum und der Herkunftsnachricht (Kanal- + Nachrichten-ID) | dauerhaft (bis es entfernt wird) | `/bash zitat`, Übersicht auf `/config/bash` |
 | `BASH:NAECHSTE_NUMMER` | Zähler der zuletzt vergebenen Zitat-Nummer | dauerhaft | Nummernvergabe (gelöschte Nummern werden nie neu vergeben) |
 | `RP:SUCHENDE` (Hash userId→Art) | wer aktuell Roleplay sucht und welche Art (`pbp`/`live`/`beides`) – nur User-ID + Art, kein Zeitstempel, kein Inhalt | bis `/rollenspiel beenden` (kein automatisches Ablaufen) | `/rollenspiel suchende` |
+| `TIERCHEN:VERGEBEN` (Hash Art-ID→User-ID) | wem welches Tierchen gehört | dauerhaft | `/tierchen`, jede Art nur einmal |
+| `TIERCHEN:SPITZNAME` (Hash userId→Text) | selbst gewählter Spitzname des Tierchens | bis zum Überschreiben | `/tierchen` |
+| `TIERCHEN:GEFUETTERT` (Hash userId→Zeitpunkt) | letztes Füttern, keine Historie | bis zum Überschreiben | Hunger berechnen |
+| `TIERCHEN:GESTREICHELT` (Hash userId→Zahl) | wie oft das Tierchen gestreichelt wurde | dauerhaft | `/tierchen anzeigen` |
+| `TIERCHEN:FUETTER_ZAHL` (Hash userId→Zahl) | wie oft jemand das eigene Tierchen gefüttert hat (die Vergabe zählt nicht) | dauerhaft, ab 1.124.0 | spätere Erfolge |
+| `TIERCHEN:STREICHEL_ZAHL` (Hash userId→Zahl) | wie oft jemand gestreichelt hat (gezählte, also höchstens einmal pro Stunde und Tier) | dauerhaft, ab 1.124.0 | spätere Erfolge |
+| `TIERCHEN:GESTREICHELTE:<userId>` (Set) | wessen Tierchen die Person schon gestreichelt hat (User-IDs, das eigene inklusive) | dauerhaft, ab 1.124.0 | spätere Erfolge („50 fremde Tiere“) |
+| `TIERCHEN:PROTOKOLL:<jahr>` (Liste) | je Ereignis Zeitpunkt, Aktion (gefunden, gefüttert, zurückgelockt, satt, gestreichelt, getauft), wer geklickt hat, wessen Tier, beim Finden die Art – **keine** Namen, **keine** Spitznamen | dauerhaft (je Jahr eigener Key), ab 1.124.0 | späterer Jahresrückblick |
+| `TIERCHEN:ADOPTIERT` (Hash userId→Zeitpunkt) | wann das Tierchen zugelaufen ist | dauerhaft, wird nie überschrieben | Alter und Adoptionstag auf der Karte |
+| `TIERCHEN:SUCHE:<userId>` | Marker, dass die Person gerade ein Tierchen sucht | 10 Sekunden (TTL) | Schutz gegen doppelte Vergabe |
+| `TIERCHEN:SATT_GEMERKT:<userId>` | Marker, dass ein satter Fütterversuch schon im Protokoll steht | 1 Stunde (TTL) | Protokoll nicht per Dauerklick aufblähen |
+| `TIERCHEN:GESTREICHELT_VON:<besitzerId>:<userId>` | Marker, dass diese Person dieses Tierchen gerade gestreichelt hat | 1 Stunde (TTL) | Streichelzahl nicht per Dauerklick hochtreiben |
 
 ## Geburtstage (seit 2026-07-29)
 

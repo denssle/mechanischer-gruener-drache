@@ -9,7 +9,7 @@ const twitch = vi.hoisted(() => ({ listStreamOnlineSubscriptions: vi.fn() }));
 const sport = vi.hoisted(() => ({ getAnnouncementChannel: vi.fn() }));
 const logging = vi.hoisted(() => ({ getLogChannel: vi.fn() }));
 const greeting = vi.hoisted(() => ({ getChannel: vi.fn() }));
-const event = vi.hoisted(() => ({ getEvent: vi.fn() }));
+const event = vi.hoisted(() => ({ getEvents: vi.fn() }));
 const character = vi.hoisted(() => ({ getAllLinks: vi.fn(), getRoster: vi.fn() }));
 const oauth = vi.hoisted(() => ({ oauthConfigured: vi.fn() }));
 const geburtstag = vi.hoisted(() => ({ getChannel: vi.fn(async () => null) }));
@@ -37,6 +37,7 @@ vi.mock('../services/geburtstag.service.js', () => ({ default: geburtstag }));
 vi.mock('../services/drachen.service.js', () => ({ default: drachen }));
 vi.mock('../services/rollenhinweis.service.js', () => ({ default: rollenhinweis }));
 vi.mock('../services/fehlerMeldung.service.js', () => ({ default: { getChannel: vi.fn(async () => null) } }));
+vi.mock('../services/neuigkeiten.service.js', () => ({ default: { getChannel: vi.fn(async () => null) } }));
 vi.mock('../services/event.service.js', () => ({ default: event }));
 vi.mock('../services/pingPong.service.js', () => ({ default: pingPong }));
 vi.mock('../services/discordOAuth.service.js', () => oauth);
@@ -123,7 +124,7 @@ describe('DiagnoseHandler', () => {
         sport.getAnnouncementChannel.mockResolvedValue(null);
         logging.getLogChannel.mockResolvedValue(null);
         greeting.getChannel.mockResolvedValue(null);
-        event.getEvent.mockResolvedValue(null);
+        event.getEvents.mockResolvedValue([]);
         character.getAllLinks.mockResolvedValue([]);
         character.getRoster.mockResolvedValue([]);
         channelsFetch.mockResolvedValue({ id: 'ok' });
@@ -331,6 +332,14 @@ describe('DiagnoseHandler', () => {
             expect(report(interaction)).toContain('Ping-Pong-Kanal (Adventskalender, Jahresrückblick): ℹ️ nicht gesetzt (optional)');
         });
 
+        it('nennt einen fehlenden Neuigkeiten-Kanal als optional', async () => {
+            const interaction = makeInteraction();
+
+            await diagnoseHandler.handleDiagnose(interaction);
+
+            expect(report(interaction)).toContain('Neuigkeiten-Kanal: ℹ️ nicht gesetzt (optional)');
+        });
+
         it('meldet eine fehlende Champion-Rolle als ❌', async () => {
             const interaction = makeInteraction();
 
@@ -488,7 +497,7 @@ describe('DiagnoseHandler', () => {
         sport.getAnnouncementChannel.mockResolvedValue('sport-1');
         logging.getLogChannel.mockResolvedValue('log-1');
         greeting.getChannel.mockResolvedValue('greet-1');
-        event.getEvent.mockResolvedValue({ timestamp: 1_800_000_000_000 });
+        event.getEvents.mockResolvedValue([{ id: 'a', timestamp: 1_800_000_000_000 }, { id: 'b', timestamp: 1_900_000_000_000 }]);
         twitchUser.getAllLinks.mockResolvedValue([{ twitchUserId: 'twitch-1', twitchDisplayName: 'Streamer', discordUserId: 'd-1' }]);
         twitch.listStreamOnlineSubscriptions.mockResolvedValue([
             { id: 's1', status: 'enabled', condition: { broadcaster_user_id: 'twitch-1' } },
@@ -502,7 +511,7 @@ describe('DiagnoseHandler', () => {
         expect(text).toContain('Benachrichtigungsrolle: ✅ <@&role-1>');
         expect(text).toContain('Sport-Ankündigungskanal: ✅ <#sport-1>');
         expect(text).toContain('Morgengruß-Kanal: ✅ <#greet-1>');
-        expect(text).toContain('Event: ✅');
+        expect(text).toContain('Events: ✅ 2 geplant, nächstes <t:1800000000:F>');
         expect(text).toContain('**Streamer** (<@d-1>)');
         expect(text).not.toContain('Nicht alle Subscriptions');
     });

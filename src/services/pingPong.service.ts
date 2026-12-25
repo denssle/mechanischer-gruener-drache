@@ -60,7 +60,15 @@ const KEYS = {
     erfolge: (userId: string) => `PING_PONG:ERFOLGE:${userId}`,
     // Set je Person: mit welchen Aktionen sie je ein Taktikduell gewonnen hat (für "Taktikfuchs").
     taktikSiege: (userId: string) => `PING_PONG:TAKTIKSIEGE:${userId}`,
+    // Set je Person: die Seasons (Monatsschlüssel), in denen sie 100 Punkte erreicht hat (für
+    // "Wiederholungstäter"). Punktestände stehen nicht im Spielprotokoll, deshalb ein eigenes Set.
+    seasonsUeber100: (userId: string) => `PING_PONG:SEASONS_100:${userId}`,
 };
+
+// Die Warteschlange (warteschlange.service) für alles, was Punkte liest und zurückschreibt: die Auswertung
+// aller Spielarten (spieleEinmal), schreibeGut und der Season-Reset. Der Score wird gelesen, verrechnet
+// und gesetzt (Untergrenze 0, Adventsregeln), zwei gleichzeitige Buchungen verlören sonst eine.
+export const PUNKTE_SCHLANGE = 'pingpong-punkte';
 
 class PingPongService {
     async getLastSeason(): Promise<string | null> {
@@ -168,6 +176,12 @@ class PingPongService {
     async merkeTaktikSieg(userId: string, aktion: string): Promise<string[]> {
         await redisService.addToSet(KEYS.taktikSiege(userId), aktion);
         return redisService.getSetMembers(KEYS.taktikSiege(userId));
+    }
+
+    // Merkt sich eine Season mit 100 Punkten und liefert, wie viele es damit insgesamt sind.
+    async merkeSeasonUeber100(userId: string, season: string): Promise<number> {
+        await redisService.addToSet(KEYS.seasonsUeber100(userId), season);
+        return (await redisService.getSetMembers(KEYS.seasonsUeber100(userId))).length;
     }
 }
 

@@ -310,7 +310,7 @@ describe('CharacterHandler', () => {
 
         await characterHandler.handleHilfe(interaction);
 
-        expect(interaction.reply).toHaveBeenCalledWith(CHARAKTER_HELP);
+        expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({content: CHARAKTER_HELP}));
         expect(CHARAKTER_HELP).toContain('/charakter verknuepfen');
         expect(CHARAKTER_HELP).toContain('/charakter anzeigen');
         expect(CHARAKTER_HELP).toContain('/charakter entfernen');

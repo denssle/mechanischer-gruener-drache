@@ -41,11 +41,14 @@ vi.mock('../services/drachen.service.js', () => ({
 vi.mock('../services/fehlerMeldung.service.js', () => ({
     default: {getChannel: vi.fn(async () => null), setChannel: vi.fn()}
 }));
+vi.mock('../services/neuigkeiten.service.js', () => ({
+    default: {getChannel: vi.fn(async () => null), setChannel: vi.fn(), removeChannel: vi.fn()}
+}));
 vi.mock('../services/rollenhinweis.service.js', () => ({
     default: {getChannel: vi.fn(async () => null), setChannel: vi.fn(), getRollenKanal: vi.fn(async () => null), setRollenKanal: vi.fn(), getWillkommensKanal: vi.fn(async () => null), setWillkommensKanal: vi.fn(), removeWillkommensKanal: vi.fn(), getHauptrolle: vi.fn(async () => null), setHauptrolle: vi.fn(), removeHauptrolle: vi.fn()}
 }));
 vi.mock('../services/event.service.js', () => ({
-    default: {getEvent: vi.fn(), setEvent: vi.fn(), clearEvent: vi.fn()}
+    default: {getEvents: vi.fn(), addEvent: vi.fn(), removeEvent: vi.fn()}
 }));
 vi.mock('../services/bash.service.js', async (original) => ({
     // parseIsoDatum bleibt echt: speichereBashZitat soll gegen die tatsächliche Datumsprüfung
@@ -91,7 +94,7 @@ import {
     holeStilleBlahajKanaele,
     holeStillbareKanaele,
     istStillbarerKanal,
-    holeEventFelder,
+    holeEvents,
     holeLegacyKilometer,
     holeMeilensteine,
     holeMitglieder,
@@ -109,7 +112,7 @@ import {
     istKanalFeld,
     ladeKanalFelder,
     setzeLegacyKilometer,
-    speichereEventDaten,
+    fuegeEventHinzu,
     speichereKanal,
     speichereKilometer,
     speichereMorgengrussEmoji,
@@ -192,7 +195,7 @@ describe('config.settings – Kanal-Felder (bearbeiten)', () => {
         (client.channels.fetch as any).mockResolvedValue({name: 'irgendwas'});
 
         const felder = await ladeKanalFelder();
-        expect(felder.map(f => f.schluessel)).toEqual(['protokoll', 'fehler-kanal', 'twitch-kanal', 'sport-kanal', 'morgengruss-kanal', 'geburtstag-kanal', 'spielwelt-kanal', 'rollenhinweis-kanal', 'rollenhinweis-rollenkanal', 'rollenhinweis-willkommen', 'pingpong-kanal']);
+        expect(felder.map(f => f.schluessel)).toEqual(['protokoll', 'fehler-kanal', 'twitch-kanal', 'sport-kanal', 'morgengruss-kanal', 'geburtstag-kanal', 'spielwelt-kanal', 'rollenhinweis-kanal', 'rollenhinweis-rollenkanal', 'rollenhinweis-willkommen', 'pingpong-kanal', 'neuigkeiten-kanal']);
         expect(felder.find(f => f.schluessel === 'protokoll')!.aktuelleId).toBe('log-1');
         expect(felder.find(f => f.schluessel === 'sport-kanal')!.aktuelleId).toBe('sport-1');
         expect(felder.find(f => f.schluessel === 'twitch-kanal')!.aktuelleId).toBeNull();
@@ -323,30 +326,35 @@ describe('config.settings – Twitch-Rolle (bearbeiten)', () => {
     });
 });
 
-describe('config.settings – Event (bearbeiten)', () => {
+describe('config.settings – Events (bearbeiten)', () => {
     beforeEach(() => {
         vi.clearAllMocks();
     });
 
-    it('holeEventFelder liefert leere Felder, wenn kein Event gesetzt ist', async () => {
-        (eventService.getEvent as any).mockResolvedValue(null);
-        expect(await holeEventFelder()).toEqual({datum: '', uhrzeit: '', titel: ''});
+    it('holeEvents liefert eine leere Liste, wenn kein Event geplant ist', async () => {
+        (eventService.getEvents as any).mockResolvedValue([]);
+        expect(await holeEvents()).toEqual([]);
     });
 
-    it('holeEventFelder wandelt einen Timestamp in native Datums-/Zeit-Felder', async () => {
-        // Lokale Zeit (Host/Test = Europe/Berlin): 24.12.2026 18:30
-        const ts = new Date(2026, 11, 24, 18, 30).getTime();
-        (eventService.getEvent as any).mockResolvedValue({timestamp: ts, title: 'Weihnachtstreffen'});
+    it('holeEvents formatiert Datum und Uhrzeit lokal, Mitternacht ohne Uhrzeit', async () => {
+        // Lokale Zeit (Host/Test = Europe/Berlin)
+        (eventService.getEvents as any).mockResolvedValue([
+            {id: 'a', timestamp: new Date(2026, 11, 24, 18, 30).getTime(), title: 'Weihnachtstreffen'},
+            {id: 'b', timestamp: new Date(2027, 0, 5).getTime()},
+        ]);
 
-        expect(await holeEventFelder()).toEqual({datum: '2026-12-24', uhrzeit: '18:30', titel: 'Weihnachtstreffen'});
+        expect(await holeEvents()).toEqual([
+            {id: 'a', datum: '24.12.2026', uhrzeit: '18:30', titel: 'Weihnachtstreffen'},
+            {id: 'b', datum: '05.01.2027', uhrzeit: '', titel: ''},
+        ]);
     });
 
-    it('speichereEventDaten und entferneEvent reichen an den Service durch', async () => {
-        await speichereEventDaten(123, 'Titel');
-        expect(eventService.setEvent).toHaveBeenCalledWith(123, 'Titel');
+    it('fuegeEventHinzu und entferneEvent reichen an den Service durch', async () => {
+        await fuegeEventHinzu(123, 'Titel');
+        expect(eventService.addEvent).toHaveBeenCalledWith(123, 'Titel');
 
-        await entferneEvent();
-        expect(eventService.clearEvent).toHaveBeenCalledTimes(1);
+        await entferneEvent('a');
+        expect(eventService.removeEvent).toHaveBeenCalledWith('a');
     });
 });
 

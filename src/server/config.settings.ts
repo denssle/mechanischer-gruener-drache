@@ -11,6 +11,7 @@ import geburtstagService from '../services/geburtstag.service.js';
 import drachenService from '../services/drachen.service.js';
 import rollenhinweisService from '../services/rollenhinweis.service.js';
 import fehlerMeldungService from '../services/fehlerMeldung.service.js';
+import neuigkeitenService from '../services/neuigkeiten.service.js';
 import eventService from '../services/event.service.js';
 import pingPongService from '../services/pingPong.service.js';
 import bashService, {BashAenderung, parseIsoDatum} from '../services/bash.service.js';
@@ -160,6 +161,12 @@ const KANAL_SERVICES: Record<string, KanalService> = {
         speichere: (id) => pingPongService.setKanal(id),
         entferne: () => pingPongService.removeKanal(),
     },
+    'neuigkeiten-kanal': {
+        label: 'Neuigkeiten-Kanal',
+        lade: () => neuigkeitenService.getChannel(),
+        speichere: (id) => neuigkeitenService.setChannel(id),
+        entferne: () => neuigkeitenService.removeChannel(),
+    },
 };
 
 export interface KanalFeld {
@@ -296,9 +303,11 @@ export async function speichereRolle(schluessel: string, rolleId: string | null)
     await ROLLEN_SERVICES[schluessel].speichere(rolleId);
 }
 
-export interface EventFelder {
-    datum: string;   // YYYY-MM-DD (für <input type="date">) oder '' wenn kein Event gesetzt
-    uhrzeit: string; // HH:MM (für <input type="time">) oder ''
+// Ein Event, wie die Config-Seite es zeigt: Datum/Uhrzeit schon lokal formatiert (Host = Europe/Berlin).
+export interface EventEintrag {
+    id: string;
+    datum: string;   // TT.MM.JJJJ
+    uhrzeit: string; // HH:MM, '' bei Mitternacht (Formular: "ohne Uhrzeit wird Mitternacht angenommen")
     titel: string;
 }
 
@@ -306,27 +315,27 @@ function pad2(n: number): string {
     return String(n).padStart(2, '0');
 }
 
-// Aktueller Event-Stand als Formularfelder (rohe Werte für die native date/time-Vorauswahl).
-// Timestamp → lokale Datum/Zeit-Strings (Host läuft auf Europe/Berlin).
-export async function holeEventFelder(): Promise<EventFelder> {
-    const event = await eventService.getEvent();
-    if (!event) {
-        return {datum: '', uhrzeit: '', titel: ''};
-    }
-    const d = new Date(event.timestamp);
-    return {
-        datum: `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`,
-        uhrzeit: `${pad2(d.getHours())}:${pad2(d.getMinutes())}`,
-        titel: event.title ?? '',
-    };
+// Alle Events ab heute, aufsteigend - getEvents räumt Vergangenes dabei schon weg.
+export async function holeEvents(): Promise<EventEintrag[]> {
+    const events = await eventService.getEvents();
+    return events.map(event => {
+        const d = new Date(event.timestamp);
+        const mitternacht = d.getHours() === 0 && d.getMinutes() === 0;
+        return {
+            id: event.id,
+            datum: `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()}`,
+            uhrzeit: mitternacht ? '' : `${pad2(d.getHours())}:${pad2(d.getMinutes())}`,
+            titel: event.title ?? '',
+        };
+    });
 }
 
-export async function speichereEventDaten(timestamp: number, titel: string | undefined): Promise<void> {
-    await eventService.setEvent(timestamp, titel);
+export async function fuegeEventHinzu(timestamp: number, titel: string | undefined): Promise<void> {
+    await eventService.addEvent(timestamp, titel);
 }
 
-export async function entferneEvent(): Promise<void> {
-    await eventService.clearEvent();
+export async function entferneEvent(id: string): Promise<void> {
+    await eventService.removeEvent(id);
 }
 
 export interface MitgliedOption {

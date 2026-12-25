@@ -9,6 +9,7 @@ import geburtstagService from '../services/geburtstag.service.js';
 import drachenService from '../services/drachen.service.js';
 import rollenhinweisService from '../services/rollenhinweis.service.js';
 import {hatEigeneRolle} from '../services/rollen.service.js';
+import neuigkeitenService from '../services/neuigkeiten.service.js';
 import fehlerMeldungService from '../services/fehlerMeldung.service.js';
 import eventService from '../services/event.service.js';
 import characterService, {CharacterLink, findInRoster} from '../services/character.service.js';
@@ -18,28 +19,11 @@ import {oauthConfigured} from '../services/discordOAuth.service.js';
 import {sessionConfigured} from '../server/config.session.js';
 import {holePersistenz} from '../services/gesundheit.service.js';
 import config from '../../config.json' with {type: 'json'};
+import {teileInNachrichten} from '../services/nachricht.service.js';
 
 // Adresse der Verwaltungsseite. Optionales Config-Feld per Cast (Muster twitch.service.ts), Default
 // wie in config.router.ts.
 const CONFIG_URL = `${(config as {CONFIG_BASE_URL?: string}).CONFIG_BASE_URL ?? 'http://localhost:3000'}/config`;
-
-const MAX_NACHRICHT = 1900;
-
-// Bei vielen Verknüpfungen reißt der Bericht das 2000-Zeichen-Limit. Geteilt wird an Zeilengrenzen und
-// nicht gekürzt: die Warnungen stehen oft am Ende, gerade die dürfen nicht wegfallen.
-export function teileInNachrichten(zeilen: string[]): string[] {
-    const nachrichten: string[] = [];
-    let aktuell = '';
-    for (const zeile of zeilen) {
-        if (aktuell && aktuell.length + zeile.length + 1 > MAX_NACHRICHT) {
-            nachrichten.push(aktuell);
-            aktuell = zeile;
-        } else {
-            aktuell = aktuell ? `${aktuell}\n${zeile}` : zeile;
-        }
-    }
-    return [...nachrichten, aktuell];
-}
 
 const TAG_MS = 24 * 60 * 60 * 1000;
 
@@ -134,12 +118,14 @@ class DiagnoseHandler {
         )}`);
         const fehlerKanal = await fehlerMeldungService.getChannel();
         lines.push(`Kanal für Bot-Fehler: ${fehlerKanal ? await this.pruefeKanal(fehlerKanal) : 'ℹ️ nicht gesetzt (optional)'}`);
+        const neuigkeitenKanal = await neuigkeitenService.getChannel();
+        lines.push(`Neuigkeiten-Kanal: ${neuigkeitenKanal ? await this.pruefeKanal(neuigkeitenKanal) : 'ℹ️ nicht gesetzt (optional)'}`);
         lines.push(`Audit-Log-Zugriff: ${this.pruefeAuditLogRecht()}`);
 
-        const event = await eventService.getEvent();
-        lines.push(event
-            ? `Event: ✅ gesetzt für <t:${Math.floor(event.timestamp / 1000)}:F>`
-            : 'Event: ℹ️ kein Event gesetzt (optional)');
+        const events = await eventService.getEvents();
+        lines.push(events.length > 0
+            ? `Events: ✅ ${events.length} geplant, nächstes <t:${Math.floor(events[0].timestamp / 1000)}:F>`
+            : 'Events: ℹ️ kein Event gesetzt (optional)');
 
         lines.push('\n**Mitglieder ohne Rolle**');
         await this.pruefeMitglieder(lines);

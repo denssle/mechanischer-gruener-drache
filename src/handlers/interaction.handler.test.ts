@@ -30,6 +30,13 @@ vi.mock('./pingPong.handler.js', () => ({
     }
 }));
 
+vi.mock('./tierchen.handler.js', () => ({
+    default: {
+        handleButton: vi.fn(),
+        handleModal: vi.fn(),
+    }
+}));
+
 vi.mock('../services/verspaetung.service.js', () => ({
     beschreibeVerspaetung: vi.fn(() => null),
     interaktionsKennung: vi.fn(() => 'kennung'),
@@ -47,6 +54,7 @@ import client from '../client.js';
 import bashHandler from './bash.handler.js';
 import buttonRoleHandler from './buttonRole.handler.js';
 import pingPongHandler from './pingPong.handler.js';
+import tierchenHandler from './tierchen.handler.js';
 import tippService, { kommtTippInFrage } from '../services/tipp.service.js';
 import { beschreibeVerspaetung } from '../services/verspaetung.service.js';
 import { handleInteractionCreate, meldeFehler, zeigeGelegentlichEinenTipp } from './interaction.handler.js';
@@ -100,6 +108,18 @@ describe('interaction.handler', () => {
             expect(pingPongHandler.handleTaktikButton).toHaveBeenCalledWith(interaction);
             expect(pingPongHandler.handleRundlaufButton).toHaveBeenCalledWith(interaction);
             expect(pingPongHandler.handleDoppelButton).toHaveBeenCalledWith(interaction);
+            expect(tierchenHandler.handleButton).toHaveBeenCalledWith(interaction);
+        });
+
+        it('meldet einen Fehler im Tierchen-Button der klickenden Person', async () => {
+            const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+            vi.mocked(tierchenHandler.handleButton).mockRejectedValueOnce(new Error('Redis weg'));
+            const interaction = {...buttonInteraction(), deferred: false, replied: false, reply: vi.fn()};
+
+            await handleInteractionCreate(interaction);
+
+            expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({flags: MessageFlags.Ephemeral}));
+            error.mockRestore();
         });
 
         it('meldet eine verspätete Interaction als Warnung und verteilt sie trotzdem', async () => {
@@ -156,7 +176,7 @@ describe('interaction.handler', () => {
         });
 
         // Modal-Rückläufe gehen wie die Buttons an den Handler, der sein customId-Prefix selbst prüft.
-        it('reicht Modal-Rückläufe an den Bash-Handler weiter', async () => {
+        it('reicht Modal-Rückläufe an Bash- und Tierchen-Handler weiter', async () => {
             const interaction = {
                 isButton: () => false,
                 isModalSubmit: () => true,
@@ -167,6 +187,7 @@ describe('interaction.handler', () => {
             await handleInteractionCreate(interaction);
 
             expect(bashHandler.handleModal).toHaveBeenCalledWith(interaction);
+            expect(tierchenHandler.handleModal).toHaveBeenCalledWith(interaction);
         });
 
         it('führt Kontextmenü-Befehle aus der eigenen Collection aus', async () => {

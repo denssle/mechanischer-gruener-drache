@@ -62,12 +62,14 @@ class CampHandler {
     async handleHilfe(
         interaction: ChatInputCommandInteraction
     ): Promise<void> {
-        await interaction.reply(
-            `**Camp-Hilfe**\n\n` +
-            `\`/camp ressourcen\` – zeigt die aktuellen und insgesamt gesammelten Camp-Ressourcen sowie die nächste Stufe\n` +
-            `\`/camp hilfe\` – zeigt diese Hilfe\n` +
-            `\`/camp starten\` – startet das Camp (nur für Administratoren)\n`
-        );
+        await interaction.reply({
+            content:
+                `**Camp-Hilfe**\n\n` +
+                `\`/camp ressourcen\` – zeigt die aktuellen und insgesamt gesammelten Camp-Ressourcen sowie die nächste Stufe\n` +
+                `\`/camp hilfe\` – zeigt diese Hilfe\n` +
+                `\`/camp starten\` – startet das Camp (nur für Administratoren)\n`,
+            flags: MessageFlags.Ephemeral,
+        });
     }
 
     async handleStarten(

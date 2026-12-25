@@ -61,6 +61,23 @@ describe.skipIf(!process.env.REDIS_INTEGRATION)('redisService gegen echtes Redis
         expect(await redisService.setIfAbsent(k, '1', 60)).toBe(false);
     });
 
+    // Daran hängt, dass jedes Tierchen nur einmal vergeben wird.
+    it('setHashFieldIfAbsent gewinnt nur beim ersten Mal und überschreibt nichts', async () => {
+        const k = key('hash-nx');
+
+        expect(await redisService.getHashField(k, 'assel')).toBeNull();
+        expect(await redisService.setHashFieldIfAbsent(k, 'assel', 'a')).toBe(true);
+        expect(await redisService.setHashFieldIfAbsent(k, 'assel', 'b')).toBe(false);
+        expect(await redisService.getHashField(k, 'assel')).toBe('a');
+    });
+
+    it('incrementHashField zählt ab 1 hoch', async () => {
+        const k = key('hash-zaehler');
+
+        expect(await redisService.incrementHashField(k, 'assel')).toBe(1);
+        expect(await redisService.incrementHashField(k, 'assel')).toBe(2);
+    });
+
     // Die falsche Annahme hier hat /pingpong rundlaeufe die neuesten Runden gekostet.
     it('getSortedSetAll liefert aufsteigend, getSortedSet die Top 10 absteigend', async () => {
         const k = key('rangliste');

@@ -1,0 +1,494 @@
+import {describe, it, expect, vi, beforeEach} from 'vitest';
+import {MessageFlags} from 'discord.js';
+
+vi.mock('../services/tierchen.service.js', () => ({
+    default: {suche: vi.fn(), getTierchen: vi.fn(), setSpitzname: vi.fn(), fuettere: vi.fn(), streichle: vi.fn(), alleTierchen: vi.fn(), merkeSatt: vi.fn(), fuettereWennNoetig: vi.fn()}
+}));
+vi.mock('../services/anzeigename.service.js', () => ({
+    holeAnzeigenamen: vi.fn(async (_guild: unknown, ids: string[]) => new Map(ids.map(id => [id, `Name-${id}`])))
+}));
+
+import tierchenService from '../services/tierchen.service.js';
+import tierchenHandler, {adoptionsjahre, alterszeile, buttonId, fundZeile, MODAL_PREFIX, streichelSatz, tageDabei} from './tierchen.handler.js';
+import {FUND_ZEILEN, FUTTER_ZEILEN, SATT_ZEILEN, STREICHEL_ZEILEN, TAUF_ZEILEN, TIERCHEN_ARTEN, WALD_ZEILEN} from '../data/tierchen.js';
+import {TIERCHEN_REAKTIONEN} from '../data/tierchenReaktionen.js';
+
+const ASSEL = {art: {id: 'kellerassel', name: 'eine leicht feuchte Kellerassel'}, spitzname: null, zustand: 'zufrieden', gestreichelt: 0, adoptiertAm: null} as const;
+
+const slash = ({person, zeigen, privat}: {person?: string; zeigen?: boolean; privat?: boolean} = {}) => ({
+    user: {id: 'ich'},
+    guild: {},
+    options: {
+        getUser: vi.fn().mockReturnValue(person ? {id: person} : null),
+        getBoolean: vi.fn((name: string) => (name === 'privat' ? privat : zeigen) ?? null),
+    },
+    reply: vi.fn(),
+    deferReply: vi.fn(),
+    editReply: vi.fn(),
+    followUp: vi.fn(),
+} as any);
+
+const klick = (aktion: Parameters<typeof buttonId>[0], besitzerId = 'ich', von = 'ich') => ({
+    customId: buttonId(aktion, besitzerId),
+    user: {id: von},
+    guild: {},
+    reply: vi.fn(),
+    update: vi.fn(),
+    deferUpdate: vi.fn(),
+    editReply: vi.fn(),
+    followUp: vi.fn(),
+    showModal: vi.fn(),
+} as any);
+
+const modal = (spitzname: string, besitzerId = 'ich', {ausNachricht = true} = {}) => ({
+    customId: `${MODAL_PREFIX}${besitzerId}`,
+    user: {id: 'ich'},
+    guild: {},
+    fields: {getTextInputValue: vi.fn().mockReturnValue(spitzname)},
+    isFromMessage: () => ausNachricht,
+    reply: vi.fn(),
+    update: vi.fn(),
+    deferUpdate: vi.fn(),
+    deferReply: vi.fn(),
+    editReply: vi.fn(),
+} as any);
+
+const erste = (fn: any) => fn.mock.calls[0][0];
+const buttonIds = (antwort: any) => antwort.components.flatMap((row: any) => row.toJSON().components.map((b: any) => b.custom_id));
+
+describe('TierchenHandler', () => {
+    beforeEach(() => {
+        vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL});
+        vi.mocked(tierchenService.streichle).mockResolvedValue(true);
+        // Wie der echte Service: nachsehen, dann je nach Zustand füttern.
+        vi.mocked(tierchenService.fuettereWennNoetig).mockImplementation(async (userId: string) => {
+            const tierchen = await tierchenService.getTierchen(userId);
+            if (!tierchen) return null;
+            return {tierchen, ergebnis: tierchen.zustand === 'satt' ? 'satt' : tierchen.zustand === 'wald' ? 'zurueckgelockt' : 'gefuettert'};
+        });
+    });
+
+    describe('anzeigen', () => {
+        it('zeigt die Karte mit Spitzname, Zuhause, Zustand, Streicheleinheiten und den drei Buttons', async () => {
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, spitzname: 'Brunhilde', zustand: 'hungrig', gestreichelt: 7});
+            const interaction = slash({person: 'du'});
+
+            await tierchenHandler.handleAnzeigen(interaction);
+
+            const antwort = erste(interaction.editReply);
+            expect(antwort.content).toBe(
+                '**Brunhilde** (eine leicht feuchte Kellerassel)\nZuhause bei: Name-du\nHat Hunger und schmollt ein bisschen.\nBisher 7-mal gestreichelt.');
+            expect(buttonIds(antwort)).toEqual(['tierchen:fuettern:du', 'tierchen:streicheln:du', 'tierchen:taufen:du']);
+            expect(antwort.allowedMentions).toEqual({parse: []});
+        });
+
+        it('zeigt die Karte standardmäßig allen, damit man sein Tierchen herumzeigen kann', async () => {
+            const interaction = slash();
+
+            await tierchenHandler.handleAnzeigen(interaction);
+
+            expect(erste(interaction.deferReply).flags).toBeUndefined();
+            expect(erste(interaction.editReply).allowedMentions).toEqual({parse: []});
+        });
+
+        it('zeigt die Karte mit privat nur der Person selbst, mit allen Buttons', async () => {
+            const interaction = slash({privat: true});
+
+            await tierchenHandler.handleAnzeigen(interaction);
+
+            expect(erste(interaction.deferReply).flags).toBe(MessageFlags.Ephemeral);
+            expect(buttonIds(erste(interaction.editReply))).toEqual(['tierchen:fuettern:ich', 'tierchen:streicheln:ich', 'tierchen:taufen:ich']);
+        });
+
+        it('bietet ohne eigenes Tier nur dir den Button zum Finden an', async () => {
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue(null);
+            const interaction = slash();
+
+            await tierchenHandler.handleAnzeigen(interaction);
+
+            expect(erste(interaction.reply).flags).toBe(MessageFlags.Ephemeral);
+            expect(buttonIds(erste(interaction.reply))).toEqual(['tierchen:finden:ich']);
+        });
+
+        it('meldet, wenn die gewählte Person kein Tier hat', async () => {
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue(null);
+            const interaction = slash({person: 'du'});
+
+            await tierchenHandler.handleAnzeigen(interaction);
+
+            expect(erste(interaction.reply)).toEqual({content: 'Diese Person hat noch kein Tierchen.', flags: MessageFlags.Ephemeral});
+        });
+    });
+
+    describe('alle', () => {
+        const tier = (userId: string, nummer: number, spitzname: string | null = null) => ({userId, art: TIERCHEN_ARTEN[nummer], spitzname});
+
+        it('listet alle nach Namen sortiert, ohne Ping und nur für dich', async () => {
+            vi.mocked(tierchenService.alleTierchen).mockResolvedValue([tier('zora', 0), tier('anna', 1, '**Brunhilde**')]);
+            const interaction = slash();
+
+            await tierchenHandler.handleAlle(interaction);
+
+            expect(erste(interaction.deferReply)).toEqual({flags: MessageFlags.Ephemeral});
+            const antwort = erste(interaction.editReply);
+            expect(antwort.allowedMentions).toEqual({parse: []});
+            expect(antwort.content.split('\n')).toEqual([
+                `**Die Tierchen vom Server** (2 von ${TIERCHEN_ARTEN.length} haben ein Zuhause)`,
+                `**Name-anna**: \\*\\*Brunhilde\\*\\* (${TIERCHEN_ARTEN[1].name})`,
+                `**Name-zora**: ${TIERCHEN_ARTEN[0].name}`,
+            ]);
+        });
+
+        it('postet mit zeigen für alle', async () => {
+            vi.mocked(tierchenService.alleTierchen).mockResolvedValue([tier('anna', 0)]);
+            const interaction = slash({zeigen: true});
+
+            await tierchenHandler.handleAlle(interaction);
+
+            expect(erste(interaction.deferReply)).toEqual({flags: undefined});
+        });
+
+        it('verteilt eine lange Liste auf mehrere Nachrichten, ohne jemanden wegzulassen', async () => {
+            vi.mocked(tierchenService.alleTierchen).mockResolvedValue(TIERCHEN_ARTEN.slice(0, 250).map((_, i) => tier(`u${String(i).padStart(3, '0')}`, i)));
+            const interaction = slash();
+
+            await tierchenHandler.handleAlle(interaction);
+
+            const nachrichten = [erste(interaction.editReply).content, ...interaction.followUp.mock.calls.map((c: any) => c[0].content)];
+            expect(nachrichten.length).toBeGreaterThan(1);
+            expect(nachrichten.every((n: string) => n.length <= 2000)).toBe(true);
+            expect(nachrichten.join('\n').match(/\*\*Name-u/g)).toHaveLength(250);
+            for (const call of interaction.followUp.mock.calls) {
+                expect(call[0]).toMatchObject({flags: MessageFlags.Ephemeral, allowedMentions: {parse: []}});
+            }
+        });
+
+        it('sagt freundlich Bescheid, wenn noch niemand eins hat', async () => {
+            vi.mocked(tierchenService.alleTierchen).mockResolvedValue([]);
+            const interaction = slash();
+
+            await tierchenHandler.handleAlle(interaction);
+
+            expect(erste(interaction.editReply)).toContain('Noch hat niemand ein Tierchen');
+        });
+    });
+
+    it('ignoriert fremde Buttons und Modals', async () => {
+        const button = {...klick('fuettern'), customId: 'duell:annehmen:1'};
+        const fremdesModal = {...modal('x'), customId: 'bash-modal:neu'};
+
+        await tierchenHandler.handleButton(button);
+        await tierchenHandler.handleModal(fremdesModal);
+
+        expect(button.reply).not.toHaveBeenCalled();
+        expect(fremdesModal.reply).not.toHaveBeenCalled();
+        expect(tierchenService.getTierchen).not.toHaveBeenCalled();
+    });
+
+    describe('finden', () => {
+        it('räumt die ephemere Nachricht auf und stellt das neue Tier öffentlich mit Buttons vor', async () => {
+            vi.mocked(tierchenService.suche).mockResolvedValue({status: 'gefunden', tierchen: {...ASSEL, zustand: 'satt'}});
+            const interaction = klick('finden');
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(tierchenService.suche).toHaveBeenCalledWith('ich');
+            expect(erste(interaction.editReply).components).toEqual([]);
+            const vorstellung = erste(interaction.followUp);
+            expect(vorstellung.content).toContain('eine leicht feuchte Kellerassel');
+            expect(vorstellung.content).toContain('**Name-ich**');
+            expect(FUND_ZEILEN.some(zeile => vorstellung.content.includes(zeile.replace('{name}', 'Name-ich')))).toBe(true);
+            expect(vorstellung.allowedMentions).toEqual({parse: []});
+            expect(vorstellung.flags).toBeUndefined();
+            expect(buttonIds(vorstellung)).toContain('tierchen:fuettern:ich');
+        });
+
+        it.each([
+            [{status: 'schon_da', tierchen: {...ASSEL}}, 'Getauscht wird nicht'],
+            [{status: 'keins_mehr_frei'}, 'Der Wald ist leer'],
+            [{status: 'suche_laeuft'}, 'Du suchst doch schon'],
+        ] as const)('antwortet bei %o nur der Person selbst', async (ergebnis, text) => {
+            vi.mocked(tierchenService.suche).mockResolvedValue(ergebnis);
+            const interaction = klick('finden');
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(erste(interaction.followUp).content).toContain(text);
+            expect(erste(interaction.followUp).flags).toBe(MessageFlags.Ephemeral);
+            expect(interaction.editReply).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('füttern', () => {
+        it('füttert ein hungriges Tier und aktualisiert die Karte', async () => {
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, zustand: 'hungrig'});
+            const interaction = klick('fuettern');
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(tierchenService.fuettereWennNoetig).toHaveBeenCalledWith('ich');
+            expect(erste(interaction.editReply).content).toContain('Satt und rundum zufrieden.');
+            expect(erste(interaction.editReply).allowedMentions).toEqual({parse: []});
+        });
+
+        it('lässt ein sattes Tier in Ruhe', async () => {
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, zustand: 'satt'});
+            const interaction = klick('fuettern');
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(erste(interaction.editReply).content).toContain('Satt und rundum zufrieden.');
+            expect(SATT_ZEILEN.some(zeile => erste(interaction.editReply).content.endsWith(zeile))).toBe(true);
+        });
+
+        it('holt das Tier aus dem Wald zurück', async () => {
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, zustand: 'wald'});
+            const interaction = klick('fuettern');
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(tierchenService.fuettereWennNoetig).toHaveBeenCalledWith('ich');
+            expect(WALD_ZEILEN.some(zeile => erste(interaction.editReply).content.endsWith(zeile))).toBe(true);
+        });
+
+        it('geht bei fremden Tieren nicht', async () => {
+            const interaction = klick('fuettern', 'du', 'ich');
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(tierchenService.fuettereWennNoetig).not.toHaveBeenCalled();
+            expect(erste(interaction.reply).flags).toBe(MessageFlags.Ephemeral);
+            expect(interaction.editReply).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('streicheln', () => {
+        it('geht bei fremden Tieren und nennt, wer gestreichelt hat', async () => {
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, gestreichelt: 4});
+            const interaction = klick('streicheln', 'du', 'ich');
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(tierchenService.streichle).toHaveBeenCalledWith('du', 'ich');
+            const karte = erste(interaction.editReply);
+            expect(karte.content).toContain('Bisher 5-mal gestreichelt.');
+            expect(karte.content).toContain('**Name-ich** streichelt das Tierchen von **Name-du** (eine leicht feuchte Kellerassel). Es ');
+            expect(karte.allowedMentions).toEqual({parse: []});
+        });
+
+        it('freut sich auch innerhalb der Stunde, zählt dann aber nicht weiter', async () => {
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, gestreichelt: 4});
+            vi.mocked(tierchenService.streichle).mockResolvedValue(false);
+            const interaction = klick('streicheln', 'du', 'ich');
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(erste(interaction.editReply).content).toContain('Bisher 4-mal gestreichelt.');
+            expect(erste(interaction.editReply).content).toContain('**Name-ich** streichelt');
+        });
+
+        it.each([
+            [false, null, '**Anna** streichelt das Tierchen von **Bernd** (eine leicht feuchte Kellerassel). Es genießt es sichtlich.'],
+            [false, 'Brun*hilde', '**Anna** streichelt **Brun\\*hilde**, das Tierchen von **Bernd** (eine leicht feuchte Kellerassel). Es genießt es sichtlich.'],
+            [true, null, '**Anna** streichelt das eigene Tierchen (eine leicht feuchte Kellerassel). Es genießt es sichtlich.'],
+            [true, 'Brunhilde', '**Anna** streichelt das eigene Tierchen **Brunhilde** (eine leicht feuchte Kellerassel). Es genießt es sichtlich.'],
+        ] as const)('baut zwei ganze Sätze und nennt das Tier nur einmal (eigenes: %s, Spitzname: %s)', (eigenes, spitzname, erwartet) => {
+            expect(streichelSatz({...ASSEL, spitzname}, 'Bernd', 'Anna', eigenes, 'genießt es sichtlich.')).toBe(erwartet);
+        });
+
+        it('geht nicht, solange das Tier im Wald ist', async () => {
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, zustand: 'wald'});
+            const interaction = klick('streicheln', 'du', 'ich');
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(tierchenService.streichle).not.toHaveBeenCalled();
+            expect(erste(interaction.followUp).flags).toBe(MessageFlags.Ephemeral);
+        });
+
+        it('kommt mit einer Art ohne eigene Reaktionen klar', async () => {
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, art: {id: 'abgeschafft', name: 'ein Tierchen unbekannter Art'}});
+            const interaction = klick('streicheln');
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(STREICHEL_ZEILEN.some(zeile => erste(interaction.editReply).content.endsWith(zeile))).toBe(true);
+        });
+    });
+
+    it.each([
+        ['fuettern', 'futter', FUTTER_ZEILEN],
+        ['streicheln', 'streicheln', STREICHEL_ZEILEN],
+    ] as const)('%s zeigt je nach Würfel die eigene oder eine allgemeine Reaktion', async (aktion, anlass, allgemein) => {
+        const zufall = vi.spyOn(Math, 'random').mockReturnValue(0);
+        const eigene = klick(aktion);
+        await tierchenHandler.handleButton(eigene);
+        zufall.mockReturnValue(0.99);
+        const andere = klick(aktion);
+        await tierchenHandler.handleButton(andere);
+        zufall.mockRestore();
+
+        expect(erste(eigene.editReply).content).toContain(TIERCHEN_REAKTIONEN.kellerassel[anlass][0]);
+        expect(allgemein.some(zeile => erste(andere.editReply).content.endsWith(zeile))).toBe(true);
+    });
+
+    // Eine neue Art ohne Reaktionen (oder ein Tippfehler in der id) fiele sonst nie auf.
+    it('kennt für jede Art eigene Reaktionen und keine für unbekannte', () => {
+        expect(Object.keys(TIERCHEN_REAKTIONEN).sort()).toEqual(TIERCHEN_ARTEN.map(art => art.id).sort());
+        for (const {futter, streicheln} of Object.values(TIERCHEN_REAKTIONEN)) {
+            expect(futter.length).toBeGreaterThan(0);
+            expect(streicheln.length).toBeGreaterThan(0);
+        }
+    });
+
+    describe('Alter und Adoptionstag', () => {
+        const am = (text: string) => new Date(text).getTime();
+
+        it('zeigt das Alter auf der Karte', async () => {
+            vi.useFakeTimers({now: new Date('2027-01-20T12:00:00')});
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, adoptiertAm: am('2027-01-08T09:00:00')});
+            const interaction = slash();
+
+            await tierchenHandler.handleAnzeigen(interaction);
+            vi.useRealTimers();
+
+            expect(erste(interaction.editReply).content.split('\n')[1]).toBe('Seit 12 Tagen dabei.');
+        });
+
+        it('zählt Kalendertage, nicht 24-Stunden-Blöcke', () => {
+            expect(alterszeile(am('2027-01-08T23:30:00'), new Date('2027-01-08T23:59:00'))).toBe('Seit heute dabei.');
+            expect(alterszeile(am('2027-01-08T23:30:00'), new Date('2027-01-09T00:10:00'))).toBe('Seit gestern dabei.');
+            // Über die Umstellung auf Sommerzeit (28.03.2027) hinweg, der Tag dort hat 23 Stunden.
+            expect(tageDabei(am('2027-03-27T12:00:00'), new Date('2027-03-29T12:00:00'))).toBe(2);
+        });
+
+        it('feiert den Adoptionstag einmal im Jahr', () => {
+            const adoptiert = am('2026-12-25T18:00:00');
+            expect(alterszeile(adoptiert, new Date('2027-12-25T08:00:00'))).toBe('Heute ist Adoptionstag: seit 1 Jahr zuhause!');
+            expect(alterszeile(adoptiert, new Date('2028-12-25T08:00:00'))).toBe('Heute ist Adoptionstag: seit 2 Jahren zuhause!');
+            expect(alterszeile(adoptiert, new Date('2027-12-26T08:00:00'))).toBe('Seit 366 Tagen dabei.');
+            expect(adoptionsjahre(adoptiert, new Date('2026-12-25T20:00:00'))).toBe(0);
+        });
+
+        it('feiert Schalttags-Tierchen in anderen Jahren am 28. Februar', () => {
+            const adoptiert = am('2028-02-29T12:00:00');
+            expect(adoptionsjahre(adoptiert, new Date('2029-02-28T12:00:00'))).toBe(1);
+            expect(adoptionsjahre(adoptiert, new Date('2032-02-28T12:00:00'))).toBe(0);
+            expect(adoptionsjahre(adoptiert, new Date('2032-02-29T12:00:00'))).toBe(4);
+        });
+
+        it('lässt die Zeile weg, wenn der Zeitpunkt fehlt', async () => {
+            const interaction = slash();
+
+            await tierchenHandler.handleAnzeigen(interaction);
+
+            expect(erste(interaction.editReply).content).not.toContain('dabei');
+        });
+    });
+
+    // Die allgemeinen Zeilen stehen hinter jeder Art und beim Streicheln hinter "Es": Verb vorn, also
+    // klein, mit Punkt am Ende, und kein Pronomen fürs Tier (das passte nicht zu jedem Subjekt).
+    it.each([
+        ['FUTTER_ZEILEN', FUTTER_ZEILEN], ['SATT_ZEILEN', SATT_ZEILEN], ['STREICHEL_ZEILEN', STREICHEL_ZEILEN],
+        ['WALD_ZEILEN', WALD_ZEILEN], ['TAUF_ZEILEN', TAUF_ZEILEN],
+    ] as const)('%s sind Satzteile, die hinter jedes Tier passen', (_name, zeilen) => {
+        expect(new Set(zeilen).size).toBe(zeilen.length);
+        for (const zeile of zeilen) {
+            expect(zeile).toMatch(/^[a-zäöü]/);
+            expect(zeile).toMatch(/[.!?]$/);
+            // Wortgrenzen per \p{L}: \b kennt keine Umlaute und hielte das "er" in "größer" für ein Wort.
+            expect(zeile).not.toMatch(/(?<!\p{L})(er|sie|sein|seine[nmrs]?|ihr|ihre[nmrs]?|ihm|ihn)(?!\p{L})/iu);
+        }
+    });
+
+    it('setzt den Namen in die Fund-Zeile, auch mit $-Zeichen darin', () => {
+        expect(fundZeile('**{name}** hat ein neues Tierchen gefunden.', "Lea$'")).toBe("**Lea$'** hat ein neues Tierchen gefunden.");
+        expect(fundZeile('**{name}** ist da.', 'A$&B$$')).toBe('**A$&B$$** ist da.');
+    });
+
+    // Vor allem Weiteren zurückmelden: Redis und Namensabruf dürfen die 3 Sekunden nicht auffressen.
+    it.each(['fuettern', 'streicheln', 'finden'] as const)('%s meldet sich bei Discord, bevor es rechnet', async (aktion) => {
+        const interaction = klick(aktion);
+        const reihenfolge: string[] = [];
+        interaction.deferUpdate.mockImplementation(async () => { reihenfolge.push('defer'); });
+        if (aktion === 'finden') {
+            vi.mocked(tierchenService.suche).mockImplementationOnce(async () => { reihenfolge.push('redis'); return {status: 'suche_laeuft'}; });
+        } else {
+            vi.mocked(tierchenService.getTierchen).mockImplementationOnce(async () => { reihenfolge.push('redis'); return {...ASSEL}; });
+        }
+
+        await tierchenHandler.handleButton(interaction);
+
+        expect(reihenfolge[0]).toBe('defer');
+        expect(reihenfolge).toContain('redis');
+    });
+
+    it('jede Fund-Zeile nennt die Person', () => {
+        for (const zeile of FUND_ZEILEN) expect(zeile).toContain('**{name}**');
+    });
+
+    describe('taufen', () => {
+        it('öffnet beim eigenen Tier das Eingabefenster, vorbefüllt mit dem alten Namen', async () => {
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, spitzname: 'Brunhilde'});
+            const interaction = klick('taufen');
+
+            await tierchenHandler.handleButton(interaction);
+
+            const fenster = erste(interaction.showModal).toJSON();
+            expect(fenster.custom_id).toBe(`${MODAL_PREFIX}ich`);
+            expect(fenster.components[0].components[0].value).toBe('Brunhilde');
+        });
+
+        it('lässt beim ersten Taufen das Feld leer', async () => {
+            const interaction = klick('taufen');
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(erste(interaction.showModal).toJSON().components[0].components[0].value).toBeUndefined();
+        });
+
+        it('geht bei fremden Tieren nicht', async () => {
+            const interaction = klick('taufen', 'du', 'ich');
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(interaction.showModal).not.toHaveBeenCalled();
+            expect(erste(interaction.reply).flags).toBe(MessageFlags.Ephemeral);
+        });
+
+        it('räumt Leerzeichen auf, entschärft Markdown und aktualisiert die Karte', async () => {
+            const interaction = modal('  **Brun\n hilde** ');
+
+            await tierchenHandler.handleModal(interaction);
+
+            expect(tierchenService.setSpitzname).toHaveBeenCalledWith('ich', '**Brun hilde**');
+            expect(erste(interaction.editReply).content).toContain('\\*\\*Brun hilde\\*\\*');
+            expect(erste(interaction.editReply).allowedMentions).toEqual({parse: []});
+        });
+
+        it('antwortet neu, wenn das Fenster nicht an einer Nachricht hing', async () => {
+            const interaction = modal('Brunhilde', 'ich', {ausNachricht: false});
+
+            await tierchenHandler.handleModal(interaction);
+
+            expect(erste(interaction.editReply).content).toContain('**Brunhilde**');
+        });
+
+        it.each(['   ', 'x'.repeat(33)])('lehnt "%s" ab', async (spitzname) => {
+            const interaction = modal(spitzname);
+
+            await tierchenHandler.handleModal(interaction);
+
+            expect(tierchenService.setSpitzname).not.toHaveBeenCalled();
+            expect(erste(interaction.reply).flags).toBe(MessageFlags.Ephemeral);
+        });
+
+        it('tauft kein fremdes Tier, auch nicht mit einer gebastelten customId', async () => {
+            const interaction = modal('Brunhilde', 'du');
+
+            await tierchenHandler.handleModal(interaction);
+
+            expect(tierchenService.setSpitzname).not.toHaveBeenCalled();
+        });
+    });
+});

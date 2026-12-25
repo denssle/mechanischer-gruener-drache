@@ -11,15 +11,17 @@ Ein Discord-Bot für den Discord-Server von [LotgD](http://www.lotgd.de/), gesch
 - **User-Daten-Tracking**: Hält intern Namen und Rollen der Mitglieder aktuell (z.B. damit Live-Meldungen den richtigen Namen zeigen).
 - **Nachrichten-Logging**: Postet bearbeitete/gelöschte Nachrichten (inkl. Massen-Löschungen), Server-Beitritte/-Austritte/-Kicks, Rollen- und Nickname-Änderungen, Timeouts/Mutes, Bans/Unbans sowie Änderungen an Rollen, Kanälen und Webhooks in einen konfigurierbaren Log-Channel – jeweils mit dem Urheber aus dem Audit-Log (Kanal über `/config` festlegen). Wer den Server verlässt und wiederkommt, wird gezählt – die Beitritts-Meldung sagt dann, das wievielte Mal es ist; die Austritts-Meldung nennt, wie lange die Person dabei war.
 - **Rollen-Selbstvergabe**: Ein Admin postet mit `/rollenbutton` eine Nachricht mit einem Button; per Klick geben sich User selbst eine Rolle (nochmal klicken entfernt sie wieder), z.B. für die Regelakzeptanz oder Twitch-Benachrichtigungen. Der Bot braucht dafür "Rollen verwalten"-Rechte und muss in der Rollen-Hierarchie über der zu vergebenden Rolle stehen.
-- **Event-Countdown**: Ein Admin legt den Termin des nächsten Community-Events über die Konfigurationsseite `/config` fest; alle können per `/event countdown` fragen, wie lange es noch dauert.
+- **Event-Countdown**: Admins planen Community-Events (beliebig viele) über die Konfigurationsseite `/config`; alle können per `/event countdown` fragen, wie lange es noch bis zum nächsten dauert und was danach kommt. Vergangene Events verschwinden am Tag danach von selbst.
 - **Spielwelt-Anbindung**: `/news` holt die neueste Spiel-News von [lotgd.de](https://www.lotgd.de/news.php), `/ereignisse` das Ingame-Ereignislog (wer wurde von wem getötet, wiederbelebt, blamiert …), `/online` zeigt, wer gerade im Spiel eingeloggt ist. Mit `/charakter` verknüpft man den eigenen LotGD-Charakter (nur der öffentliche Name, **keine Zugangsdaten**) – verknüpfte Charaktere werden in `/online` und `/ereignisse` hervorgehoben und dem Discord-User zugeordnet. Alles live per Scraping, ohne Login.
 - **Drachentötungs-Gratulation**: Erlegt jemand mit verknüpftem Charakter im Spiel den Drachen, gratuliert der Bot im Spielwelt-Ankündigungskanal. Erkannt wird das am Stufen-Rücksturz auf 1 in der Kriegerliste, die der Bot dafür alle 5 Minuten abruft (nur, wenn der Kanal gesetzt ist).
 - **Blåhaj-Rechner**: Erwähnt jemand einen Euro-Betrag im Chat, rechnet der Bot aus, wie viele Blåhajs (IKEA-Hai, 28 €/Stück) man dafür bekäme, und summiert alle je erwähnten Beträge zu einer „Blåhaj-Fläche" in Hektar. Auf Abruf per `/blahaj`.
 - **Roleplay-Suche**: Wer gerade Lust auf Roleplay hat, meldet sich mit `/rollenspiel suche` als suchend (Art: PbP, Live oder beides); `/rollenspiel suchende` zeigt alle, die gerade suchen, und `/rollenspiel beenden` nimmt einen wieder von der Liste. Bewusst simpel gehalten – keine Ablaufzeit, kein Kanal-Aushang.
 - **Geburtstagskalender**: Wer mag, hinterlegt mit `/geburtstag setzen` den eigenen Geburtstag (**das Jahr ist freiwillig**); der Bot gratuliert am Tag morgens um 8 Uhr im dafür festgelegten Kanal – mit einer zufälligen Zeile aus einer Liste von Glückwunsch-Variationen, und nur mit Altersangabe, wenn ein Jahr hinterlegt ist. `/geburtstag liste` zeigt, wer als Nächstes dran ist. Eingetragen wird ausschließlich selbst, der Kanal wird über `/config` gesetzt.
 - **Zitatsammlung**: Rechtsklick auf eine Nachricht (Apps → „Als Bash-Zitat speichern") hält einen Spruch mit Nummer fest, `/bash zitat` holt ihn wieder hervor. Zitierte Personen können ihr Zitat selbst löschen.
+- **Tierchen**: Bei `/tierchen anzeigen` läuft einem ein zufälliges Tier oder Monster zu, das man per Button taufen, füttern und streicheln kann. Jedes gibt es nur einmal, sterben kann keins.
 - **Morgengruß**: Die erste Nachricht einer Person am Tag im Morgengruß-Kanal bekommt 👋 und ein persönliches Emoji.
 - **Rollenhinweis**: Wer im konfigurierten Kanal noch ohne Rolle schreibt, bekommt einmalig einen Hinweis, wo es Rollen gibt. Neue Mitglieder werden beim Beitritt begrüßt und auf die Rollen hingewiesen. Auf `/config` lässt sich einmalig eine Erinnerung per DM an alle ohne Hauptrolle starten.
+- **Bot-Neuigkeiten**: Nach einem Update erzählt der Bot im dafür festgelegten Kanal, was es Neues gibt (optional, über `/config`).
 - **Tipps & Nettigkeiten**: Selten (~15 %, höchstens einmal pro Person und Tag) hängt der Bot an eine ohnehin ausgelöste Antwort eine kleine, **nur für dich sichtbare** Zeile – meist ein Tipp zu einem Befehl, den man vielleicht noch nicht kennt, manchmal einfach ein netter Gruß.
 
 ## 💬 Befehle
@@ -46,7 +48,7 @@ Alle Befehle, Subcommands und Optionen sind deutsch benannt. Umlaute in den Name
 | `/camp ressourcen` · `/camp starten` | Stand des Camps anzeigen bzw. das Camp starten (Admin) |
 | `/twitch verknuepfen` · `/twitch entfernen` · `/twitch status` | Eigenen Twitch-Kanal verknüpfen, entfernen, anzeigen |
 | `/rollenbutton` | Nachricht mit Button posten, über den User sich selbst eine Rolle geben (Admin) |
-| `/event countdown` | Zeigt, wie lange es noch bis zum Event dauert |
+| `/event countdown` | Zeigt, wie lange es noch bis zum nächsten Event dauert, und die Termine danach |
 | `/news` | Holt die neueste Spiel-News von lotgd.de und postet sie |
 | `/ereignisse` | Zeigt die neuesten Ingame-Ereignisse aus dem Spielgeschehen |
 | `/online` | Zeigt, wer gerade im Spiel eingeloggt ist (plus die letzten 30 Minuten) |
@@ -57,13 +59,15 @@ Alle Befehle, Subcommands und Optionen sind deutsch benannt. Umlaute in den Name
 | `/geburtstag setzen` · `/geburtstag entfernen` · `/geburtstag status` | Eigenen Geburtstag hinterlegen (Jahr optional), löschen, anzeigen |
 | `/geburtstag liste` | Zeigt die nächsten anstehenden Geburtstage |
 | `/bash zitat` · `/bash bearbeiten` · `/bash entfernen` · `/bash anzahl` | Zitatsammlung lesen und pflegen |
+| `/tierchen anzeigen` | Das eigene Tierchen (oder mit `person` das von jemand anderem), darunter Buttons zum Finden, Füttern, Streicheln und Taufen. Die Karte sehen alle, mit `privat` nur man selbst |
+| `/tierchen alle` | Wer welches Tierchen hat (nur für einen selbst, mit `zeigen` für alle) |
 | `/diagnose` | Gesundheits-/Konfigurationscheck aller Einstellungen (Admin) |
 | `/hilfe` | Gesamtübersicht über alle Befehle des Bots |
 | `/version` | Zeigt die aktuelle Bot-Version |
 
-`/pingpong`, `/sport`, `/camp`, `/twitch`, `/event`, `/charakter`, `/rollenspiel`, `/geburtstag` und `/bash` haben zusätzlich je einen `hilfe`-Subcommand, der alle zugehörigen Befehle auflistet. `/hilfe` gibt eine Gesamtübersicht über alle Bereiche und Befehle.
+`/pingpong`, `/sport`, `/camp`, `/twitch`, `/event`, `/charakter`, `/rollenspiel`, `/geburtstag`, `/bash` und `/tierchen` haben zusätzlich je einen `hilfe`-Subcommand, der alle zugehörigen Befehle auflistet. `/hilfe` gibt eine Gesamtübersicht über alle Bereiche und Befehle.
 
-Die Admin-**Einstellungen** werden nicht mehr per Slash-Befehl gesetzt, sondern über die **Web-Konfigurationsseite `/config`** (Discord-Login, nur Server-Admins): die Kanäle (Protokoll, Twitch-Benachrichtigung, Sport-Ankündigung, Morgengruß, Geburtstage, Spielwelt-Ankündigung) + Twitch-Benachrichtigungsrolle, der **Event-Termin**, die **Sport-Admin-Funktionen** (Kilometerstand eines Mitglieds setzen, Bestandskilometer, Meilensteine anzeigen/entfernen) sowie das **Auffrischen der persönlichen Morgengruß-Emojis** (Button „aus der Historie lernen"). Dafür entfallen sind `/protokoll`, `/twitch benachrichtigungskanal`/`benachrichtigungsrolle`, `/sport ankuendigungskanal`/`setzen`/`altkilometer`/`altkilometer-setzen`/`meilenstein liste`/`meilenstein entfernen`, `/morgengruss` (komplett – setzen **und** lernen liefen zusammen) und `/event setzen`/`entfernen`. Als Befehle bleiben u.a. `/event countdown` und `/sport meilenstein setzen` (bewusst für alle offen).
+Die Admin-**Einstellungen** werden nicht mehr per Slash-Befehl gesetzt, sondern über die **Web-Konfigurationsseite `/config`** (Discord-Login, nur Server-Admins): die Kanäle (Protokoll, Twitch-Benachrichtigung, Sport-Ankündigung, Morgengruß, Geburtstage, Spielwelt-Ankündigung) + Twitch-Benachrichtigungsrolle, die **Event-Termine**, die **Sport-Admin-Funktionen** (Kilometerstand eines Mitglieds setzen, Bestandskilometer, Meilensteine anzeigen/entfernen) sowie das **Auffrischen der persönlichen Morgengruß-Emojis** (Button „aus der Historie lernen"). Dafür entfallen sind `/protokoll`, `/twitch benachrichtigungskanal`/`benachrichtigungsrolle`, `/sport ankuendigungskanal`/`setzen`/`altkilometer`/`altkilometer-setzen`/`meilenstein liste`/`meilenstein entfernen`, `/morgengruss` (komplett – setzen **und** lernen liefen zusammen) und `/event setzen`/`entfernen`. Als Befehle bleiben u.a. `/event countdown` und `/sport meilenstein setzen` (bewusst für alle offen).
 
 ## 🛠 Architektur
 

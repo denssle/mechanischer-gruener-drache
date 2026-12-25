@@ -57,8 +57,8 @@ vi.mock('./config.settings.js', () => ({
     istRollenFeld: vi.fn((schluessel: string) => ['twitch-rolle', 'pingpong-champion'].includes(schluessel)),
     istGueltigeRolle: vi.fn((id: string) => id === 'r1'),
     speichereRolle: vi.fn(() => Promise.resolve()),
-    holeEventFelder: vi.fn(() => Promise.resolve({datum: '2026-12-24', uhrzeit: '18:00', titel: 'Weihnachtstreffen'})),
-    speichereEventDaten: vi.fn(() => Promise.resolve()),
+    holeEvents: vi.fn(() => Promise.resolve([{id: 'ev-1', datum: '24.12.2026', uhrzeit: '18:00', titel: 'Weihnachtstreffen'}])),
+    fuegeEventHinzu: vi.fn(() => Promise.resolve()),
     entferneEvent: vi.fn(() => Promise.resolve()),
     holeMitglieder: vi.fn(async () => [{id: 'm1', name: 'Tirsis', kilometer: 128.5}]),
     holeMorgengrussEmojis: vi.fn(async () => [{id: 'm1', name: 'Tirsis', herkunft: 'gelernt', emoji: {art: 'unicode', zeichen: '🦊'}, eingabeWert: '🦊'}]),
@@ -119,7 +119,7 @@ import {
     parseIsoDateTime,
     leseMeldung,
     renderConfigSeite,
-    renderEventFormular,
+    renderEvents,
     renderKanalFormular,
     renderLogs,
     renderBashLink,
@@ -293,10 +293,10 @@ describe('config.router', () => {
         expect(html).toContain('name="feld" value="twitch-rolle"');
         expect(html).toContain('— keine —');
         expect(html).toContain('value="r1" selected');
-        // Event-Formular mit vorausgefüllten Datums-/Zeit-Feldern
+        // Event-Liste samt Formular zum Hinzufügen
         expect(html).toContain('action="/config/event"');
-        expect(html).toContain('value="2026-12-24"');
-        expect(html).toContain('value="18:00"');
+        expect(html).toContain('24.12.2026, 18:00 Uhr – Weihnachtstreffen');
+        expect(html).toContain('name="id" value="ev-1"');
         // Sport-Admin-Block
         expect(html).toContain('action="/config/sport"');
         expect(html).toContain('Kilometerstand eines Mitglieds setzen');
@@ -707,31 +707,43 @@ describe('config.router', () => {
             res.locals.configUserId = '12345';
 
             await handleEventSpeichern(
-                anfrage({_csrf: createCsrfToken('12345'), aktion: 'speichern', datum: '2099-12-31', uhrzeit: '20:00', titel: 'Silvester'}), res
+                anfrage({_csrf: createCsrfToken('12345'), aktion: 'hinzufuegen', datum: '2099-12-31', uhrzeit: '20:00', titel: 'Silvester'}), res
             );
 
-            expect(settings.speichereEventDaten).toHaveBeenCalledWith(new Date(2099, 11, 31, 20, 0).getTime(), 'Silvester');
+            expect(settings.fuegeEventHinzu).toHaveBeenCalledWith(new Date(2099, 11, 31, 20, 0).getTime(), 'Silvester');
             expect(res.redirect).toHaveBeenCalledWith('/config?gespeichert=event#bereich-event');
         });
 
-        it('entfernt das Event bei aktion=entfernen', async () => {
+        it('entfernt das gewählte Event bei aktion=entfernen', async () => {
             const res = mockResponse();
             res.locals.configUserId = '12345';
 
             await handleEventSpeichern(
-                anfrage({_csrf: createCsrfToken('12345'), aktion: 'entfernen'}), res
+                anfrage({_csrf: createCsrfToken('12345'), aktion: 'entfernen', id: 'ev-1'}), res
             );
 
-            expect(settings.entferneEvent).toHaveBeenCalledTimes(1);
-            expect(settings.speichereEventDaten).not.toHaveBeenCalled();
+            expect(settings.entferneEvent).toHaveBeenCalledWith('ev-1');
+            expect(settings.fuegeEventHinzu).not.toHaveBeenCalled();
             expect(res.redirect).toHaveBeenCalledWith('/config?gespeichert=event-entfernt#bereich-event');
+        });
+
+        it('lehnt das Entfernen eines unbekannten Events ab', async () => {
+            const res = mockResponse();
+            res.locals.configUserId = '12345';
+
+            await handleEventSpeichern(
+                anfrage({_csrf: createCsrfToken('12345'), aktion: 'entfernen', id: 'gibt-es-nicht'}), res
+            );
+
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(settings.entferneEvent).not.toHaveBeenCalled();
         });
 
         it('lehnt ein fehlendes CSRF-Token ab', async () => {
             const res = mockResponse();
             res.locals.configUserId = '12345';
 
-            await handleEventSpeichern(anfrage({aktion: 'entfernen'}), res);
+            await handleEventSpeichern(anfrage({aktion: 'entfernen', id: 'ev-1'}), res);
 
             expect(res.status).toHaveBeenCalledWith(403);
             expect(settings.entferneEvent).not.toHaveBeenCalled();
@@ -742,11 +754,11 @@ describe('config.router', () => {
             res.locals.configUserId = '12345';
 
             await handleEventSpeichern(
-                anfrage({_csrf: createCsrfToken('12345'), aktion: 'speichern', datum: '2020-01-01', uhrzeit: '12:00'}), res
+                anfrage({_csrf: createCsrfToken('12345'), aktion: 'hinzufuegen', datum: '2020-01-01', uhrzeit: '12:00'}), res
             );
 
             expect(res.status).toHaveBeenCalledWith(400);
-            expect(settings.speichereEventDaten).not.toHaveBeenCalled();
+            expect(settings.fuegeEventHinzu).not.toHaveBeenCalled();
         });
 
         it('lehnt ein ungültiges Datum ab', async () => {
@@ -754,21 +766,35 @@ describe('config.router', () => {
             res.locals.configUserId = '12345';
 
             await handleEventSpeichern(
-                anfrage({_csrf: createCsrfToken('12345'), aktion: 'speichern', datum: '', uhrzeit: ''}), res
+                anfrage({_csrf: createCsrfToken('12345'), aktion: 'hinzufuegen', datum: '', uhrzeit: ''}), res
             );
 
             expect(res.status).toHaveBeenCalledWith(400);
-            expect(settings.speichereEventDaten).not.toHaveBeenCalled();
+            expect(settings.fuegeEventHinzu).not.toHaveBeenCalled();
         });
     });
 
-    it('renderEventFormular füllt Datum/Uhrzeit/Titel vor und escaped den Titel', () => {
-        const html = renderEventFormular({datum: '2026-12-24', uhrzeit: '18:00', titel: '<b>Fest</b>'}, 'token-e');
-        expect(html).toContain('action="/config/event"');
-        expect(html).toContain('type="date" name="datum" value="2026-12-24"');
-        expect(html).toContain('value="18:00"');
-        expect(html).toContain('&lt;b&gt;Fest&lt;/b&gt;');
-        expect(html).toContain('value="entfernen"');
+    it('renderEvents listet die Events mit Entfernen-Button und escaped die Titel', () => {
+        const html = renderEvents([
+            {id: 'a', datum: '24.12.2026', uhrzeit: '18:00', titel: '<b>Fest</b>'},
+            {id: 'b', datum: '05.01.2027', uhrzeit: '', titel: ''},
+        ], 'token-e');
+        expect(html).toContain('24.12.2026, 18:00 Uhr – &lt;b&gt;Fest&lt;/b&gt;');
+        // Mitternacht ohne Uhrzeit, ohne Titel kein Gedankenstrich
+        expect(html).toContain('<span>05.01.2027</span>');
+        expect(html).toContain('name="id" value="a"');
+        expect(html).toContain('name="id" value="b"');
+        expect(html.match(/value="entfernen"/g)).toHaveLength(2);
+        // Das Formular zum Hinzufügen ist immer leer
+        expect(html).toContain('value="hinzufuegen"');
+        expect(html).toContain('<input type="date" name="datum" required');
+    });
+
+    it('renderEvents zeigt einen Hinweis, wenn nichts geplant ist', () => {
+        const html = renderEvents([], 'token-e');
+        expect(html).toContain('Kein Event geplant.');
+        expect(html).not.toContain('value="entfernen"');
+        expect(html).toContain('value="hinzufuegen"');
     });
 
     describe('renderBlahajStilleKanaele', () => {
@@ -1333,7 +1359,7 @@ describe('config.router', () => {
             {schluessel: 'twitch-rolle', label: 'Twitch-Benachrichtigungsrolle', aktuelleId: 'r1', status: 'ok' as const},
             {schluessel: 'pingpong-champion', label: 'Champion-Rolle', aktuelleId: null, status: 'leer' as const},
         ],
-        eventFelder: {datum: '2026-12-24', uhrzeit: '18:00', titel: 'Fest'},
+        events: [{id: 'ev-1', datum: '24.12.2026', uhrzeit: '18:00', titel: 'Fest'}],
         mitglieder: [{id: 'm1', name: 'Tirsis', kilometer: 128.5}],
         legacyKilometer: 1250,
         meilensteine: [{kilometers: 1000, text: 'Tausend!', announced: false}],

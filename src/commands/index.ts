@@ -16,6 +16,7 @@ import diagnose from "./diagnose.command.js";
 import rollenspiel from "./rollenspiel.command.js";
 import geburtstag from "./geburtstag.command.js";
 import bash from "./bash.command.js";
+import tierchen from "./tierchen.command.js";
 
 // Reine Admin-Werkzeuge: stehen bewusst weder in /hilfe noch in den Tipps - wer sie braucht,
 // weiß von ihnen. Die Liste steht hier statt in den Tests, weil sie eine Aussage über die
@@ -44,5 +45,6 @@ export default [
     diagnose,
     rollenspiel,
     geburtstag,
-    bash
+    bash,
+    tierchen
 ];
