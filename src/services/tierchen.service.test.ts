@@ -172,6 +172,7 @@ describe('tierchen.service', () => {
         await tierchenService.suche('a');
         await tierchenService.setSpitzname('a', 'Brunhilde');
         await tierchenService.merkeSatt('a');
+        await tierchenService.merkeSatt('a');
         await tierchenService.streichle('a', 'b');
         await tierchenService.streichle('a', 'b');
 

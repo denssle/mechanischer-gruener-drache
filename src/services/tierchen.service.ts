@@ -23,12 +23,15 @@ const KEYS = {
     gestreichelte: (userId: string) => `TIERCHEN:GESTREICHELTE:${userId}`,
     // Liste je Jahr: alles, was mit den Tierchen passiert ist, für einen späteren Jahresrückblick.
     protokoll: (jahr: number) => `TIERCHEN:PROTOKOLL:${jahr}`,
+    // Marker: ein satter Fütterversuch steht für diese Stunde schon im Protokoll.
+    sattGemerkt: (userId: string) => `TIERCHEN:SATT_GEMERKT:${userId}`,
     // Marker: diese Person hat dieses Tier in der letzten Stunde schon gestreichelt.
     gestreicheltVon: (besitzerId: string, userId: string) => `TIERCHEN:GESTREICHELT_VON:${besitzerId}:${userId}`,
 };
 
 const LOCK_SEKUNDEN = 10;
 // Pro Person und Tier zählt höchstens ein Streicheln pro Stunde, sonst treibt Dauerklicken die Zahl hoch.
+// Dieselbe Pause gilt für satte Fütterversuche im Protokoll.
 export const STREICHEL_PAUSE_SEKUNDEN = 60 * 60;
 const STUNDE = 60 * 60 * 1000;
 const TAG = 24 * STUNDE;
@@ -148,8 +151,10 @@ class TierchenService {
         await this.protokolliere({zeit: jetzt, aktion: ausDemWald ? 'zurueckgelockt' : 'gefuettert', von: userId, tier: userId});
     }
 
-    // Füttern versucht, aber das Tier war satt. Ändert nichts, steht nur im Protokoll.
+    // Füttern versucht, aber das Tier war satt. Ändert nichts, steht nur im Protokoll, und dort wie
+    // beim Streicheln höchstens einmal pro Stunde: sonst bläht Dauerklicken das Protokoll auf.
     async merkeSatt(userId: string): Promise<void> {
+        if (!await redisService.setIfAbsent(KEYS.sattGemerkt(userId), '1', STREICHEL_PAUSE_SEKUNDEN)) return;
         await this.protokolliere({zeit: Date.now(), aktion: 'satt', von: userId, tier: userId});
     }
 

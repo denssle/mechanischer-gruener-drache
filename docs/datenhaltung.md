@@ -96,6 +96,7 @@ steht in [Betrieb](betrieb.md); es enthält dieselben Daten und landet in `~/bac
 | `TIERCHEN:PROTOKOLL:<jahr>` (Liste) | je Ereignis Zeitpunkt, Aktion (gefunden, gefüttert, zurückgelockt, satt, gestreichelt, getauft), wer geklickt hat, wessen Tier, beim Finden die Art – **keine** Namen, **keine** Spitznamen | dauerhaft (je Jahr eigener Key), ab 1.124.0 | späterer Jahresrückblick |
 | `TIERCHEN:ADOPTIERT` (Hash userId→Zeitpunkt) | wann das Tierchen zugelaufen ist | dauerhaft, wird nie überschrieben | Alter und Adoptionstag auf der Karte |
 | `TIERCHEN:SUCHE:<userId>` | Marker, dass die Person gerade ein Tierchen sucht | 10 Sekunden (TTL) | Schutz gegen doppelte Vergabe |
+| `TIERCHEN:SATT_GEMERKT:<userId>` | Marker, dass ein satter Fütterversuch schon im Protokoll steht | 1 Stunde (TTL) | Protokoll nicht per Dauerklick aufblähen |
 | `TIERCHEN:GESTREICHELT_VON:<besitzerId>:<userId>` | Marker, dass diese Person dieses Tierchen gerade gestreichelt hat | 1 Stunde (TTL) | Streichelzahl nicht per Dauerklick hochtreiben |
 
 ## Geburtstage (seit 2026-07-29)
