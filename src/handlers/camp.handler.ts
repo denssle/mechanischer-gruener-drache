@@ -72,7 +72,7 @@ class CampHandler {
         await interaction.reply({
             content:
                 `**Camp-Hilfe**\n\n` +
-                `\`/camp ressourcen\` – zeigt die aktuellen und insgesamt gesammelten Camp-Ressourcen sowie die nächste Stufe\n` +
+                `\`/camp ressourcen\` – zeigt die aktuellen und insgesamt gesammelten Camp-Ressourcen, die nächste Stufe sowie die Umrechnung von Kilometern und Aktivitätsminuten\n` +
                 `\`/camp hilfe\` – zeigt diese Hilfe\n` +
                 `\`/camp starten\` – startet das Camp (nur für Administratoren)\n`,
             flags: MessageFlags.Ephemeral,

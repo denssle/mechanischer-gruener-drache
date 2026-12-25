@@ -201,6 +201,35 @@ describe('CampHandler', () => {
         expect(antwort).not.toContain('80/80 Vorräte');
     });
 
+    it('zeigt die Umrechnung auch, wenn alle Camp-Stufen abgeschlossen sind', async () => {
+        vi.mocked(campService.getCampFortschrittSeitStart)
+            .mockResolvedValue({
+                aktuell: {
+                    baumaterial: 5,
+                    vorraete: 10,
+                },
+                insgesamt: {
+                    baumaterial: 40,
+                    vorraete: 175,
+                },
+                aktuelleStufe: {
+                    phase: 1,
+                    name: 'Feuerstelle & Vorratsplatz',
+                },
+                naechsteStufe: undefined,
+            });
+
+        const reply = vi.fn();
+
+        await campHandler.handleRessourcen({reply} as any);
+
+        const antwort = reply.mock.calls[0][0];
+
+        expect(antwort).not.toContain('**Nächste Stufe:**');
+        expect(antwort).toContain('10 km = 1 Baumaterial (BM)');
+        expect(antwort).toContain('10 Aktivitätsminuten = 1 Vorrat');
+    });
+
     it('prüft den Camp-Fortschritt seit dem Staffelstart', async () => {
         vi.mocked(campService.pruefeCampFortschrittSeitStart)
             .mockResolvedValue({
@@ -336,6 +365,7 @@ describe('CampHandler', () => {
         const antwort = reply.mock.calls[0][0].content;
 
         expect(antwort).toContain('/camp ressourcen');
+        expect(antwort).toContain('Umrechnung');
         expect(antwort).toContain('/camp hilfe');
     });
 
