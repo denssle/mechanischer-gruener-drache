@@ -15,12 +15,12 @@ import {TIERCHEN_REAKTIONEN} from '../data/tierchenReaktionen.js';
 
 const ASSEL = {art: {id: 'kellerassel', name: 'eine leicht feuchte Kellerassel'}, spitzname: null, zustand: 'zufrieden', gestreichelt: 0, adoptiertAm: null} as const;
 
-const slash = ({person, zeigen}: {person?: string; zeigen?: boolean} = {}) => ({
+const slash = ({person, zeigen, privat}: {person?: string; zeigen?: boolean; privat?: boolean} = {}) => ({
     user: {id: 'ich'},
     guild: {},
     options: {
         getUser: vi.fn().mockReturnValue(person ? {id: person} : null),
-        getBoolean: vi.fn().mockReturnValue(zeigen ?? null),
+        getBoolean: vi.fn((name: string) => (name === 'privat' ? privat : zeigen) ?? null),
     },
     reply: vi.fn(),
     deferReply: vi.fn(),
@@ -71,22 +71,22 @@ describe('TierchenHandler', () => {
             expect(antwort.allowedMentions).toEqual({parse: []});
         });
 
-        it('zeigt die Karte standardmäßig nur der Person selbst', async () => {
+        it('zeigt die Karte standardmäßig allen, damit man sein Tierchen herumzeigen kann', async () => {
             const interaction = slash();
-
-            await tierchenHandler.handleAnzeigen(interaction);
-
-            expect(erste(interaction.reply).flags).toBe(MessageFlags.Ephemeral);
-            expect(buttonIds(erste(interaction.reply))).toEqual(['tierchen:fuettern:ich', 'tierchen:streicheln:ich', 'tierchen:taufen:ich']);
-        });
-
-        it('postet die Karte mit zeigen für alle', async () => {
-            const interaction = slash({zeigen: true});
 
             await tierchenHandler.handleAnzeigen(interaction);
 
             expect(erste(interaction.reply).flags).toBeUndefined();
             expect(erste(interaction.reply).allowedMentions).toEqual({parse: []});
+        });
+
+        it('zeigt die Karte mit privat nur der Person selbst, mit allen Buttons', async () => {
+            const interaction = slash({privat: true});
+
+            await tierchenHandler.handleAnzeigen(interaction);
+
+            expect(erste(interaction.reply).flags).toBe(MessageFlags.Ephemeral);
+            expect(buttonIds(erste(interaction.reply))).toEqual(['tierchen:fuettern:ich', 'tierchen:streicheln:ich', 'tierchen:taufen:ich']);
         });
 
         it('bietet ohne eigenes Tier nur dir den Button zum Finden an', async () => {

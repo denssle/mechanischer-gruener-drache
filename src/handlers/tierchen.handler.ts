@@ -46,7 +46,7 @@ const ZUSTAND_ZEILEN: Record<Zustand, string> = {
 
 export const TIERCHEN_HILFE =
     `**Tierchen-Befehle**\n` +
-    `\`/tierchen anzeigen\` – zeigt dein Tierchen, mit \`person\` das von jemand anderem. Die Karte siehst nur du, mit \`zeigen\` postest du sie für alle. Darunter liegen die Buttons:\n` +
+    `\`/tierchen anzeigen\` – zeigt dein Tierchen, mit \`person\` das von jemand anderem. Alle sehen die Karte, mit \`privat\` nur du. Darunter liegen die Buttons:\n` +
     `- **Füttern** und **Taufen** (Spitzname, jederzeit änderbar) gehen nur beim eigenen Tierchen\n` +
     `- **Streicheln** geht bei allen. Pro Person und Tierchen zählt höchstens ein Streicheln pro Stunde, gefreut wird sich trotzdem jedes Mal\n` +
     `Wer noch keins hat, bekommt dort den Button **Tierchen finden**: dir läuft ein zufälliges Tier oder Monster zu. Jedes gibt es nur einmal, und du behältst, was du bekommst.\n` +
@@ -152,13 +152,13 @@ class TierchenHandler {
                     .setCustomId(buttonId('finden', interaction.user.id)).setLabel('Tierchen finden').setStyle(ButtonStyle.Primary))],
             });
         }
-        // Standardmäßig nur für die Person selbst: sonst postet jeder jeden Morgen seine Karte, und der
-        // Kanal läuft voll (User-Wunsch 2026-12-25). Öffentlich nur, wer es mit `zeigen` will.
+        // Standardmäßig für alle, damit man sein Tierchen herumzeigen kann. 1.124.0 war die Karte
+        // standardmäßig privat, das kam nicht gut an (2026-12-25). Nur für sich selbst mit `privat`.
         const karte = baueKarte(tierchen, besitzerId, await nameVon(interaction.guild, besitzerId));
-        return interaction.reply(interaction.options.getBoolean('zeigen') ? karte : {...karte, flags: MessageFlags.Ephemeral});
+        return interaction.reply(interaction.options.getBoolean('privat') ? {...karte, flags: MessageFlags.Ephemeral} : karte);
     }
 
-    // Die Galerie: wer welches Tierchen hat. Wie die Karte standardmäßig nur für die Person selbst,
+    // Die Galerie: wer welches Tierchen hat. Anders als die Karte standardmäßig nur für die Person selbst,
     // sonst postet sie eine lange Liste in den Kanal. Namen als Text statt Pings (holeAnzeigenamen),
     // bei vielen Tieren auf mehrere Nachrichten verteilt statt gekürzt.
     async handleAlle(interaction: ChatInputCommandInteraction) {
