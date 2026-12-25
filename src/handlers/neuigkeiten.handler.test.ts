@@ -36,6 +36,8 @@ describe('posteNeuigkeiten', () => {
         expect(kanal.send).toHaveBeenCalledExactlyOnceWith({
             content: '**Neu in Version 1.101.0**\n- Neu A\n- Neu B\n\n**Neu in Version 1.99.0**\n- Mittel',
             allowedMentions: {parse: []},
+            nonce: 'neu-1.101.0-0',
+            enforceNonce: true,
         });
         expect(service.setLetzteVersion).toHaveBeenCalledExactlyOnceWith('1.101.0');
     });
@@ -88,6 +90,14 @@ describe('posteNeuigkeiten', () => {
         kanal.send.mockRejectedValue(new Error('Discord weg'));
         await expect(handler.posteNeuigkeiten('1.101.0', LISTE)).rejects.toThrow('Discord weg');
         expect(service.setLetzteVersion).toHaveBeenLastCalledWith('1.98.0');
+    });
+
+    it('holt mit derselben Kennung nach, damit Discord Doppelte erkennt', async () => {
+        kanal.send.mockRejectedValueOnce(new Error('Timeout'));
+        await expect(handler.posteNeuigkeiten('1.101.0', LISTE)).rejects.toThrow('Timeout');
+        await handler.posteNeuigkeiten('1.101.0', LISTE);
+        const [erste, zweite] = kanal.send.mock.calls.map(([nachricht]) => nachricht.nonce);
+        expect(zweite).toBe(erste);
     });
 
     it('wiederholt nichts, wenn erst die zweite Nachricht scheitert', async () => {

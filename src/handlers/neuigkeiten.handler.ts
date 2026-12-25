@@ -65,7 +65,11 @@ class NeuigkeitenHandler {
         let gesendet = 0;
         try {
             for (const content of baueNachrichten(offen)) {
-                await kanal.send({content, allowedMentions: {parse: []}});
+                // Feste Kennung je Version und Teil: Kam die Nachricht trotz Timeout oder 5xx an, legt Discord
+                // beim Nachholen keine zweite an (gilt laut Discord für einige Minuten).
+                await kanal.send({
+                    content, allowedMentions: {parse: []}, nonce: `neu-${aktuell}-${gesendet}`, enforceNonce: true,
+                });
                 gesendet++;
             }
         } catch (error) {
