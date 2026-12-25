@@ -13,7 +13,7 @@ import {
 } from "discord.js";
 import redisService from "../services/redis.service.js";
 import {formatMonat, monatsSchluessel} from "./pingPongSeason.handler.js";
-import pingPongService, {PING_PONG_KEYS} from "../services/pingPong.service.js";
+import pingPongService, {PING_PONG_KEYS, PUNKTE_SCHLANGE} from "../services/pingPong.service.js";
 // Nur für das persönliche Morgengruß-Emoji in der Bestenliste. greeting.handler nutzt client
 // ausschließlich in Methodenkörpern - die Zirkular-Import-Falle greift also nicht.
 import greetingHandler, {emojiFuerNachricht} from "./greeting.handler.js";
@@ -51,7 +51,10 @@ import {
 } from "../data/pingpongTexte.js";
 import {ErfolgsAnlass, formatErfolgsUebersicht, pruefeErfolge} from "./pingPongErfolge.handler.js";
 import {waehleZufaellig} from "../services/zufall.service.js";
+import lobbyService from "../services/lobby.service.js";
+import {istBelegt, nacheinander} from "../services/warteschlange.service.js";
 import pingPongSpieleService, {PingPongSpiel} from "../services/pingPongSpiele.service.js";
+import {teileInNachrichten} from "../services/nachricht.service.js";
 
 // Nach jeder Herausforderung darf man erst nach Ablauf dieser Zeit wieder aufschlagen -
 // verhindert, dass jemand den halben Server in Serie herausfordert.
@@ -112,9 +115,31 @@ export type Antwortweg = 'interaction' | 'nachricht';
 // Wer geklickt hat, sieht trotzdem "Interaktion fehlgeschlagen", aber der Klick zählt.
 // 40060 heißt: die erste Antwort war doch angekommen (discord.js hat nur wiederholt), es ist alles da.
 export async function bearbeite(interaction: ButtonInteraction, inhalt: PingPongInhalt): Promise<Antwortweg> {
-    const mitFreigabe = {...inhalt, allowedMentions: erwaehnteUser(inhalt.content)};
+    let weg: Antwortweg;
     try {
-        await interaction.update(mitFreigabe);
+        weg = await schreibeBearbeitung(interaction, inhalt);
+    } catch (error) {
+        // Auch nach einem Fehler kann die Änderung bei Discord angekommen sein.
+        lobbyService.merkeUnklar(interaction.message.id);
+        throw error;
+    }
+    // Der nächste Klick kann noch eine ältere Kopie der Nachricht mitbringen, siehe lobby.service.
+    lobbyService.merkeStand(interaction.message.id, {content: inhalt.content, offen: inhalt.components.length > 0});
+    return weg;
+}
+
+async function schreibeBearbeitung(interaction: ButtonInteraction, inhalt: PingPongInhalt): Promise<Antwortweg> {
+    const mitFreigabe = {...inhalt, allowedMentions: erwaehnteUser(inhalt.content)};
+    if (bestaetigungGescheitert.has(interaction)) {
+        await interaction.message.edit(mitFreigabe);
+        return 'nachricht';
+    }
+    try {
+        if (interaction.deferred) {
+            await interaction.editReply(mitFreigabe);
+        } else {
+            await interaction.update(mitFreigabe);
+        }
         return 'interaction';
     } catch (error) {
         if (istSchonBeantwortet(error)) {
@@ -127,6 +152,57 @@ export async function bearbeite(interaction: ButtonInteraction, inhalt: PingPong
         await interaction.message.edit(mitFreigabe);
         return 'nachricht';
     }
+}
+
+// Klicks, deren frühe Bestätigung gescheitert ist. Ob sie bei Discord doch ankam, ist offen; ein update
+// danach bekäme im ungünstigen Fall 40060 und sähe damit aus wie zugestellt. Deshalb schreibt
+// schreibeBearbeitung für sie gleich über die Nachricht.
+const bestaetigungGescheitert = new WeakSet<ButtonInteraction>();
+
+async function bestaetigeFrueh(interaction: ButtonInteraction): Promise<void> {
+    try {
+        await interaction.deferUpdate();
+    } catch (error) {
+        bestaetigungGescheitert.add(interaction);
+        console.warn(`Ping-Pong: Klick (${interaktionsKennung(interaction)}) nicht vorab bestätigt: ${beschreibeFehler(error)}`);
+    }
+}
+
+// Ein Klick auf eine Lobby: einer nach dem anderen je Nachricht. Muss er warten, wird er vorher bestätigt,
+// sonst läuft beim Anstehen Discords 3-Sekunden-Frist ab. Ohne Andrang bleibt es bei einem einzigen Aufruf.
+// Angestellt wird sofort, nicht erst nach der Bestätigung, damit die Reihenfolge der Klicks erhalten bleibt.
+async function stelleKlickAn(interaction: ButtonInteraction, bearbeiteKlick: () => Promise<unknown>): Promise<void> {
+    const schlange = `lobby:${interaction.message.id}`;
+    const bestaetigung = istBelegt(schlange) ? bestaetigeFrueh(interaction) : null;
+    await nacheinander(schlange, async () => {
+        await bestaetigung;
+        await bearbeiteKlick();
+    });
+}
+
+// Eine Antwort, die nur die klickende Person sieht. Nach einer frühen Bestätigung geht das nur per followUp.
+async function antworteEphemer(interaction: ButtonInteraction, antwort: {content: string, flags: MessageFlags.Ephemeral}) {
+    return interaction.deferred ? interaction.followUp(antwort) : interaction.reply(antwort);
+}
+
+// Der Stand einer Lobby für einen Klick, oder null, wenn sie inzwischen gestartet oder abgesagt ist
+// (dann ist der Klick hier schon beantwortet). Ohne die Prüfung schriebe ein Beitritt, der sich mit dem
+// Start überschneidet, wieder eine offene Lobby über das laufende Spiel.
+// Nur innerhalb von nacheinander aufrufen, sonst ist der Stand gleich wieder alt.
+async function holeOffeneLobby(interaction: ButtonInteraction): Promise<string | null> {
+    let stand = lobbyService.holeStand(interaction.message);
+    if (stand === null) {
+        // Die letzte Bearbeitung ist gescheitert, vielleicht aber doch angekommen: Discord fragen.
+        const frisch = await interaction.message.fetch();
+        stand = {content: frisch.content, offen: frisch.components.length > 0};
+        lobbyService.merkeStand(frisch.id, stand);
+    }
+    if (stand.offen) return stand.content;
+    await antworteEphemer(interaction, {
+        content: 'Zu spät – die Runde ist schon gestartet oder abgesagt.',
+        flags: MessageFlags.Ephemeral
+    });
+    return null;
 }
 
 // Jede weitere Änderung nach bearbeite (Ergebnis, Hinweis): auf dem Weg, den bearbeite genommen
@@ -653,11 +729,15 @@ class PingPongHandler {
             verlierer: Math.min(herausfordererPunkte, gegnerPunkte),
         };
 
+        const spiel: Spielergebnis['spiel'] = {
+            art: istAnsageDuell ? 'ansage' : 'duell', sieger: [siegerId], verlierer: [verliererId], satz: spielSatz,
+            ...(istAnsageDuell ? {ansager: herausfordererId} : {}),
+        };
+
         const {punkteZeile, serienZeile, erfolgsZeilen, adventZeilen} = await this.trageErgebnisEin(siegerId, verliererId, {
-            art: istAnsageDuell ? 'ansage' : 'duell',
+            spiel,
             bonusFuerSieger,
             zusatzFuerVerlierer: -malusFuerVerlierer,
-            satz: spielSatz,
         });
 
         const satz = herausfordererGewinnt
@@ -675,10 +755,7 @@ class PingPongHandler {
                 + haengeAn(erfolgsZeilen)
                 + haengeAn(adventZeilen),
             components: [],
-            spiel: {
-                art: istAnsageDuell ? 'ansage' : 'duell', sieger: [siegerId], verlierer: [verliererId], satz: spielSatz,
-                ...(istAnsageDuell ? {ansager: herausfordererId} : {}),
-            },
+            spiel,
         };
     }
 
@@ -686,11 +763,14 @@ class PingPongHandler {
     // `zusatzFuerVerlierer` ist der (negative) Ansage-Malus; der Clamp auf 0 greift erst danach,
     // damit auch ein doppelter Abzug niemanden ins Minus spielt. Der Adventskalender verändert die
     // Punkte ebenfalls vor dem Clamp (starteAdventRunde, außerhalb des Advents ohne Wirkung).
+    // `spiel` ist der Datensatz fürs Spielprotokoll: aus ihm kommen Spielart, Satz und Taktik-Aktion,
+    // und die Verlaufs-Erfolge rechnen ihn schon mit, bevor er im Protokoll steht.
     async trageErgebnisEin(siegerId: string, verliererId: string, optionen: {
-        art: Spielart, bonusFuerSieger?: number, zusatzFuerVerlierer?: number, satz: AdventSpiel['satz'],
-        siegerAktion?: TaktikAktion,
+        spiel: Spielergebnis['spiel'], bonusFuerSieger?: number, zusatzFuerVerlierer?: number,
     }): Promise<{punkteZeile: string, serienZeile: string | null, erfolgsZeilen: string[], adventZeilen: string[]}> {
-        const {art, bonusFuerSieger = 0, zusatzFuerVerlierer = 0, satz, siegerAktion} = optionen;
+        const {spiel, bonusFuerSieger = 0, zusatzFuerVerlierer = 0} = optionen;
+        const {art, satz} = spiel;
+        const siegerAktion = spiel.aktionen?.[siegerId];
         const siegerScore = await this.getScore(siegerId);
         const verliererScore = await this.getScore(verliererId);
         const advent = starteAdventRunde({
@@ -706,7 +786,7 @@ class PingPongHandler {
         const serienStand = await this.verarbeiteSerie(siegerId, verliererId);
         const erfolgsZeilen = await pruefeErfolge(matchAnlaesse(serienStand, art, satz,
             new Map([[siegerId, neuerSiegerScore], [verliererId, neuerVerliererScore]]),
-            siegerAktion ? {taktikAktion: siegerAktion} : {}));
+            siegerAktion ? {taktikAktion: siegerAktion} : {}), {zeit: Date.now(), ...spiel});
         const adventZeilen = await advent.abschluss();
 
         return {
@@ -813,11 +893,12 @@ class PingPongHandler {
             ? {sieger: Math.max(herausfordererPunkte, gegnerPunkte), verlierer: Math.min(herausfordererPunkte, gegnerPunkte)}
             : null;
 
-        const {punkteZeile, serienZeile, erfolgsZeilen, adventZeilen} = await this.trageErgebnisEin(siegerId, verliererId, {
-            art: 'taktik',
-            siegerAktion: herausfordererGewinnt ? herausfordererAktion : gegnerAktion,
-            satz: spielSatz,
-        });
+        const spiel: Spielergebnis['spiel'] = {
+            art: 'taktik', sieger: [siegerId], verlierer: [verliererId], satz: spielSatz,
+            aktionen: {[herausfordererId]: herausfordererAktion, [gegnerId]: gegnerAktion},
+        };
+
+        const {punkteZeile, serienZeile, erfolgsZeilen, adventZeilen} = await this.trageErgebnisEin(siegerId, verliererId, {spiel});
 
         const wahlZeile = `<@${herausfordererId}>: **${TAKTIK_LABELS[herausfordererAktion]}** `
             + `· <@${gegnerId}>: **${TAKTIK_LABELS[gegnerAktion]}**`;
@@ -839,10 +920,7 @@ class PingPongHandler {
                 + haengeAn(erfolgsZeilen)
                 + haengeAn(adventZeilen),
             components: [],
-            spiel: {
-                art: 'taktik', sieger: [siegerId], verlierer: [verliererId], satz: spielSatz,
-                aktionen: {[herausfordererId]: herausfordererAktion, [gegnerId]: gegnerAktion},
-            },
+            spiel,
         };
     }
 
@@ -1019,15 +1097,21 @@ class PingPongHandler {
     // Nachricht, nicht aus der customId - dort steht nur, wer die Runde eröffnet hat.
     async handleRundlaufButton(interaction: ButtonInteraction) {
         if (!interaction.customId.startsWith(RUNDLAUF_PREFIX)) return;
+        await stelleKlickAn(interaction, () => this.bearbeiteRundlaufKlick(interaction));
+    }
 
+    async bearbeiteRundlaufKlick(interaction: ButtonInteraction) {
         try {
+            const inhalt = await holeOffeneLobby(interaction);
+            if (inhalt === null) return;
+
             const [aktion, eroeffnerId] = interaction.customId.slice(RUNDLAUF_PREFIX.length).split(':');
-            const teilnehmer = parseTeilnehmer(interaction.message.content);
+            const teilnehmer = parseTeilnehmer(inhalt);
             const istEroeffner = interaction.user.id === eroeffnerId;
 
             if (aktion === 'abbrechen') {
                 if (!istEroeffner) {
-                    return await interaction.reply({
+                    return await antworteEphemer(interaction, {
                         content: 'Nur wer den Rundlauf eröffnet hat, kann ihn absagen.',
                         flags: MessageFlags.Ephemeral
                     });
@@ -1041,13 +1125,13 @@ class PingPongHandler {
 
             if (aktion === 'beitreten') {
                 if (teilnehmer.includes(interaction.user.id)) {
-                    return await interaction.reply({
+                    return await antworteEphemer(interaction, {
                         content: 'Du stehst schon an der Platte.',
                         flags: MessageFlags.Ephemeral
                     });
                 }
                 if (teilnehmer.length >= MAX_RUNDLAUF) {
-                    return await interaction.reply({
+                    return await antworteEphemer(interaction, {
                         content: `An der Platte ist kein Platz mehr – mehr als ${MAX_RUNDLAUF} Leute werden zum Gedränge.`,
                         flags: MessageFlags.Ephemeral
                     });
@@ -1062,13 +1146,13 @@ class PingPongHandler {
                 // Der Eröffner ist der Gastgeber: ginge er, bliebe eine Runde stehen, die niemand
                 // mehr starten kann (der Start hängt an seiner ID in der customId).
                 if (istEroeffner) {
-                    return await interaction.reply({
+                    return await antworteEphemer(interaction, {
                         content: 'Du hast die Runde eröffnet – wenn du nicht mehr magst, sag sie über **Abbrechen** ab.',
                         flags: MessageFlags.Ephemeral
                     });
                 }
                 if (!teilnehmer.includes(interaction.user.id)) {
-                    return await interaction.reply({
+                    return await antworteEphemer(interaction, {
                         content: 'Du stehst gar nicht an der Platte.',
                         flags: MessageFlags.Ephemeral
                     });
@@ -1080,13 +1164,13 @@ class PingPongHandler {
             }
 
             if (!istEroeffner) {
-                return await interaction.reply({
+                return await antworteEphemer(interaction, {
                     content: 'Nur wer den Rundlauf eröffnet hat, startet ihn auch.',
                     flags: MessageFlags.Ephemeral
                 });
             }
             if (teilnehmer.length < MIN_RUNDLAUF) {
-                return await interaction.reply({
+                return await antworteEphemer(interaction, {
                     content: `Zu zweit ist das ein Duell, kein Rundlauf – es braucht mindestens **${MIN_RUNDLAUF}** Leute `
                         + `(\`/pingpong herausfordern\` wäre der richtige Befehl).`,
                     flags: MessageFlags.Ephemeral
@@ -1100,7 +1184,7 @@ class PingPongHandler {
         } catch (error) {
             console.error('Fehler beim Austragen des Ping-Pong-Rundlaufs:', fehlerFuersLog(error));
             if (!interaction.replied && !istAntwortVerbraucht(error)) {
-                await interaction.reply({
+                await antworteEphemer(interaction, {
                     content: 'Der Rundlauf konnte nicht ausgetragen werden.',
                     flags: MessageFlags.Ephemeral
                 }).catch(warneUndWeiter('Ping-Pong: Fehlermeldung zum Rundlauf nicht zustellbar'));
@@ -1119,7 +1203,7 @@ class PingPongHandler {
         const lock = PING_PONG_KEYS.spielStart(interaction.message.id);
 
         if (!await redisService.setIfAbsent(lock, '1', SPIEL_LOCK_SECONDS)) {
-            return interaction.reply({content: texte.belegt, flags: MessageFlags.Ephemeral});
+            return antworteEphemer(interaction, {content: texte.belegt, flags: MessageFlags.Ephemeral});
         }
 
         let weg: Antwortweg;
@@ -1134,7 +1218,8 @@ class PingPongHandler {
 
         let ergebnis: Spielergebnis;
         try {
-            ergebnis = await auswerten();
+            // Nacheinander über ALLE Spiele, nicht nur dieses: dieselbe Person kann in zweien stecken.
+            ergebnis = await nacheinander(PUNKTE_SCHLANGE, auswerten);
         } catch (error) {
             console.error('Fehler beim Auswerten eines Ping-Pong-Spiels:', fehlerFuersLog(error));
             await bearbeiteErneut(interaction, weg,
@@ -1196,14 +1281,20 @@ class PingPongHandler {
         const serienStand = await this.verarbeiteSerie(siegerId, finalVerliererId);
         const serienZeile = formatSerie(serienStand);
 
-        // Wer vor dem Finale rausflog, hat kein Match gespielt: nur Punkte zählen für die Erfolge.
+        const spiel: Spielergebnis['spiel'] = {
+            art: 'rundlauf', sieger: [siegerId], verlierer: reihenfolge.slice(0, -1).reverse(),
+            satz: {sieger: finalSatz.siegerPunkte, verlierer: finalSatz.verliererPunkte},
+        };
+
+        // Wer vor dem Finale rausflog, hat kein Match gespielt: nur Punkte zählen für die Erfolge
+        // (und im Spielprotokoll die Teilnahme).
         const erfolgsZeilen = await pruefeErfolge([
             ...reihenfolge.slice(0, -2).map((userId): ErfolgsAnlass => ({
                 userId, art: 'rundlauf', gewonnen: false, satz: null, punkteNachher: punkteNachher.get(userId) ?? 0,
             })),
             ...matchAnlaesse(serienStand, 'rundlauf', {sieger: finalSatz.siegerPunkte, verlierer: finalSatz.verliererPunkte},
                 punkteNachher, {teilnehmerzahl: reihenfolge.length}),
-        ]);
+        ], {zeit: Date.now(), ...spiel});
 
         const adventZeilen = await advent.abschluss();
 
@@ -1221,10 +1312,7 @@ class PingPongHandler {
                 + (adventZeilen.length > 0 ? `\n\n${adventZeilen.join('\n')}` : '')
                 + `\n\n_Gespielt <t:${gespieltUm}:f>._`,
             components: [],
-            spiel: {
-                art: 'rundlauf', sieger: [siegerId], verlierer: reihenfolge.slice(0, -1).reverse(),
-                satz: {sieger: finalSatz.siegerPunkte, verlierer: finalSatz.verliererPunkte},
-            },
+            spiel,
         };
     }
 
@@ -1331,14 +1419,20 @@ class PingPongHandler {
     // Eigener Einstiegspunkt wie beim Rundlauf (in interaction.handler.ts zusätzlich verkabelt).
     async handleDoppelButton(interaction: ButtonInteraction) {
         if (!interaction.customId.startsWith(DOPPEL_PREFIX)) return;
+        await stelleKlickAn(interaction, () => this.bearbeiteDoppelKlick(interaction));
+    }
 
+    async bearbeiteDoppelKlick(interaction: ButtonInteraction) {
         try {
+            const inhalt = await holeOffeneLobby(interaction);
+            if (inhalt === null) return;
+
             const [aktion, eroeffnerId, modus] = interaction.customId.slice(DOPPEL_PREFIX.length).split(':');
             const userId = interaction.user.id;
 
             if (aktion === 'abbrechen') {
                 if (userId !== eroeffnerId) {
-                    return await interaction.reply({
+                    return await antworteEphemer(interaction, {
                         content: 'Nur wer das Doppel eröffnet hat, kann es absagen.',
                         flags: MessageFlags.Ephemeral
                     });
@@ -1351,19 +1445,19 @@ class PingPongHandler {
 
             // Wie beim Rundlauf: ginge der Eröffner, bliebe eine Lobby stehen, die niemand absagen kann.
             if (aktion === 'raus' && userId === eroeffnerId) {
-                return await interaction.reply({
+                return await antworteEphemer(interaction, {
                     content: 'Du hast das Doppel eröffnet – wenn du nicht mehr magst, sag es über **Abbrechen** ab.',
                     flags: MessageFlags.Ephemeral
                 });
             }
 
             return modus === 'offen'
-                ? await this.bearbeiteOffenesDoppel(interaction, aktion, eroeffnerId)
-                : await this.bearbeiteFestesDoppel(interaction, aktion, eroeffnerId);
+                ? await this.bearbeiteOffenesDoppel(interaction, inhalt, aktion, eroeffnerId)
+                : await this.bearbeiteFestesDoppel(interaction, inhalt, aktion, eroeffnerId);
         } catch (error) {
             console.error('Fehler beim Austragen des Ping-Pong-Doppels:', fehlerFuersLog(error));
             if (!interaction.replied && !istAntwortVerbraucht(error)) {
-                await interaction.reply({
+                await antworteEphemer(interaction, {
                     content: 'Das Doppel konnte nicht ausgetragen werden.',
                     flags: MessageFlags.Ephemeral
                 }).catch(warneUndWeiter('Ping-Pong: Fehlermeldung zum Doppel nicht zustellbar'));
@@ -1371,13 +1465,13 @@ class PingPongHandler {
         }
     }
 
-    async bearbeiteOffenesDoppel(interaction: ButtonInteraction, aktion: string, eroeffnerId: string) {
+    async bearbeiteOffenesDoppel(interaction: ButtonInteraction, inhalt: string, aktion: string, eroeffnerId: string) {
         const userId = interaction.user.id;
-        const teilnehmer = parseTeilnehmer(interaction.message.content);
+        const teilnehmer = parseTeilnehmer(inhalt);
 
         if (aktion === 'raus') {
             if (!teilnehmer.includes(userId)) {
-                return interaction.reply({content: 'Du stehst gar nicht an der Platte.', flags: MessageFlags.Ephemeral});
+                return antworteEphemer(interaction, {content: 'Du stehst gar nicht an der Platte.', flags: MessageFlags.Ephemeral});
             }
             return bearbeite(interaction, {
                 content: this.baueOffenenDoppelText(eroeffnerId, teilnehmer.filter(id => id !== userId)),
@@ -1386,7 +1480,7 @@ class PingPongHandler {
         }
 
         if (teilnehmer.includes(userId)) {
-            return interaction.reply({content: 'Du stehst schon an der Platte.', flags: MessageFlags.Ephemeral});
+            return antworteEphemer(interaction, {content: 'Du stehst schon an der Platte.', flags: MessageFlags.Ephemeral});
         }
 
         const neu = [...teilnehmer, userId];
@@ -1401,9 +1495,9 @@ class PingPongHandler {
         return this.starteDoppel(interaction, team1, team2, true);
     }
 
-    async bearbeiteFestesDoppel(interaction: ButtonInteraction, aktion: string, eroeffnerId: string) {
+    async bearbeiteFestesDoppel(interaction: ButtonInteraction, inhalt: string, aktion: string, eroeffnerId: string) {
         const userId = interaction.user.id;
-        const lobby = parseDoppelLobby(interaction.message.content);
+        const lobby = parseDoppelLobby(inhalt);
         const [, partnerId] = lobby.team1;
         const istDabei = [...lobby.team1, ...lobby.team2].includes(userId);
 
@@ -1416,7 +1510,7 @@ class PingPongHandler {
                 });
             }
             if (!lobby.team2.includes(userId)) {
-                return interaction.reply({content: 'Du bist gar nicht dabei.', flags: MessageFlags.Ephemeral});
+                return antworteEphemer(interaction, {content: 'Du bist gar nicht dabei.', flags: MessageFlags.Ephemeral});
             }
             // Ein Gegner (eingeladen oder freiwillig) gibt seinen Platz frei, der Rest bleibt stehen.
             return bearbeite(interaction, {
@@ -1433,9 +1527,9 @@ class PingPongHandler {
         if (lobby.ausstehend.includes(userId)) {
             neu = {...lobby, ausstehend: lobby.ausstehend.filter(id => id !== userId)};
         } else if (istDabei) {
-            return interaction.reply({content: 'Du bist schon dabei.', flags: MessageFlags.Ephemeral});
+            return antworteEphemer(interaction, {content: 'Du bist schon dabei.', flags: MessageFlags.Ephemeral});
         } else if (lobby.team2.length >= 2) {
-            return interaction.reply({
+            return antworteEphemer(interaction, {
                 content: 'Beide Gegner-Plätze sind schon vergeben.',
                 flags: MessageFlags.Ephemeral
             });
@@ -1500,7 +1594,7 @@ class PingPongHandler {
             if (zeile) serienZeilen.push(zeile);
             anlaesse.push(...matchAnlaesse(stand, 'doppel', doppelSatz, punkteNachher));
         }
-        const erfolgsZeilen = await pruefeErfolge(anlaesse);
+        const erfolgsZeilen = await pruefeErfolge(anlaesse, {zeit: Date.now(), art: 'doppel', sieger, verlierer, satz: doppelSatz});
 
         const team = (ids: string[]) => ids.map(id => `<@${id}>`).join(' & ');
         const satz = `${Math.max(herausfordererPunkte, gegnerPunkte)}:${Math.min(herausfordererPunkte, gegnerPunkte)}`;
@@ -1584,7 +1678,8 @@ class PingPongHandler {
     // Punkte ohne Spiel gutschreiben - bisher nur für den Adventskalender (Sterne werden an Heiligabend
     // zu Punkten). Läuft über getScore/updateScore, damit beide Speicherorte des Scores bedient werden.
     async schreibeGut(userId: string, punkte: number): Promise<number> {
-        return this.updateScore(userId, Math.max(0, await this.getScore(userId) + punkte));
+        return nacheinander(PUNKTE_SCHLANGE, async () =>
+            this.updateScore(userId, Math.max(0, await this.getScore(userId) + punkte)));
     }
 
     async getScore(userId: string): Promise<number> {
@@ -1733,8 +1828,10 @@ class PingPongHandler {
         }
     }
 
-    // /pingpong erfolge [person]: was jemand freigeschaltet hat und was noch offen ist. Öffentlich wie
-    // die Bestenliste (man soll angeben dürfen), der Name kommt als Text, nicht als Erwähnung.
+    // /pingpong erfolge [person]: was jemand freigeschaltet hat und was noch offen ist. Seit 1.122.0
+    // ephemer (User-Wunsch): die Übersicht ist auf mehrere Nachrichten angewachsen, öffentlich wäre
+    // das Kanal-Rauschen. Angegeben wird weiter über die Freischalt-Zeile im Ergebnis. Der Name kommt
+    // als Text, nicht als Erwähnung.
     async handleErfolge(interaction: ChatInputCommandInteraction) {
         try {
             const person = interaction.options.getUser('person') ?? interaction.user;
@@ -1745,10 +1842,14 @@ class PingPongHandler {
             const erfolge = new Set(await pingPongService.getErfolge(person.id));
             const namen = await holeAnzeigenamen(interaction.guild, [person.id], 'Ping-Pong-Erfolge');
 
-            return await interaction.reply({
-                content: formatErfolgsUebersicht(namen.get(person.id) ?? UNBEKANNTER_NAME, erfolge),
-                allowedMentions: {parse: []},
-            });
+            // Seit 1.122.0 passen nicht mehr alle Erfolge samt Bedingung in eine Nachricht.
+            const [erste, ...rest] = teileInNachrichten(
+                formatErfolgsUebersicht(namen.get(person.id) ?? UNBEKANNTER_NAME, erfolge));
+            await interaction.reply({content: erste, allowedMentions: {parse: []}, flags: MessageFlags.Ephemeral});
+            for (const nachricht of rest) {
+                await interaction.followUp({content: nachricht, allowedMentions: {parse: []}, flags: MessageFlags.Ephemeral});
+            }
+            return;
         } catch (error) {
             await meldeBefehlsFehler(interaction, 'Fehler beim Abrufen der Ping-Pong-Erfolge:', error,
                 'Es gab einen Fehler beim Abrufen der Erfolge.');

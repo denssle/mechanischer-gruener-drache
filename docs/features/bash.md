@@ -97,3 +97,6 @@ selbst eingeschlossen. Geprüft wird in `darfBearbeiten`/`darfEntfernen` (export
 - Die `customId` trägt den Zustand (`bash-modal:neu:<personId>:<channelId>:<messageId>` bzw.
   `bash-modal:bearbeiten:<nummer>`), kein Redis-Zwischenspeicher – dieselbe zustandslose Philosophie
   wie bei den Button-`customId`s. Discords Grenze von 100 Zeichen ist damit gut eingehalten.
+- **Doppelt-Bremse auch beim Absenden (seit 1.122.1):** geprüft wird beim Öffnen des Formulars und
+  noch einmal beim Speichern (über `nacheinander`), sonst landete dieselbe Nachricht doppelt in der
+  Sammlung, wenn zwei Leute das Formular gleichzeitig offen haben.

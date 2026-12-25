@@ -18,28 +18,11 @@ import {oauthConfigured} from '../services/discordOAuth.service.js';
 import {sessionConfigured} from '../server/config.session.js';
 import {holePersistenz} from '../services/gesundheit.service.js';
 import config from '../../config.json' with {type: 'json'};
+import {teileInNachrichten} from '../services/nachricht.service.js';
 
 // Adresse der Verwaltungsseite. Optionales Config-Feld per Cast (Muster twitch.service.ts), Default
 // wie in config.router.ts.
 const CONFIG_URL = `${(config as {CONFIG_BASE_URL?: string}).CONFIG_BASE_URL ?? 'http://localhost:3000'}/config`;
-
-const MAX_NACHRICHT = 1900;
-
-// Bei vielen Verknüpfungen reißt der Bericht das 2000-Zeichen-Limit. Geteilt wird an Zeilengrenzen und
-// nicht gekürzt: die Warnungen stehen oft am Ende, gerade die dürfen nicht wegfallen.
-export function teileInNachrichten(zeilen: string[]): string[] {
-    const nachrichten: string[] = [];
-    let aktuell = '';
-    for (const zeile of zeilen) {
-        if (aktuell && aktuell.length + zeile.length + 1 > MAX_NACHRICHT) {
-            nachrichten.push(aktuell);
-            aktuell = zeile;
-        } else {
-            aktuell = aktuell ? `${aktuell}\n${zeile}` : zeile;
-        }
-    }
-    return [...nachrichten, aktuell];
-}
 
 const TAG_MS = 24 * 60 * 60 * 1000;
 

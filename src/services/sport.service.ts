@@ -1,5 +1,6 @@
 import {randomUUID} from 'crypto';
 import redisService from './redis.service.js';
+import {nacheinander} from './warteschlange.service.js';
 import {SportEntry, SportActivity, SportMilestone} from '../types/sport.js';
 
 const KEYS = {
@@ -14,6 +15,10 @@ const KEYS = {
 };
 
 const DUMMY_USER_ID = 'LEGACY_KILOMETERS';
+
+// Löschen und Bearbeiten lesen den Eintrag und verrechnen ihn mit den Summen. Doppelt abgeschickt,
+// zöge das Löschen die Kilometer sonst zweimal ab.
+const eintragsSchlange = (userId: string) => `sport-eintraege:${userId}`;
 
 class SportService {
     async addEntry(userId: string, activity: SportActivity, kilometers: number, minutes?: number): Promise<SportEntry> {
@@ -39,6 +44,10 @@ class SportService {
     }
 
     async deleteEntry(userId: string, entryId: string): Promise<boolean> {
+        return nacheinander(eintragsSchlange(userId), () => this.loescheEintrag(userId, entryId));
+    }
+
+    private async loescheEintrag(userId: string, entryId: string): Promise<boolean> {
         const entryString = await redisService.get(KEYS.entry(entryId));
         if (!entryString) return false;
 
@@ -61,6 +70,10 @@ class SportService {
     // jetzt heißt es: Wenn neue Kilometer vorhanden sind, setze sie - ansonsten behalte die alten;
     // damit funktionieren jetzt beide Werte nach demselben Prinzip.
     async editEntry(userId: string, entryId: string, newKilometers?: number, newMinutes?: number): Promise<SportEntry | null> {
+        return nacheinander(eintragsSchlange(userId), () => this.aendereEintrag(userId, entryId, newKilometers, newMinutes));
+    }
+
+    private async aendereEintrag(userId: string, entryId: string, newKilometers?: number, newMinutes?: number): Promise<SportEntry | null> {
         const entryString = await redisService.get(KEYS.entry(entryId));
         if (!entryString) return null;
 
@@ -252,7 +265,13 @@ class SportService {
     // Findet alle noch nicht angekündigten Meilensteine, deren Schwelle die Gesamtsumme
     // (getGesamtKilometer - alles zählt) erreicht hat, markiert sie als announced und gibt
     // sie zurück. Das eigentliche Posten übernimmt der Handler (braucht den Discord-Client).
+    // Nacheinander, sonst sähen zwei gleichzeitige Einträge denselben Meilenstein als neu und er würde
+    // zweimal gefeiert.
     async checkAndMarkReachedMilestones(): Promise<SportMilestone[]> {
+        return nacheinander('sport-meilensteine', () => this.markiereErreichteMeilensteine());
+    }
+
+    private async markiereErreichteMeilensteine(): Promise<SportMilestone[]> {
         const gesamt = await this.getGesamtKilometer();
         const milestones = await this.getMilestones();
 

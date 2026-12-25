@@ -1,6 +1,7 @@
 import {ChatInputCommandInteraction, MessageFlags, PermissionFlagsBits} from "discord.js";
 import redisService from "../services/redis.service.js";
-import pingPongService, {PING_PONG_KEYS} from "../services/pingPong.service.js";
+import pingPongService, {PING_PONG_KEYS, PUNKTE_SCHLANGE} from "../services/pingPong.service.js";
+import {nacheinander} from "../services/warteschlange.service.js";
 import client from "../client.js";
 import config from "../../config.json" with {type: "json"};
 import {warneUndWeiter} from '../services/fehler.service.js';
@@ -65,6 +66,16 @@ class PingPongSeasonHandler {
     // Der Marker wird erst NACH dem Ruhmeshallen-Eintrag und dem Reset gesetzt: scheitert etwas
     // dazwischen, läuft die Abrechnung eine Minute später erneut.
     async rechneSeasonAb(): Promise<void> {
+        // In der Punkte-Schlange: ein Spiel, das über den Reset hinweg bucht, schriebe sonst den alten
+        // Stand in die neue Season. Die Rolle danach außerhalb, das sind langsame Discord-Aufrufe.
+        const champion = await nacheinander(PUNKTE_SCHLANGE, () => this.schliesseSeasonAb());
+        if (champion) {
+            await this.vergebeChampionRolle(champion);
+        }
+    }
+
+    // Liefert die User-ID des neuen Champions, wenn gerade einer eingetragen wurde, sonst null.
+    private async schliesseSeasonAb(): Promise<string | null> {
         const abgerechnet = await pingPongService.getLastSeason();
         const aktuellerMonat = monatsSchluessel(new Date());
 
@@ -76,11 +87,11 @@ class PingPongSeasonHandler {
         if (!abgerechnet) {
             await pingPongService.setLastSeason(aktuellerMonat);
             console.log(`Ping-Pong-Season initialisiert: laufender Monat ${aktuellerMonat}, keine Abrechnung.`);
-            return;
+            return null;
         }
 
         if (abgerechnet === aktuellerMonat) {
-            return;
+            return null;
         }
 
         const stand = await redisService.getSortedSetAll(PING_PONG_KEYS.highscore);
@@ -102,12 +113,10 @@ class PingPongSeasonHandler {
         await this.setzeScoresZurueck(stand.map(eintrag => eintrag.value));
         await pingPongService.setLastSeason(aktuellerMonat);
 
-        // Erst ganz zum Schluss und bewusst fehlertolerant: ohne gesetzte/vergebbare Rolle darf
+        // Die Rolle erst ganz zum Schluss und bewusst fehlertolerant: ohne gesetzte/vergebbare Rolle darf
         // die Abrechnung nicht scheitern (dann bliebe die Season ewig offen). Steht der Champion
         // schon fest, wird die Rolle nicht an einen Übriggebliebenen weitergereicht.
-        if (sieger && eingetragen) {
-            await this.vergebeChampionRolle(sieger.userId);
-        }
+        return sieger && eingetragen ? sieger.userId : null;
     }
 
     // Reset betrifft NUR den Score - Serie und Rekord bleiben unangetastet (der Rekord ist eine
