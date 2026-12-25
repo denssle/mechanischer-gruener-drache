@@ -1,8 +1,10 @@
+import {createHash} from 'node:crypto';
 import redisService from './redis.service.js';
 import {waehleZufaellig} from './zufall.service.js';
 import {warneUndWeiter} from './fehler.service.js';
 import {nacheinander} from './warteschlange.service.js';
 import {TIERCHEN_ARTEN, TierchenArt} from '../data/tierchen.js';
+import {Persoenlichkeit, TIERCHEN_PERSOENLICHKEITEN} from '../data/tierchenPersoenlichkeiten.js';
 
 // Tierchen (/tierchen): jede Person bekommt genau ein zufälliges Tier, jede Art gibt es genau
 // einmal. Dokumentiert in docs/features/tierchen.md und docs/datenhaltung.md.
@@ -18,6 +20,7 @@ const KEYS = {
     adoptiert: 'TIERCHEN:ADOPTIERT',
     sucheLock: (userId: string) => `TIERCHEN:SUCHE:${userId}`,
     // Zähler für spätere Erfolge (Stand ab 1.124.0, vorher nicht erfasst). User-ID → Zahl.
+    // Die Fütterzahl entscheidet auch mit, ab wann man die Persönlichkeit kennt.
     fuetterZahl: 'TIERCHEN:FUETTER_ZAHL',
     streichelZahl: 'TIERCHEN:STREICHEL_ZAHL',
     // Set je Person: wessen Tiere sie schon gestreichelt hat (Besitzer-IDs, das eigene inklusive).
@@ -41,6 +44,9 @@ export const SATT_BIS = 12 * STUNDE;
 export const ZUFRIEDEN_BIS = 3 * TAG;
 export const HUNGRIG_BIS = 14 * TAG;
 
+// Ab so vielen Begegnungen (gefüttert oder gestreichelt, von wem auch immer) zeigt sich die Persönlichkeit.
+export const KENNENLERN_BEGEGNUNGEN = 10;
+
 export type Zustand = 'satt' | 'zufrieden' | 'hungrig' | 'wald';
 
 export interface Tierchen {
@@ -48,6 +54,8 @@ export interface Tierchen {
     spitzname: string | null;
     zustand: Zustand;
     gestreichelt: number;
+    // Gefüttert plus gestreichelt. Sinkt nie, daran hängt das Kennenlernen der Persönlichkeit.
+    begegnungen: number;
     // null nur, wenn der Zeitpunkt fehlt (Absturz zwischen Vergabe und Speichern).
     adoptiertAm: number | null;
 }
@@ -77,17 +85,31 @@ export function berechneZustand(gefuettertAm: number, jetzt: number): Zustand {
     return 'wald';
 }
 
+// Aus Person und Art abgeleitet statt gespeichert: so haben auch die Tiere vom Release-Tag eine, und sie
+// bleibt für immer dieselbe. Jede Persönlichkeit bekommt einen Hash, der höchste gewinnt. Kommt eine neue
+// dazu, wechseln dadurch nur die Tiere, bei denen sie gewinnt. Mit "Hash modulo Anzahl" wechselten fast alle.
+export function persoenlichkeitVon(besitzerId: string, artId: string): Persoenlichkeit {
+    const los = (id: string) => createHash('sha256').update(`${besitzerId}:${artId}:${id}`).digest('hex');
+    return TIERCHEN_PERSOENLICHKEITEN.reduce((beste, andere) => los(andere.id) > los(beste.id) ? andere : beste);
+}
+
+// null, solange man das Tier noch nicht gut genug kennt.
+export function bekanntePersoenlichkeit(tierchen: Tierchen, besitzerId: string): Persoenlichkeit | null {
+    return tierchen.begegnungen >= KENNENLERN_BEGEGNUNGEN ? persoenlichkeitVon(besitzerId, tierchen.art.id) : null;
+}
+
 class TierchenService {
     async getTierchen(userId: string): Promise<Tierchen | null> {
         const vergeben = await redisService.getHashAll(KEYS.vergeben);
         const artId = Object.keys(vergeben).find(id => vergeben[id] === userId);
         if (artId === undefined) return null;
 
-        const [spitzname, gefuettert, gestreichelt, adoptiert] = await Promise.all([
+        const [spitzname, gefuettert, gestreichelt, adoptiert, fuetterZahl] = await Promise.all([
             redisService.getHashField(KEYS.spitzname, userId),
             redisService.getHashField(KEYS.gefuettert, userId),
             redisService.getHashField(KEYS.gestreichelt, userId),
             redisService.getHashField(KEYS.adoptiert, userId),
+            redisService.getHashField(KEYS.fuetterZahl, userId),
         ]);
         return {
             // Fliegt eine vergebene Art aus der Liste, behält die Person trotzdem ihr Tier.
@@ -96,6 +118,7 @@ class TierchenService {
             // Ohne Zeitstempel (Absturz zwischen Vergabe und erstem Füttern) gilt es als zufrieden.
             zustand: gefuettert === null ? 'zufrieden' : berechneZustand(Number(gefuettert), Date.now()),
             gestreichelt: Number(gestreichelt ?? 0),
+            begegnungen: Number(gestreichelt ?? 0) + Number(fuetterZahl ?? 0),
             adoptiertAm: adoptiert === null ? null : Number(adoptiert),
         };
     }
@@ -131,7 +154,7 @@ class TierchenService {
                 // Zählt nicht als Füttern, das Tier kommt nur satt an.
                 await redisService.setHashField(KEYS.gefuettert, userId, String(jetzt));
                 await this.protokolliere({zeit: jetzt, aktion: 'gefunden', von: userId, tier: userId, art: art.id});
-                return {status: 'gefunden', tierchen: {art, spitzname: null, zustand: 'satt', gestreichelt: 0, adoptiertAm: jetzt}};
+                return {status: 'gefunden', tierchen: {art, spitzname: null, zustand: 'satt', gestreichelt: 0, begegnungen: 0, adoptiertAm: jetzt}};
             }
             // Jemand anders war in diesem Moment schneller: mit den übrigen weiter.
             frei = frei.filter(andere => andere.id !== art.id);

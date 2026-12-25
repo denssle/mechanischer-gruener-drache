@@ -42,8 +42,9 @@ vi.mock('./redis.service.js', () => {
     };
 });
 
-import tierchenService, {berechneZustand, HUNGRIG_BIS, SATT_BIS, ZUFRIEDEN_BIS} from './tierchen.service.js';
+import tierchenService, {berechneZustand, HUNGRIG_BIS, persoenlichkeitVon, SATT_BIS, ZUFRIEDEN_BIS} from './tierchen.service.js';
 import {TIERCHEN_ARTEN} from '../data/tierchen.js';
+import {TIERCHEN_PERSOENLICHKEITEN} from '../data/tierchenPersoenlichkeiten.js';
 
 const vergeben = () => speicher.hashes.get('TIERCHEN:VERGEBEN')!;
 
@@ -225,6 +226,32 @@ describe('tierchen.service', () => {
         [HUNGRIG_BIS, 'wald'],
     ])('%d ms nach dem Füttern ist es %s', (vergangen, zustand) => {
         expect(berechneZustand(1000, 1000 + vergangen)).toBe(zustand);
+    });
+
+    it('zählt Füttern und Streicheln zusammen als Begegnungen', async () => {
+        await tierchenService.suche('a');
+        expect((await tierchenService.getTierchen('a'))?.begegnungen).toBe(0);
+
+        await tierchenService.fuettere('a');
+        await tierchenService.streichle('a', 'b');
+        await tierchenService.streichle('a', 'b');
+
+        expect((await tierchenService.getTierchen('a'))?.begegnungen).toBe(2);
+    });
+
+    // Feste Werte: ändert sich die Ableitung, bekämen alle Tiere still eine andere Persönlichkeit.
+    it('leitet die Persönlichkeit immer gleich ab', () => {
+        expect(['1', '2', '3'].map(id => persoenlichkeitVon(id, 'kellerassel').id)).toEqual(['tollpatschig', 'neugierig', 'neugierig']);
+    });
+
+    it('verteilt alle Persönlichkeiten halbwegs gleichmäßig', () => {
+        const anzahl = new Map<string, number>();
+        for (const art of TIERCHEN_ARTEN) {
+            const {id} = persoenlichkeitVon('123456789012345678', art.id);
+            anzahl.set(id, (anzahl.get(id) ?? 0) + 1);
+        }
+        expect(anzahl.size).toBe(TIERCHEN_PERSOENLICHKEITEN.length);
+        expect(Math.min(...anzahl.values())).toBeGreaterThan(TIERCHEN_ARTEN.length / TIERCHEN_PERSOENLICHKEITEN.length / 2);
     });
 
     it('hat nur eindeutige Arten mit Artikel im Namen', () => {

@@ -91,8 +91,8 @@ steht in [Betrieb](betrieb.md); es enthält dieselben Daten und landet in `~/bac
 | `TIERCHEN:VERGEBEN` (Hash Art-ID→User-ID) | wem welches Tierchen gehört | dauerhaft | `/tierchen`, jede Art nur einmal |
 | `TIERCHEN:SPITZNAME` (Hash userId→Text) | selbst gewählter Spitzname des Tierchens | bis zum Überschreiben | `/tierchen` |
 | `TIERCHEN:GEFUETTERT` (Hash userId→Zeitpunkt) | letztes Füttern, keine Historie | bis zum Überschreiben | Hunger berechnen |
-| `TIERCHEN:GESTREICHELT` (Hash userId→Zahl) | wie oft das Tierchen gestreichelt wurde | dauerhaft | `/tierchen anzeigen` |
-| `TIERCHEN:FUETTER_ZAHL` (Hash userId→Zahl) | wie oft jemand das eigene Tierchen gefüttert hat (die Vergabe zählt nicht) | dauerhaft, ab 1.124.0 | spätere Erfolge |
+| `TIERCHEN:GESTREICHELT` (Hash userId→Zahl) | wie oft das Tierchen gestreichelt wurde | dauerhaft | `/tierchen anzeigen`, Kennenlernen der Persönlichkeit |
+| `TIERCHEN:FUETTER_ZAHL` (Hash userId→Zahl) | wie oft jemand das eigene Tierchen gefüttert hat (die Vergabe zählt nicht) | dauerhaft, ab 1.124.0 | Kennenlernen der Persönlichkeit, spätere Erfolge |
 | `TIERCHEN:STREICHEL_ZAHL` (Hash userId→Zahl) | wie oft jemand gestreichelt hat (gezählte, also höchstens einmal pro Stunde und Tier) | dauerhaft, ab 1.124.0 | spätere Erfolge |
 | `TIERCHEN:GESTREICHELTE:<userId>` (Set) | wessen Tierchen die Person schon gestreichelt hat (User-IDs, das eigene inklusive) | dauerhaft, ab 1.124.0 | spätere Erfolge („50 fremde Tiere“) |
 | `TIERCHEN:PROTOKOLL:<jahr>` (Liste) | je Ereignis Zeitpunkt, Aktion (gefunden, gefüttert, zurückgelockt, satt, gestreichelt, getauft), wer geklickt hat, wessen Tier, beim Finden die Art – **keine** Namen, **keine** Spitznamen | dauerhaft (je Jahr eigener Key), ab 1.124.0 | späterer Jahresrückblick |

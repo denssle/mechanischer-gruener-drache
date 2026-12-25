@@ -11,6 +11,10 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
     {
+        version: '1.128.0',
+        punkte: ['Eure Tierchen haben jetzt eine Persönlichkeit. Welche, zeigt sich erst, wenn ihr euch besser kennt: Füttern und Streicheln helfen, auch das Streicheln durch andere.'],
+    },
+    {
         version: '1.126.0',
         punkte: ['Alle Hilfetexte (`/hilfe`, `/spielwelt`, `/sport hilfe` und so weiter) siehst jetzt nur noch du selbst. Weniger Spam im Channel, und nachschlagen geht, so oft du magst.'],
     },
