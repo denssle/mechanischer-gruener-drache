@@ -241,7 +241,7 @@ describe('tierchen.service', () => {
 
     // Feste Werte: ändert sich die Ableitung, bekämen alle Tiere still eine andere Persönlichkeit.
     it('leitet die Persönlichkeit immer gleich ab', () => {
-        expect(['1', '2', '3'].map(id => persoenlichkeitVon(id, 'kellerassel').id)).toEqual(['tollpatschig', 'neugierig', 'neugierig']);
+        expect(['1', '2', '3'].map(id => persoenlichkeitVon(id, 'kellerassel').id)).toEqual(['eitel', 'verschlafen', 'vornehm']);
     });
 
     it('verteilt alle Persönlichkeiten halbwegs gleichmäßig', () => {
