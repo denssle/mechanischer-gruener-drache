@@ -1,6 +1,7 @@
 import redisService from './redis.service.js';
 import {waehleZufaellig} from './zufall.service.js';
 import {warneUndWeiter} from './fehler.service.js';
+import {nacheinander} from './warteschlange.service.js';
 import {TIERCHEN_ARTEN, TierchenArt} from '../data/tierchen.js';
 
 // Tierchen (/tierchen): jede Person bekommt genau ein zufälliges Tier, jede Art gibt es genau
@@ -141,6 +142,22 @@ class TierchenService {
     async setSpitzname(userId: string, spitzname: string): Promise<void> {
         await redisService.setHashField(KEYS.spitzname, userId, spitzname);
         await this.protokolliere({zeit: Date.now(), aktion: 'getauft', von: userId, tier: userId});
+    }
+
+    // Der Füttern-Button: nachsehen und füttern in EINEM Schritt je Tier. Getrennt sahen zwei schnelle
+    // Klicks beide "hungrig", und Fütterzahl und Protokoll zählten doppelt (Review 2026-12-25).
+    async fuettereWennNoetig(userId: string): Promise<{tierchen: Tierchen; ergebnis: 'satt' | 'gefuettert' | 'zurueckgelockt'} | null> {
+        return nacheinander(`tierchen:${userId}`, async () => {
+            const tierchen = await this.getTierchen(userId);
+            if (!tierchen) return null;
+            if (tierchen.zustand === 'satt') {
+                await this.merkeSatt(userId);
+                return {tierchen, ergebnis: 'satt' as const};
+            }
+            const ausDemWald = tierchen.zustand === 'wald';
+            await this.fuettere(userId, ausDemWald);
+            return {tierchen, ergebnis: ausDemWald ? 'zurueckgelockt' as const : 'gefuettert' as const};
+        });
     }
 
     // `ausDemWald`: das Tier war beleidigt weg und kommt mit diesem Futter zurück.

@@ -140,6 +140,12 @@ async function nameVon(guild: Guild | null, userId: string): Promise<string> {
     return (await holeAnzeigenamen(guild, [userId], 'Tierchen')).get(userId)!;
 }
 
+// Die Vorstellung nach dem Finden. Als Funktion ersetzt, nicht als Text: in einem Text-Ersatz liest
+// replace `$&`, `$'` und `$$` als Sonderzeichen, ein Anzeigename wie "Lea$'" verstümmelte die Zeile.
+export function fundZeile(vorlage: string, name: string): string {
+    return vorlage.replace('{name}', () => name);
+}
+
 class TierchenHandler {
     async handleAnzeigen(interaction: ChatInputCommandInteraction) {
         const besitzerId = interaction.options.getUser('person')?.id ?? interaction.user.id;
@@ -154,8 +160,10 @@ class TierchenHandler {
         }
         // Standardmäßig für alle, damit man sein Tierchen herumzeigen kann. 1.124.0 war die Karte
         // standardmäßig privat, das kam nicht gut an (2026-12-25). Nur für sich selbst mit `privat`.
-        const karte = baueKarte(tierchen, besitzerId, await nameVon(interaction.guild, besitzerId));
-        return interaction.reply(interaction.options.getBoolean('privat') ? {...karte, flags: MessageFlags.Ephemeral} : karte);
+        // Erst zurückmelden, dann den Namen holen: der kann Discord fragen müssen, und nach 3 Sekunden
+        // ist die Interaktion verfallen (Review 2026-12-25).
+        await interaction.deferReply({flags: interaction.options.getBoolean('privat') ? MessageFlags.Ephemeral : undefined});
+        return interaction.editReply(baueKarte(tierchen, besitzerId, await nameVon(interaction.guild, besitzerId)));
     }
 
     // Die Galerie: wer welches Tierchen hat. Anders als die Karte standardmäßig nur für die Person selbst,
@@ -215,29 +223,31 @@ class TierchenHandler {
         const tierchen = await tierchenService.getTierchen(besitzerId);
         if (!tierchen) return interaction.reply(nurFuerDich('Du hast noch kein Tierchen.'));
 
+        await (interaction.isFromMessage() ? interaction.deferUpdate() : interaction.deferReply());
         await tierchenService.setSpitzname(besitzerId, spitzname);
         const getauft = {...tierchen, spitzname};
-        const karte = baueKarte(getauft, besitzerId, await nameVon(interaction.guild, besitzerId),
-            `${beschreibe(getauft, '')} ${waehleZufaellig(TAUF_ZEILEN)}`);
-        return interaction.isFromMessage() ? interaction.update(karte) : interaction.reply(karte);
+        return interaction.editReply(baueKarte(getauft, besitzerId, await nameVon(interaction.guild, besitzerId),
+            `${beschreibe(getauft, '')} ${waehleZufaellig(TAUF_ZEILEN)}`));
     }
 
     // Die Suche gilt immer für die Person, die klickt: der Button hängt an einer ephemeren Nachricht.
+    // Nach dem deferUpdate gehen Hinweise nur an die klickende Person per followUp.
     private async finden(interaction: ButtonInteraction) {
+        await interaction.deferUpdate();
         const ergebnis = await tierchenService.suche(interaction.user.id);
         switch (ergebnis.status) {
             case 'suche_laeuft':
-                return interaction.reply(nurFuerDich('Du suchst doch schon. Einen Moment noch.'));
+                return interaction.followUp(nurFuerDich('Du suchst doch schon. Einen Moment noch.'));
             case 'keins_mehr_frei':
-                return interaction.reply(nurFuerDich('Der Wald ist leer, alle Tierchen haben schon ein Zuhause. Schau später nochmal vorbei.'));
+                return interaction.followUp(nurFuerDich('Der Wald ist leer, alle Tierchen haben schon ein Zuhause. Schau später nochmal vorbei.'));
             case 'schon_da':
-                return interaction.reply(nurFuerDich(
+                return interaction.followUp(nurFuerDich(
                     `Du hast schon ein Tierchen: ${ergebnis.tierchen.art.name}. Getauscht wird nicht, es hat dich längst ins Herz geschlossen.`));
             case 'gefunden': {
                 const name = await nameVon(interaction.guild, interaction.user.id);
-                await interaction.update({content: 'Im Gebüsch raschelt es ...', components: []});
+                await interaction.editReply({content: 'Im Gebüsch raschelt es ...', components: []});
                 return interaction.followUp(baueKarte(ergebnis.tierchen, interaction.user.id, name,
-                    `${waehleZufaellig(FUND_ZEILEN).replace('{name}', name)} Einen Spitznamen gibt es mit **Taufen**.`));
+                    `${fundZeile(waehleZufaellig(FUND_ZEILEN), name)} Einen Spitznamen gibt es mit **Taufen**.`));
             }
         }
     }
@@ -246,35 +256,34 @@ class TierchenHandler {
         if (besitzerId !== interaction.user.id) {
             return interaction.reply(nurFuerDich('Füttern darf nur der eigene Mensch. Streicheln geht aber immer.'));
         }
-        const tierchen = await tierchenService.getTierchen(besitzerId);
-        if (!tierchen) return interaction.reply(nurFuerDich('Dieses Tierchen gibt es nicht mehr.'));
+        await interaction.deferUpdate();
+        const gefuettert = await tierchenService.fuettereWennNoetig(besitzerId);
+        if (!gefuettert) return interaction.followUp(nurFuerDich('Dieses Tierchen gibt es nicht mehr.'));
 
+        const {tierchen, ergebnis} = gefuettert;
         const besitzer = await nameVon(interaction.guild, besitzerId);
         const wer = beschreibe(tierchen, besitzer);
-        if (tierchen.zustand === 'satt') {
-            await tierchenService.merkeSatt(besitzerId);
-            return interaction.update(baueKarte(tierchen, besitzerId, besitzer, `${wer} ${waehleZufaellig(SATT_ZEILEN)}`));
-        }
-        await tierchenService.fuettere(besitzerId, tierchen.zustand === 'wald');
-        const zuletzt = tierchen.zustand === 'wald'
-            ? `${wer} ${waehleZufaellig(WALD_ZEILEN)}`
+        const zuletzt = ergebnis === 'satt' ? `${wer} ${waehleZufaellig(SATT_ZEILEN)}`
+            : ergebnis === 'zurueckgelockt' ? `${wer} ${waehleZufaellig(WALD_ZEILEN)}`
             : `${wer} ${waehleReaktion(tierchen, 'futter', FUTTER_ZEILEN)}`;
-        return interaction.update(baueKarte({...tierchen, zustand: 'satt'}, besitzerId, besitzer, zuletzt));
+        return interaction.editReply(baueKarte({...tierchen, zustand: 'satt'}, besitzerId, besitzer, zuletzt));
     }
 
     private async streicheln(interaction: ButtonInteraction, besitzerId: string) {
+        await interaction.deferUpdate();
         const tierchen = await tierchenService.getTierchen(besitzerId);
-        if (!tierchen) return interaction.reply(nurFuerDich('Dieses Tierchen gibt es nicht mehr.'));
+        if (!tierchen) return interaction.followUp(nurFuerDich('Dieses Tierchen gibt es nicht mehr.'));
 
-        const besitzer = await nameVon(interaction.guild, besitzerId);
-        const wer = beschreibe(tierchen, besitzer);
+        // Beide Namen in einem Abruf: fehlen sie im Cache, fragt holeAnzeigenamen Discord nur einmal.
+        const namen = await holeAnzeigenamen(interaction.guild, [besitzerId, interaction.user.id], 'Tierchen');
+        const besitzer = namen.get(besitzerId)!;
+        const streichler = namen.get(interaction.user.id)!;
         if (tierchen.zustand === 'wald') {
-            return interaction.reply(nurFuerDich(`${wer} ist gerade beleidigt im Wald. Da hilft nur Futter vom eigenen Menschen.`));
+            return interaction.followUp(nurFuerDich(`${beschreibe(tierchen, besitzer)} ist gerade beleidigt im Wald. Da hilft nur Futter vom eigenen Menschen.`));
         }
         const gezaehlt = await tierchenService.streichle(besitzerId, interaction.user.id);
-        const streichler = await nameVon(interaction.guild, interaction.user.id);
         const aktuell = {...tierchen, gestreichelt: tierchen.gestreichelt + (gezaehlt ? 1 : 0)};
-        return interaction.update(baueKarte(aktuell, besitzerId, besitzer,
+        return interaction.editReply(baueKarte(aktuell, besitzerId, besitzer,
             streichelSatz(tierchen, besitzer, streichler, besitzerId === interaction.user.id,
                 waehleReaktion(tierchen, 'streicheln', STREICHEL_ZEILEN))));
     }
