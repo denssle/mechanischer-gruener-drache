@@ -1,0 +1,28 @@
+import {ChatInputCommandInteraction, SlashCommandBuilder} from 'discord.js';
+import tierchenHandler from '../handlers/tierchen.handler.js';
+
+// Finden, Füttern, Streicheln und Taufen laufen über die Buttons unter `anzeigen`.
+export default {
+    data: new SlashCommandBuilder()
+        .setName('tierchen')
+        .setDescription('Dein eigenes Tierchen zum Füttern und Streicheln')
+        .addSubcommand(sub => sub
+            .setName('anzeigen')
+            .setDescription('Zeigt ein Tierchen, mit Buttons zum Füttern, Streicheln und Taufen')
+            .addUserOption(option => option
+                .setName('person')
+                .setDescription('Wessen Tierchen? Ohne Angabe dein eigenes')
+                .setRequired(false)))
+        .addSubcommand(sub => sub
+            .setName('hilfe')
+            .setDescription('Erklärt das Tierchen')),
+
+    async execute(interaction: ChatInputCommandInteraction) {
+        switch (interaction.options.getSubcommand()) {
+            case 'anzeigen':
+                return tierchenHandler.handleAnzeigen(interaction);
+            case 'hilfe':
+                return tierchenHandler.handleHilfe(interaction);
+        }
+    }
+};

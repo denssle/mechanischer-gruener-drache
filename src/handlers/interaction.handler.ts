@@ -4,6 +4,7 @@ import { Command } from "../types/discord.js";
 import bashHandler from "./bash.handler.js";
 import buttonRoleHandler from "./buttonRole.handler.js";
 import pingPongHandler from "./pingPong.handler.js";
+import tierchenHandler from "./tierchen.handler.js";
 import tippService, {kommtTippInFrage} from "../services/tipp.service.js";
 import {beschreibeFehler, fehlerFuersLog, istAntwortVerbraucht} from "../services/fehler.service.js";
 import {beschreibeVerspaetung, interaktionsKennung} from "../services/verspaetung.service.js";
@@ -29,6 +30,13 @@ export async function handleInteractionCreate(interaction: Interaction): Promise
         await pingPongHandler.handleTaktikButton(interaction);
         await pingPongHandler.handleRundlaufButton(interaction);
         await pingPongHandler.handleDoppelButton(interaction);
+        // Das Tierchen fängt seine Fehler nicht selbst: ohne Netz bliebe es bei "Interaktion fehlgeschlagen".
+        try {
+            await tierchenHandler.handleButton(interaction);
+        } catch (error) {
+            console.error(`Fehler im Button (${interaktionsKennung(interaction)}):`, fehlerFuersLog(error));
+            await meldeFehler(interaction, error);
+        }
         return;
     }
 
@@ -36,6 +44,7 @@ export async function handleInteractionCreate(interaction: Interaction): Promise
     if (interaction.isModalSubmit()) {
         try {
             await bashHandler.handleModal(interaction);
+            await tierchenHandler.handleModal(interaction);
         } catch (error) {
             console.error(`Fehler im Modal (${interaktionsKennung(interaction)}):`, fehlerFuersLog(error));
             await meldeFehler(interaction, error);

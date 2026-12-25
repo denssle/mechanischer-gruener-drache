@@ -1,0 +1,256 @@
+import {
+    ActionRowBuilder,
+    ButtonBuilder,
+    ButtonInteraction,
+    ButtonStyle,
+    ChatInputCommandInteraction,
+    escapeMarkdown,
+    Guild,
+    MessageFlags,
+    ModalBuilder,
+    ModalSubmitInteraction,
+    TextInputBuilder,
+    TextInputStyle,
+} from 'discord.js';
+import tierchenService, {Tierchen, Zustand} from '../services/tierchen.service.js';
+import {holeAnzeigenamen} from '../services/anzeigename.service.js';
+import {waehleZufaellig} from '../services/zufall.service.js';
+import {formatTag, tagesbeginn} from '../services/zeit.service.js';
+import {FUTTER_ZEILEN, SATT_ZEILEN, STREICHEL_ZEILEN} from '../data/tierchen.js';
+import {Reaktionen, TIERCHEN_REAKTIONEN} from '../data/tierchenReaktionen.js';
+
+// Bedient wird das Tierchen über Buttons unter `/tierchen anzeigen`, nicht über eigene Befehle
+// (seit 2026-12-18, siehe docs/features/tierchen.md). Wem das Tier gehört, steht in der customId:
+// kein Redis-Zwischenspeicher, und die Buttons funktionieren auch an alten Nachrichten noch.
+
+export const MAX_SPITZNAME = 32;
+
+// Wie oft statt einer allgemeinen Zeile die eigene der Tierart kommt. Nicht immer, sonst liest man
+// bei nur einer eigenen Zeile jedes Mal dasselbe.
+export const CHANCE_EIGENE_REAKTION = 0.6;
+
+export const BUTTON_PREFIX = 'tierchen:';
+export const MODAL_PREFIX = 'tierchen-taufen:';
+const FELD_SPITZNAME = 'spitzname';
+
+type Aktion = 'finden' | 'fuettern' | 'streicheln' | 'taufen';
+
+const ZUSTAND_ZEILEN: Record<Zustand, string> = {
+    satt: 'Satt und rundum zufrieden.',
+    zufrieden: 'Gut drauf, ein Happen ginge aber schon.',
+    hungrig: 'Hat Hunger und schmollt ein bisschen.',
+    wald: 'Ist beleidigt in den Wald gezogen. Mit Futter lässt es sich zurücklocken.',
+};
+
+export const TIERCHEN_HILFE =
+    `**Tierchen-Befehle**\n` +
+    `\`/tierchen anzeigen\` – zeigt dein Tierchen, mit \`person\` das von jemand anderem. Darunter liegen die Buttons:\n` +
+    `- **Füttern** und **Taufen** (Spitzname, jederzeit änderbar) gehen nur beim eigenen Tierchen\n` +
+    `- **Streicheln** geht bei allen. Pro Person und Tierchen zählt höchstens ein Streicheln pro Stunde, gefreut wird sich trotzdem jedes Mal\n` +
+    `Wer noch keins hat, bekommt dort den Button **Tierchen finden**: dir läuft ein zufälliges Tier oder Monster zu. Jedes gibt es nur einmal, und du behältst, was du bekommst.\n` +
+    `\`/tierchen hilfe\` – diese Übersicht\n\n` +
+    `Keine Sorge: Sterben kann es nicht. Wer lange nicht da war, füttert es einfach, und alles ist wieder gut.`;
+
+// Namen und Spitznamen sind Freitext, den andere setzen: keine Antwort darf jemanden anpingen.
+const OHNE_PING = {parse: [] as const};
+const nurFuerDich = (content: string) => ({content, flags: MessageFlags.Ephemeral as const});
+
+function beschreibe(tierchen: Tierchen, besitzer: string): string {
+    return tierchen.spitzname
+        ? `**${escapeMarkdown(tierchen.spitzname, {maskedLink: true})}** (${tierchen.art.name})`
+        : `Das Tierchen von **${besitzer}** (${tierchen.art.name})`;
+}
+
+function waehleReaktion(tierchen: Tierchen, anlass: keyof Reaktionen, allgemein: readonly string[]): string {
+    const eigene = TIERCHEN_REAKTIONEN[tierchen.art.id]?.[anlass] ?? [];
+    return waehleZufaellig(eigene.length > 0 && Math.random() < CHANCE_EIGENE_REAKTION ? eigene : allgemein);
+}
+
+export function buttonId(aktion: Aktion, besitzerId: string): string {
+    return `${BUTTON_PREFIX}${aktion}:${besitzerId}`;
+}
+
+function baueButtons(besitzerId: string): ActionRowBuilder<ButtonBuilder> {
+    return new ActionRowBuilder<ButtonBuilder>().addComponents(
+        new ButtonBuilder().setCustomId(buttonId('fuettern', besitzerId)).setLabel('Füttern').setStyle(ButtonStyle.Primary),
+        new ButtonBuilder().setCustomId(buttonId('streicheln', besitzerId)).setLabel('Streicheln').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId(buttonId('taufen', besitzerId)).setLabel('Taufen').setStyle(ButtonStyle.Secondary),
+    );
+}
+
+// Alter in Kalendertagen (Ortszeit), nicht in 24-Stunden-Blöcken: wer abends adoptiert, ist am
+// nächsten Morgen "seit gestern" dabei. Gerundet wegen der 23- und 25-Stunden-Tage der Zeitumstellung.
+export function tageDabei(adoptiertAm: number, jetzt: Date): number {
+    const differenz = tagesbeginn(formatTag(jetzt)).getTime() - tagesbeginn(formatTag(new Date(adoptiertAm))).getTime();
+    return Math.round(differenz / (24 * 60 * 60 * 1000));
+}
+
+// Ganze Jahre, wenn heute Adoptionstag ist, sonst 0. Wer am 29. Februar kam, feiert in
+// Nicht-Schaltjahren am 28.
+export function adoptionsjahre(adoptiertAm: number, jetzt: Date): number {
+    const adoptiert = new Date(adoptiertAm);
+    const jahre = jetzt.getFullYear() - adoptiert.getFullYear();
+    if (jahre <= 0 || jetzt.getMonth() !== adoptiert.getMonth()) return 0;
+    const letzterTagImMonat = new Date(jetzt.getFullYear(), jetzt.getMonth() + 1, 0).getDate();
+    return jetzt.getDate() === Math.min(adoptiert.getDate(), letzterTagImMonat) ? jahre : 0;
+}
+
+export function alterszeile(adoptiertAm: number | null, jetzt: Date): string | null {
+    if (adoptiertAm === null) return null;
+    const jahre = adoptionsjahre(adoptiertAm, jetzt);
+    if (jahre > 0) return `Heute ist Adoptionstag: seit ${jahre} ${jahre === 1 ? 'Jahr' : 'Jahren'} zuhause!`;
+    const tage = tageDabei(adoptiertAm, jetzt);
+    if (tage <= 0) return 'Seit heute dabei.';
+    return tage === 1 ? 'Seit gestern dabei.' : `Seit ${tage} Tagen dabei.`;
+}
+
+// Die Karte eines Tierchens: Zustand oben, darunter optional, was zuletzt passiert ist. Jeder Klick
+// baut sie aus dem aktuellen Stand neu, eine veraltete Karte heilt also beim nächsten Klick.
+export function baueKarte(tierchen: Tierchen, besitzerId: string, besitzer: string, zuletzt?: string) {
+    const zeilen = [
+        beschreibe(tierchen, besitzer),
+        ...(tierchen.spitzname ? [`Zuhause bei: ${besitzer}`] : []),
+        ...[alterszeile(tierchen.adoptiertAm, new Date())].filter((zeile): zeile is string => zeile !== null),
+        ZUSTAND_ZEILEN[tierchen.zustand],
+        tierchen.gestreichelt === 0 ? 'Wurde noch nie gestreichelt.' : `Bisher ${tierchen.gestreichelt}-mal gestreichelt.`,
+    ];
+    return {
+        content: zeilen.join('\n') + (zuletzt ? `\n\n${zuletzt}` : ''),
+        components: [baueButtons(besitzerId)],
+        allowedMentions: OHNE_PING,
+    };
+}
+
+async function nameVon(guild: Guild | null, userId: string): Promise<string> {
+    return (await holeAnzeigenamen(guild, [userId], 'Tierchen')).get(userId)!;
+}
+
+class TierchenHandler {
+    async handleAnzeigen(interaction: ChatInputCommandInteraction) {
+        const besitzerId = interaction.options.getUser('person')?.id ?? interaction.user.id;
+        const tierchen = await tierchenService.getTierchen(besitzerId);
+        if (!tierchen) {
+            if (besitzerId !== interaction.user.id) return interaction.reply(nurFuerDich('Diese Person hat noch kein Tierchen.'));
+            return interaction.reply({
+                ...nurFuerDich('Du hast noch kein Tierchen. Magst du schauen, wer dir zuläuft?'),
+                components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder()
+                    .setCustomId(buttonId('finden', interaction.user.id)).setLabel('Tierchen finden').setStyle(ButtonStyle.Primary))],
+            });
+        }
+        return interaction.reply(baueKarte(tierchen, besitzerId, await nameVon(interaction.guild, besitzerId)));
+    }
+
+    async handleHilfe(interaction: ChatInputCommandInteraction) {
+        return interaction.reply(TIERCHEN_HILFE);
+    }
+
+    async handleButton(interaction: ButtonInteraction) {
+        if (!interaction.customId.startsWith(BUTTON_PREFIX)) return;
+        const [aktion, besitzerId] = interaction.customId.slice(BUTTON_PREFIX.length).split(':') as [Aktion, string];
+        switch (aktion) {
+            case 'finden':
+                return this.finden(interaction);
+            case 'fuettern':
+                return this.fuettern(interaction, besitzerId);
+            case 'streicheln':
+                return this.streicheln(interaction, besitzerId);
+            case 'taufen':
+                return this.oeffneTaufe(interaction, besitzerId);
+        }
+    }
+
+    async handleModal(interaction: ModalSubmitInteraction) {
+        if (!interaction.customId.startsWith(MODAL_PREFIX)) return;
+        const besitzerId = interaction.customId.slice(MODAL_PREFIX.length);
+        if (besitzerId !== interaction.user.id) return interaction.reply(nurFuerDich('Taufen darf nur der eigene Mensch.'));
+
+        const spitzname = interaction.fields.getTextInputValue(FELD_SPITZNAME).replace(/\s+/g, ' ').trim();
+        if (spitzname.length === 0 || spitzname.length > MAX_SPITZNAME) {
+            return interaction.reply(nurFuerDich(`Der Spitzname braucht 1 bis ${MAX_SPITZNAME} Zeichen.`));
+        }
+        const tierchen = await tierchenService.getTierchen(besitzerId);
+        if (!tierchen) return interaction.reply(nurFuerDich('Du hast noch kein Tierchen.'));
+
+        await tierchenService.setSpitzname(besitzerId, spitzname);
+        const getauft = {...tierchen, spitzname};
+        const karte = baueKarte(getauft, besitzerId, await nameVon(interaction.guild, besitzerId),
+            `${beschreibe(getauft, '')} hört ab jetzt auf diesen Namen. Meistens.`);
+        return interaction.isFromMessage() ? interaction.update(karte) : interaction.reply(karte);
+    }
+
+    // Die Suche gilt immer für die Person, die klickt: der Button hängt an einer ephemeren Nachricht.
+    private async finden(interaction: ButtonInteraction) {
+        const ergebnis = await tierchenService.suche(interaction.user.id);
+        switch (ergebnis.status) {
+            case 'suche_laeuft':
+                return interaction.reply(nurFuerDich('Du suchst doch schon. Einen Moment noch.'));
+            case 'keins_mehr_frei':
+                return interaction.reply(nurFuerDich('Der Wald ist leer, alle Tierchen haben schon ein Zuhause. Schau später nochmal vorbei.'));
+            case 'schon_da':
+                return interaction.reply(nurFuerDich(
+                    `Du hast schon ein Tierchen: ${ergebnis.tierchen.art.name}. Getauscht wird nicht, es hat dich längst ins Herz geschlossen.`));
+            case 'gefunden': {
+                const name = await nameVon(interaction.guild, interaction.user.id);
+                await interaction.update({content: 'Im Gebüsch raschelt es ...', components: []});
+                return interaction.followUp(baueKarte(ergebnis.tierchen, interaction.user.id, name,
+                    `**${name}** hat ein neues Tierchen gefunden. Einen Spitznamen gibt es mit **Taufen**.`));
+            }
+        }
+    }
+
+    private async fuettern(interaction: ButtonInteraction, besitzerId: string) {
+        if (besitzerId !== interaction.user.id) {
+            return interaction.reply(nurFuerDich('Füttern darf nur der eigene Mensch. Streicheln geht aber immer.'));
+        }
+        const tierchen = await tierchenService.getTierchen(besitzerId);
+        if (!tierchen) return interaction.reply(nurFuerDich('Dieses Tierchen gibt es nicht mehr.'));
+
+        const besitzer = await nameVon(interaction.guild, besitzerId);
+        const wer = beschreibe(tierchen, besitzer);
+        if (tierchen.zustand === 'satt') {
+            return interaction.update(baueKarte(tierchen, besitzerId, besitzer, `${wer} ${waehleZufaellig(SATT_ZEILEN)}`));
+        }
+        await tierchenService.fuettere(besitzerId);
+        const zuletzt = tierchen.zustand === 'wald'
+            ? `${wer} kommt aus dem Wald zurück, frisst alles auf und tut so, als wäre nie etwas gewesen.`
+            : `${wer} ${waehleReaktion(tierchen, 'futter', FUTTER_ZEILEN)}`;
+        return interaction.update(baueKarte({...tierchen, zustand: 'satt'}, besitzerId, besitzer, zuletzt));
+    }
+
+    private async streicheln(interaction: ButtonInteraction, besitzerId: string) {
+        const tierchen = await tierchenService.getTierchen(besitzerId);
+        if (!tierchen) return interaction.reply(nurFuerDich('Dieses Tierchen gibt es nicht mehr.'));
+
+        const besitzer = await nameVon(interaction.guild, besitzerId);
+        const wer = beschreibe(tierchen, besitzer);
+        if (tierchen.zustand === 'wald') {
+            return interaction.reply(nurFuerDich(`${wer} ist gerade beleidigt im Wald. Da hilft nur Futter vom eigenen Menschen.`));
+        }
+        const gezaehlt = await tierchenService.streichle(besitzerId, interaction.user.id);
+        const streichler = await nameVon(interaction.guild, interaction.user.id);
+        const aktuell = {...tierchen, gestreichelt: tierchen.gestreichelt + (gezaehlt ? 1 : 0)};
+        return interaction.update(baueKarte(aktuell, besitzerId, besitzer,
+            `**${streichler}** streichelt. ${wer} ${waehleReaktion(tierchen, 'streicheln', STREICHEL_ZEILEN)}`));
+    }
+
+    private async oeffneTaufe(interaction: ButtonInteraction, besitzerId: string) {
+        if (besitzerId !== interaction.user.id) return interaction.reply(nurFuerDich('Taufen darf nur der eigene Mensch.'));
+        const tierchen = await tierchenService.getTierchen(besitzerId);
+        if (!tierchen) return interaction.reply(nurFuerDich('Dieses Tierchen gibt es nicht mehr.'));
+
+        const feld = new TextInputBuilder()
+            .setCustomId(FELD_SPITZNAME)
+            .setLabel('Spitzname')
+            .setStyle(TextInputStyle.Short)
+            .setRequired(true)
+            .setMaxLength(MAX_SPITZNAME);
+        // Ein leeres value lehnt Discord ab, deshalb nur setzen, wenn es schon einen Namen gibt.
+        if (tierchen.spitzname) feld.setValue(tierchen.spitzname);
+        return interaction.showModal(new ModalBuilder()
+            .setCustomId(`${MODAL_PREFIX}${besitzerId}`)
+            .setTitle('Tierchen taufen')
+            .addComponents(new ActionRowBuilder<TextInputBuilder>().addComponents(feld)));
+    }
+}
+
+export default new TierchenHandler();
