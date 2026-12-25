@@ -3,19 +3,19 @@ import {MessageFlags} from 'discord.js';
 
 vi.mock('../services/tierchen.service.js', async (original) => ({
     ...await original<typeof import('../services/tierchen.service.js')>(),
-    default: {suche: vi.fn(), getTierchen: vi.fn(), setSpitzname: vi.fn(), fuettere: vi.fn(), streichle: vi.fn(), alleTierchen: vi.fn(), merkeSatt: vi.fn(), fuettereWennNoetig: vi.fn()}
+    default: {suche: vi.fn(), getTierchen: vi.fn(), setSpitzname: vi.fn(), fuettere: vi.fn(), streichle: vi.fn(), alleTierchen: vi.fn(), merkeSatt: vi.fn(), fuettereWennNoetig: vi.fn(), spiele: vi.fn()}
 }));
 vi.mock('../services/anzeigename.service.js', () => ({
     holeAnzeigenamen: vi.fn(async (_guild: unknown, ids: string[]) => new Map(ids.map(id => [id, `Name-${id}`])))
 }));
 
 import tierchenService, {KENNENLERN_BEGEGNUNGEN, persoenlichkeitVon} from '../services/tierchen.service.js';
-import tierchenHandler, {adoptionsjahre, alterszeile, buttonId, fundZeile, MODAL_PREFIX, streichelSatz, tageDabei} from './tierchen.handler.js';
-import {FUND_ZEILEN, FUTTER_ZEILEN, SATT_ZEILEN, STREICHEL_ZEILEN, TAUF_ZEILEN, TIERCHEN_ARTEN, WALD_ZEILEN} from '../data/tierchen.js';
+import tierchenHandler, {adoptionsjahre, alterszeile, buttonId, fundZeile, gassiZeile, MODAL_PREFIX, spielSatz, streichelSatz, tageDabei} from './tierchen.handler.js';
+import {FUND_ZEILEN, FUTTER_ZEILEN, SATT_ZEILEN, SPIEL_ZEILEN, STREICHEL_ZEILEN, TAUF_ZEILEN, TIERCHEN_ARTEN, WALD_ZEILEN} from '../data/tierchen.js';
 import {TIERCHEN_REAKTIONEN} from '../data/tierchenReaktionen.js';
 import {TIERCHEN_PERSOENLICHKEITEN} from '../data/tierchenPersoenlichkeiten.js';
 
-const ASSEL = {art: {id: 'kellerassel', name: 'eine leicht feuchte Kellerassel'}, spitzname: null, zustand: 'zufrieden', gestreichelt: 0, begegnungen: 0, adoptiertAm: null} as const;
+const ASSEL = {art: {id: 'kellerassel', name: 'eine leicht feuchte Kellerassel'}, spitzname: null, zustand: 'zufrieden', gestreichelt: 0, gespielt: 0, begegnungen: 0, adoptiertAm: null, gassi: null} as const;
 
 const slash = ({person, zeigen, privat}: {person?: string; zeigen?: boolean; privat?: boolean} = {}) => ({
     user: {id: 'ich'},
@@ -71,7 +71,7 @@ describe('TierchenHandler', () => {
     });
 
     describe('anzeigen', () => {
-        it('zeigt die Karte mit Spitzname, Zuhause, Zustand, Streicheleinheiten und den drei Buttons', async () => {
+        it('zeigt die Karte mit Spitzname, Zuhause, Zustand, Streicheleinheiten und den vier Buttons', async () => {
             vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, spitzname: 'Brunhilde', zustand: 'hungrig', gestreichelt: 7});
             const interaction = slash({person: 'du'});
 
@@ -80,7 +80,7 @@ describe('TierchenHandler', () => {
             const antwort = erste(interaction.editReply);
             expect(antwort.content).toBe(
                 '**Brunhilde** (eine leicht feuchte Kellerassel)\nZuhause bei: Name-du\nHat Hunger und schmollt ein bisschen.\nBisher 7-mal gestreichelt.');
-            expect(buttonIds(antwort)).toEqual(['tierchen:fuettern:du', 'tierchen:streicheln:du', 'tierchen:taufen:du']);
+            expect(buttonIds(antwort)).toEqual(['tierchen:fuettern:du', 'tierchen:streicheln:du', 'tierchen:spielen:du', 'tierchen:taufen:du']);
             expect(antwort.allowedMentions).toEqual({parse: []});
         });
 
@@ -99,7 +99,7 @@ describe('TierchenHandler', () => {
             await tierchenHandler.handleAnzeigen(interaction);
 
             expect(erste(interaction.deferReply).flags).toBe(MessageFlags.Ephemeral);
-            expect(buttonIds(erste(interaction.editReply))).toEqual(['tierchen:fuettern:ich', 'tierchen:streicheln:ich', 'tierchen:taufen:ich']);
+            expect(buttonIds(erste(interaction.editReply))).toEqual(['tierchen:fuettern:ich', 'tierchen:streicheln:ich', 'tierchen:spielen:ich', 'tierchen:taufen:ich']);
         });
 
         it('bietet ohne eigenes Tier nur dir den Button zum Finden an', async () => {
@@ -428,6 +428,107 @@ describe('TierchenHandler', () => {
 
     it('jede Fund-Zeile nennt die Person', () => {
         for (const zeile of FUND_ZEILEN) expect(zeile).toContain('**{name}**');
+    });
+
+    describe('spielen', () => {
+        const paar = (gastgeber: object | null, gast: object | null) =>
+            vi.mocked(tierchenService.getTierchen).mockImplementation(async id => (id === 'du' ? gastgeber : gast) as any);
+
+        it('lässt das eigene Tier mit dem auf der Karte spielen und zählt es', async () => {
+            paar({...ASSEL, gespielt: 2}, {...ASSEL, spitzname: 'Brunhilde'});
+            vi.mocked(tierchenService.spiele).mockResolvedValue(true);
+            const interaction = klick('spielen', 'du', 'ich');
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(tierchenService.spiele).toHaveBeenCalledWith('du', 'ich');
+            const karte = erste(interaction.editReply);
+            expect(karte.content).toContain('Schon 3-mal mit anderen gespielt.');
+            expect(karte.content).toContain('**Brunhilde**, das Tierchen von **Name-ich** (eine leicht feuchte Kellerassel), spielt mit dem Tierchen von **Name-du** (');
+            expect(karte.allowedMentions).toEqual({parse: []});
+            expect(buttonIds(karte)).toContain('tierchen:spielen:du');
+        });
+
+        it('spielt innerhalb der Stunde weiter, zählt aber nicht', async () => {
+            paar({...ASSEL, gespielt: 2}, {...ASSEL});
+            vi.mocked(tierchenService.spiele).mockResolvedValue(false);
+            const interaction = klick('spielen', 'du', 'ich');
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(erste(interaction.editReply).content).toContain('Schon 2-mal mit anderen gespielt.');
+            expect(erste(interaction.editReply).content).toContain('spielt mit');
+        });
+
+        it('erklärt auf der eigenen Karte nur dir, wie es geht', async () => {
+            const interaction = klick('spielen');
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(tierchenService.spiele).not.toHaveBeenCalled();
+            expect(erste(interaction.reply)).toMatchObject({flags: MessageFlags.Ephemeral, content: expect.stringContaining('braucht es zwei')});
+        });
+
+        it('bietet ohne eigenes Tier den Button zum Finden an, für die klickende Person', async () => {
+            paar({...ASSEL}, null);
+            const interaction = klick('spielen', 'du', 'ich');
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(tierchenService.spiele).not.toHaveBeenCalled();
+            expect(erste(interaction.followUp).flags).toBe(MessageFlags.Ephemeral);
+            expect(buttonIds(erste(interaction.followUp))).toEqual(['tierchen:finden:ich']);
+        });
+
+        it.each([
+            ['das eigene', {...ASSEL}, {...ASSEL, zustand: 'wald'}, 'Dein Tierchen'],
+            ['das andere', {...ASSEL, zustand: 'wald'}, {...ASSEL}, 'Das Tierchen von **Name-du**'],
+        ])('geht nicht, wenn %s Tier im Wald ist', async (_wer, gastgeber, gast, text) => {
+            paar(gastgeber, gast);
+            const interaction = klick('spielen', 'du', 'ich');
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(tierchenService.spiele).not.toHaveBeenCalled();
+            expect(interaction.editReply).not.toHaveBeenCalled();
+            expect(erste(interaction.followUp)).toMatchObject({flags: MessageFlags.Ephemeral, content: expect.stringContaining(text)});
+        });
+
+        it('entschärft Spitznamen und nennt beide Tiere', () => {
+            expect(spielSatz({...ASSEL}, 'Anna', {...ASSEL, spitzname: 'Wölk*chen'}, 'Bernd', 'Es geht wild zu.'))
+                .toBe('Das Tierchen von **Anna** (eine leicht feuchte Kellerassel) spielt mit **Wölk\\*chen** (eine leicht feuchte Kellerassel). Es geht wild zu.');
+        });
+
+        it('hat nur ganze, verschiedene Sätze als Szenen', () => {
+            expect(new Set(SPIEL_ZEILEN).size).toBe(SPIEL_ZEILEN.length);
+            for (const zeile of SPIEL_ZEILEN) expect(zeile).toMatch(/^[A-ZÄÖÜ].*[.!?]$/);
+        });
+    });
+
+    describe('Gassi', () => {
+        it('steht mit Kilometern und Minuten auf der Karte', async () => {
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, gassi: {runden: 12, kilometer: 48.5, minuten: 90}});
+            const interaction = slash();
+
+            await tierchenHandler.handleAnzeigen(interaction);
+
+            expect(erste(interaction.editReply).content).toContain('\nSchon 12 Runden Gassi gegangen: 48,5 km und 90 Minuten.');
+        });
+
+        it('fehlt ohne Sport ganz, statt einen Vorwurf daraus zu machen', async () => {
+            const interaction = slash();
+
+            await tierchenHandler.handleAnzeigen(interaction);
+
+            expect(erste(interaction.editReply).content).not.toContain('Gassi');
+        });
+
+        it('nennt nur, was es gibt, und kennt die Einzahl', () => {
+            expect(gassiZeile({runden: 1, kilometer: 5, minuten: 0})).toBe('Schon eine Runde Gassi gegangen: 5 km.');
+            expect(gassiZeile({runden: 2, kilometer: 0, minuten: 45})).toBe('Schon 2 Runden Gassi gegangen: 45 Minuten.');
+            // Summen aus Kommazahlen: 0.1 + 0.2 darf nicht als 0,30000000000000004 dastehen.
+            expect(gassiZeile({runden: 1, kilometer: 0.1 + 0.2, minuten: 1})).toBe('Schon eine Runde Gassi gegangen: 0,3 km und 1 Minute.');
+        });
     });
 
     describe('Persönlichkeit', () => {
