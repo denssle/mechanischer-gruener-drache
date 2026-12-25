@@ -12,6 +12,10 @@ export default {
             .addUserOption(option => option
                 .setName('person')
                 .setDescription('Wessen Tierchen? Ohne Angabe dein eigenes')
+                .setRequired(false))
+            .addBooleanOption(option => option
+                .setName('zeigen')
+                .setDescription('Für alle im Kanal posten? Ohne Angabe siehst nur du die Karte')
                 .setRequired(false)))
         .addSubcommand(sub => sub
             .setName('hilfe')

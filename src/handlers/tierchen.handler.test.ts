@@ -15,10 +15,13 @@ import {TIERCHEN_REAKTIONEN} from '../data/tierchenReaktionen.js';
 
 const ASSEL = {art: {id: 'kellerassel', name: 'eine leicht feuchte Kellerassel'}, spitzname: null, zustand: 'zufrieden', gestreichelt: 0, adoptiertAm: null} as const;
 
-const slash = ({person}: {person?: string} = {}) => ({
+const slash = ({person, zeigen}: {person?: string; zeigen?: boolean} = {}) => ({
     user: {id: 'ich'},
     guild: {},
-    options: {getUser: vi.fn().mockReturnValue(person ? {id: person} : null)},
+    options: {
+        getUser: vi.fn().mockReturnValue(person ? {id: person} : null),
+        getBoolean: vi.fn().mockReturnValue(zeigen ?? null),
+    },
     reply: vi.fn(),
 } as any);
 
@@ -63,7 +66,24 @@ describe('TierchenHandler', () => {
                 '**Brunhilde** (eine leicht feuchte Kellerassel)\nZuhause bei: Name-du\nHat Hunger und schmollt ein bisschen.\nBisher 7-mal gestreichelt.');
             expect(buttonIds(antwort)).toEqual(['tierchen:fuettern:du', 'tierchen:streicheln:du', 'tierchen:taufen:du']);
             expect(antwort.allowedMentions).toEqual({parse: []});
-            expect(antwort.flags).toBeUndefined();
+        });
+
+        it('zeigt die Karte standardmäßig nur der Person selbst', async () => {
+            const interaction = slash();
+
+            await tierchenHandler.handleAnzeigen(interaction);
+
+            expect(erste(interaction.reply).flags).toBe(MessageFlags.Ephemeral);
+            expect(buttonIds(erste(interaction.reply))).toEqual(['tierchen:fuettern:ich', 'tierchen:streicheln:ich', 'tierchen:taufen:ich']);
+        });
+
+        it('postet die Karte mit zeigen für alle', async () => {
+            const interaction = slash({zeigen: true});
+
+            await tierchenHandler.handleAnzeigen(interaction);
+
+            expect(erste(interaction.reply).flags).toBeUndefined();
+            expect(erste(interaction.reply).allowedMentions).toEqual({parse: []});
         });
 
         it('bietet ohne eigenes Tier nur dir den Button zum Finden an', async () => {
