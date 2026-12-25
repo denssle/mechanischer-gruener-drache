@@ -386,7 +386,7 @@ describe('TierchenHandler', () => {
         for (const zeile of zeilen) {
             expect(zeile).toMatch(/^[a-zäöü]/);
             expect(zeile).toMatch(/[.!?]$/);
-            // Wortgrenzen per \p{L}: \b kennt keine Umlaute und hielte das \"er\" in \"größer\" für ein Wort.
+            // Wortgrenzen per \p{L}: \b kennt keine Umlaute und hielte das "er" in "größer" für ein Wort.
             expect(zeile).not.toMatch(/(?<!\p{L})(er|sie|sein|seine[nmrs]?|ihr|ihre[nmrs]?|ihm|ihn)(?!\p{L})/iu);
         }
     });
