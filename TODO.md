@@ -93,6 +93,7 @@ bewusst Abgelehntes nach ganz unten (mit Begründung, damit es nicht erneut aufk
 
 ## Erledigt
 
+- [x] **Bot-Neuigkeiten** – **erledigt (2026-12-25, 1.125.0), User-Wunsch:** nach einem Update erzählt der Bot in einem auf `/config` gesetzten Kanal, was es Neues gibt. Details: [Bot-Neuigkeiten](docs/features/neuigkeiten.md).
 - [x] **Neue Ping-Pong-Erfolge** – **erledigt (2026-12-22, 1.122.0), Community-Liste:** 34 neue Erfolge, die meisten aus dem Spielprotokoll gerechnet und damit rückwirkend (gesammelter Nachtrag statt Einzelmeldung), Schwellen am Protokoll kalibriert, 67/69 mit Server-Emoji. Details: [Ping-Pong](docs/features/pingpong.md), Abschnitt „Erfolge“.
 - [x] **Mehrere Events** – **erledigt (2026-12-21, 1.121.0), User-Wunsch:** statt genau einem Event beliebig viele, auf `/config` als Liste mit Entfernen-Button, `/event countdown` zeigt das nächste plus die weiteren. Vergangene Events räumen sich am Tag danach selbst weg. Details: [Event](docs/features/event.md).
 - [x] **Ping-Pong-Jahresrückblick** – **erledigt (2026-12-15, 1.118.0), User-Wunsch:** `/pingpong rueckblick` als Parodie, dazu ein Spielprotokoll und der Import der alten Spiele aus dem Discord-Verlauf. Details: [Ping-Pong](docs/features/pingpong.md).

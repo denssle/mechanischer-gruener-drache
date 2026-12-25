@@ -41,6 +41,9 @@ vi.mock('../services/drachen.service.js', () => ({
 vi.mock('../services/fehlerMeldung.service.js', () => ({
     default: {getChannel: vi.fn(async () => null), setChannel: vi.fn()}
 }));
+vi.mock('../services/neuigkeiten.service.js', () => ({
+    default: {getChannel: vi.fn(async () => null), setChannel: vi.fn(), removeChannel: vi.fn()}
+}));
 vi.mock('../services/rollenhinweis.service.js', () => ({
     default: {getChannel: vi.fn(async () => null), setChannel: vi.fn(), getRollenKanal: vi.fn(async () => null), setRollenKanal: vi.fn(), getWillkommensKanal: vi.fn(async () => null), setWillkommensKanal: vi.fn(), removeWillkommensKanal: vi.fn(), getHauptrolle: vi.fn(async () => null), setHauptrolle: vi.fn(), removeHauptrolle: vi.fn()}
 }));
@@ -192,7 +195,7 @@ describe('config.settings – Kanal-Felder (bearbeiten)', () => {
         (client.channels.fetch as any).mockResolvedValue({name: 'irgendwas'});
 
         const felder = await ladeKanalFelder();
-        expect(felder.map(f => f.schluessel)).toEqual(['protokoll', 'fehler-kanal', 'twitch-kanal', 'sport-kanal', 'morgengruss-kanal', 'geburtstag-kanal', 'spielwelt-kanal', 'rollenhinweis-kanal', 'rollenhinweis-rollenkanal', 'rollenhinweis-willkommen', 'pingpong-kanal']);
+        expect(felder.map(f => f.schluessel)).toEqual(['protokoll', 'fehler-kanal', 'twitch-kanal', 'sport-kanal', 'morgengruss-kanal', 'geburtstag-kanal', 'spielwelt-kanal', 'rollenhinweis-kanal', 'rollenhinweis-rollenkanal', 'rollenhinweis-willkommen', 'pingpong-kanal', 'neuigkeiten-kanal']);
         expect(felder.find(f => f.schluessel === 'protokoll')!.aktuelleId).toBe('log-1');
         expect(felder.find(f => f.schluessel === 'sport-kanal')!.aktuelleId).toBe('sport-1');
         expect(felder.find(f => f.schluessel === 'twitch-kanal')!.aktuelleId).toBeNull();

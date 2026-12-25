@@ -37,6 +37,7 @@ vi.mock('../services/geburtstag.service.js', () => ({ default: geburtstag }));
 vi.mock('../services/drachen.service.js', () => ({ default: drachen }));
 vi.mock('../services/rollenhinweis.service.js', () => ({ default: rollenhinweis }));
 vi.mock('../services/fehlerMeldung.service.js', () => ({ default: { getChannel: vi.fn(async () => null) } }));
+vi.mock('../services/neuigkeiten.service.js', () => ({ default: { getChannel: vi.fn(async () => null) } }));
 vi.mock('../services/event.service.js', () => ({ default: event }));
 vi.mock('../services/pingPong.service.js', () => ({ default: pingPong }));
 vi.mock('../services/discordOAuth.service.js', () => oauth);
@@ -329,6 +330,14 @@ describe('DiagnoseHandler', () => {
             await diagnoseHandler.handleDiagnose(interaction);
 
             expect(report(interaction)).toContain('Ping-Pong-Kanal (Adventskalender, Jahresrückblick): ℹ️ nicht gesetzt (optional)');
+        });
+
+        it('nennt einen fehlenden Neuigkeiten-Kanal als optional', async () => {
+            const interaction = makeInteraction();
+
+            await diagnoseHandler.handleDiagnose(interaction);
+
+            expect(report(interaction)).toContain('Neuigkeiten-Kanal: ℹ️ nicht gesetzt (optional)');
         });
 
         it('meldet eine fehlende Champion-Rolle als ❌', async () => {

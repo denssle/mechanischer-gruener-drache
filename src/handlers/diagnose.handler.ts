@@ -9,6 +9,7 @@ import geburtstagService from '../services/geburtstag.service.js';
 import drachenService from '../services/drachen.service.js';
 import rollenhinweisService from '../services/rollenhinweis.service.js';
 import {hatEigeneRolle} from '../services/rollen.service.js';
+import neuigkeitenService from '../services/neuigkeiten.service.js';
 import fehlerMeldungService from '../services/fehlerMeldung.service.js';
 import eventService from '../services/event.service.js';
 import characterService, {CharacterLink, findInRoster} from '../services/character.service.js';
@@ -117,6 +118,8 @@ class DiagnoseHandler {
         )}`);
         const fehlerKanal = await fehlerMeldungService.getChannel();
         lines.push(`Kanal für Bot-Fehler: ${fehlerKanal ? await this.pruefeKanal(fehlerKanal) : 'ℹ️ nicht gesetzt (optional)'}`);
+        const neuigkeitenKanal = await neuigkeitenService.getChannel();
+        lines.push(`Neuigkeiten-Kanal: ${neuigkeitenKanal ? await this.pruefeKanal(neuigkeitenKanal) : 'ℹ️ nicht gesetzt (optional)'}`);
         lines.push(`Audit-Log-Zugriff: ${this.pruefeAuditLogRecht()}`);
 
         const events = await eventService.getEvents();

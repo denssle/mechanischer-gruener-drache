@@ -11,6 +11,7 @@ import geburtstagService from '../services/geburtstag.service.js';
 import drachenService from '../services/drachen.service.js';
 import rollenhinweisService from '../services/rollenhinweis.service.js';
 import fehlerMeldungService from '../services/fehlerMeldung.service.js';
+import neuigkeitenService from '../services/neuigkeiten.service.js';
 import eventService from '../services/event.service.js';
 import pingPongService from '../services/pingPong.service.js';
 import bashService, {BashAenderung, parseIsoDatum} from '../services/bash.service.js';
@@ -159,6 +160,12 @@ const KANAL_SERVICES: Record<string, KanalService> = {
         lade: () => pingPongService.getKanal(),
         speichere: (id) => pingPongService.setKanal(id),
         entferne: () => pingPongService.removeKanal(),
+    },
+    'neuigkeiten-kanal': {
+        label: 'Neuigkeiten-Kanal',
+        lade: () => neuigkeitenService.getChannel(),
+        speichere: (id) => neuigkeitenService.setChannel(id),
+        entferne: () => neuigkeitenService.removeChannel(),
     },
 };
 
