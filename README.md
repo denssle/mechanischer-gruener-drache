@@ -58,7 +58,8 @@ Alle Befehle, Subcommands und Optionen sind deutsch benannt. Umlaute in den Name
 | `/geburtstag setzen` · `/geburtstag entfernen` · `/geburtstag status` | Eigenen Geburtstag hinterlegen (Jahr optional), löschen, anzeigen |
 | `/geburtstag liste` | Zeigt die nächsten anstehenden Geburtstage |
 | `/bash zitat` · `/bash bearbeiten` · `/bash entfernen` · `/bash anzahl` | Zitatsammlung lesen und pflegen |
-| `/tierchen anzeigen` | Das eigene Tierchen (oder mit `person` das von jemand anderem), darunter Buttons zum Finden, Füttern, Streicheln und Taufen |
+| `/tierchen anzeigen` | Das eigene Tierchen (oder mit `person` das von jemand anderem), darunter Buttons zum Finden, Füttern, Streicheln und Taufen. Die Karte sieht nur man selbst, mit `zeigen` für alle |
+| `/tierchen alle` | Wer welches Tierchen hat (nur für einen selbst, mit `zeigen` für alle) |
 | `/diagnose` | Gesundheits-/Konfigurationscheck aller Einstellungen (Admin) |
 | `/hilfe` | Gesamtübersicht über alle Befehle des Bots |
 | `/version` | Zeigt die aktuelle Bot-Version |

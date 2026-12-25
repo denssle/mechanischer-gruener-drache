@@ -1,7 +1,7 @@
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
 
 // Kleines Redis im Speicher statt einzelner Rückgabewerte: geprüft wird das Zusammenspiel.
-const speicher = vi.hoisted(() => ({hashes: new Map<string, Map<string, string>>(), locks: new Set<string>()}));
+const speicher = vi.hoisted(() => ({hashes: new Map<string, Map<string, string>>(), locks: new Set<string>(), listen: new Map<string, string[]>(), sets: new Map<string, Set<string>>()}));
 
 vi.mock('./redis.service.js', () => {
     const hash = (key: string) => {
@@ -23,6 +23,16 @@ vi.mock('./redis.service.js', () => {
                 hash(key).set(feld, String(neu));
                 return neu;
             },
+            addToList: async (key: string, wert: string) => {
+                if (!speicher.listen.has(key)) speicher.listen.set(key, []);
+                speicher.listen.get(key)!.push(wert);
+            },
+            addToSet: async (key: string, wert: string) => {
+                if (!speicher.sets.has(key)) speicher.sets.set(key, new Set());
+                const vorher = speicher.sets.get(key)!.size;
+                speicher.sets.get(key)!.add(wert);
+                return speicher.sets.get(key)!.size > vorher;
+            },
             setIfAbsent: async (key: string) => {
                 if (speicher.locks.has(key)) return false;
                 speicher.locks.add(key);
@@ -41,6 +51,8 @@ describe('tierchen.service', () => {
     beforeEach(() => {
         speicher.hashes.clear();
         speicher.locks.clear();
+        speicher.listen.clear();
+        speicher.sets.clear();
     });
     afterEach(() => {
         vi.useRealTimers();
@@ -125,6 +137,51 @@ describe('tierchen.service', () => {
         const adoptiert = new Date('2027-01-10T12:00:00Z').getTime();
         expect(ergebnis).toMatchObject({status: 'gefunden', tierchen: {adoptiertAm: adoptiert}});
         expect((await tierchenService.getTierchen('a'))?.adoptiertAm).toBe(adoptiert);
+    });
+
+    it('listet für die Galerie alle vergebenen Tierchen samt Spitznamen', async () => {
+        await tierchenService.suche('a');
+        await tierchenService.suche('b');
+        await tierchenService.setSpitzname('b', 'Brunhilde');
+
+        const alle = await tierchenService.alleTierchen();
+
+        expect(alle.map(t => [t.userId, t.spitzname])).toEqual(expect.arrayContaining([['a', null], ['b', 'Brunhilde']]));
+        expect(alle).toHaveLength(2);
+        expect(new Set(alle.map(t => t.art.id)).size).toBe(2);
+    });
+
+    it('zählt Füttern und Streicheln je Person und merkt sich, wessen Tiere jemand gestreichelt hat', async () => {
+        await tierchenService.suche('a');
+        await tierchenService.suche('b');
+        await tierchenService.fuettere('a');
+        await tierchenService.fuettere('a', true);
+        await tierchenService.streichle('a', 'c');
+        await tierchenService.streichle('b', 'c');
+        await tierchenService.streichle('b', 'c');
+
+        expect(speicher.hashes.get('TIERCHEN:FUETTER_ZAHL')!.get('a')).toBe('2');
+        // Die Vergabe zählt nicht als Füttern.
+        expect(speicher.hashes.get('TIERCHEN:FUETTER_ZAHL')!.has('b')).toBe(false);
+        expect(speicher.hashes.get('TIERCHEN:STREICHEL_ZAHL')!.get('c')).toBe('2');
+        expect([...speicher.sets.get('TIERCHEN:GESTREICHELTE:c')!].sort()).toEqual(['a', 'b']);
+    });
+
+    it('schreibt ins Protokoll des Jahres, nur IDs und keine Spitznamen', async () => {
+        vi.useFakeTimers({now: new Date('2027-03-01T12:00:00Z')});
+        await tierchenService.suche('a');
+        await tierchenService.setSpitzname('a', 'Brunhilde');
+        await tierchenService.merkeSatt('a');
+        await tierchenService.merkeSatt('a');
+        await tierchenService.streichle('a', 'b');
+        await tierchenService.streichle('a', 'b');
+
+        const protokoll = speicher.listen.get('TIERCHEN:PROTOKOLL:2027')!.map(e => JSON.parse(e));
+        expect(protokoll.map(e => [e.aktion, e.von, e.tier])).toEqual([
+            ['gefunden', 'a', 'a'], ['getauft', 'a', 'a'], ['satt', 'a', 'a'], ['gestreichelt', 'b', 'a'],
+        ]);
+        expect(protokoll[0].art).toBe([...vergeben().keys()][0]);
+        expect(JSON.stringify(protokoll)).not.toContain('Brunhilde');
     });
 
     it('lässt sich auch nach einem Jahr mit einmal Füttern versöhnen', async () => {
