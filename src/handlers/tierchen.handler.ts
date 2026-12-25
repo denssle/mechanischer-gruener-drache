@@ -13,11 +13,12 @@ import {
     TextInputStyle,
 } from 'discord.js';
 import tierchenService, {bekanntePersoenlichkeit, Tierchen, Zustand} from '../services/tierchen.service.js';
+import {Gassi} from '../services/gassi.service.js';
 import {holeAnzeigenamen} from '../services/anzeigename.service.js';
 import {waehleZufaellig} from '../services/zufall.service.js';
 import {formatTag, tagesbeginn} from '../services/zeit.service.js';
 import {teileInNachrichten} from '../services/nachricht.service.js';
-import {FUND_ZEILEN, FUTTER_ZEILEN, SATT_ZEILEN, STREICHEL_ZEILEN, TAUF_ZEILEN, TIERCHEN_ARTEN, WALD_ZEILEN} from '../data/tierchen.js';
+import {FUND_ZEILEN, FUTTER_ZEILEN, SATT_ZEILEN, SPIEL_ZEILEN, STREICHEL_ZEILEN, TAUF_ZEILEN, TIERCHEN_ARTEN, WALD_ZEILEN} from '../data/tierchen.js';
 import {Reaktionen, TIERCHEN_REAKTIONEN} from '../data/tierchenReaktionen.js';
 
 // Bedient wird das Tierchen über Buttons unter `/tierchen anzeigen`, nicht über eigene Befehle
@@ -37,7 +38,7 @@ export const BUTTON_PREFIX = 'tierchen:';
 export const MODAL_PREFIX = 'tierchen-taufen:';
 const FELD_SPITZNAME = 'spitzname';
 
-type Aktion = 'finden' | 'fuettern' | 'streicheln' | 'taufen';
+type Aktion = 'finden' | 'fuettern' | 'streicheln' | 'spielen' | 'taufen';
 
 const ZUSTAND_ZEILEN: Record<Zustand, string> = {
     satt: 'Satt und rundum zufrieden.',
@@ -51,6 +52,8 @@ export const TIERCHEN_HILFE =
     `\`/tierchen anzeigen\` – zeigt dein Tierchen, mit \`person\` das von jemand anderem. Alle sehen die Karte, mit \`privat\` nur du. Darunter liegen die Buttons:\n` +
     `- **Füttern** und **Taufen** (Spitzname, jederzeit änderbar) gehen nur beim eigenen Tierchen\n` +
     `- **Streicheln** geht bei allen. Pro Person und Tierchen zählt höchstens ein Streicheln pro Stunde, gefreut wird sich trotzdem jedes Mal\n` +
+    `- **Spielen** auf der Karte von jemand anderem: dein Tierchen spielt mit diesem hier. Gezählt wird höchstens einmal pro Stunde und Paar\n` +
+    `Zum **Gassi gehen** kommt es bei deinem Sport mit: Jeder Tag mit einem Eintrag über \`/sport eintragen\` oder im Sport-Kanal ist eine Runde, egal ob Kilometer oder Minuten.\n` +
     `Jedes Tierchen hat eine eigene Persönlichkeit. Welche, zeigt sich, wenn ihr euch eine Weile kennt.\n` +
     `Wer noch keins hat, bekommt dort den Button **Tierchen finden**: dir läuft ein zufälliges Tier oder Monster zu. Jedes gibt es nur einmal, und du behältst, was du bekommst.\n` +
     `\`/tierchen alle\` – wer welches Tierchen hat, mit \`zeigen\` für alle\n` +
@@ -79,6 +82,16 @@ export function streichelSatz(tierchen: Tierchen, besitzer: string, streichler: 
     return `**${streichler}** streichelt ${wen} (${tierchen.art.name}). Es ${reaktion}`;
 }
 
+// Zwei Tiere spielen: "Brunhilde, das Tierchen von Anna (…), spielt mit Wölkchen (…). <Szene>"
+// Der Gast wird mit seinem Menschen genannt, wem das andere Tier gehört, steht schon auf der Karte.
+export function spielSatz(gast: Tierchen, gastMensch: string, gastgeber: Tierchen, besitzer: string, szene: string): string {
+    const name = (t: Tierchen) => t.spitzname ? `**${escapeMarkdown(t.spitzname, {maskedLink: true})}**` : null;
+    const wer = name(gast)
+        ? `${name(gast)}, das Tierchen von **${gastMensch}** (${gast.art.name}),`
+        : `Das Tierchen von **${gastMensch}** (${gast.art.name})`;
+    return `${wer} spielt mit ${name(gastgeber) ?? `dem Tierchen von **${besitzer}**`} (${gastgeber.art.name}). ${szene}`;
+}
+
 // Ein Wurf für alles: erst der Anteil der Art, dann der der Persönlichkeit, der Rest ist allgemein.
 function waehleReaktion(tierchen: Tierchen, besitzerId: string, anlass: keyof Reaktionen, allgemein: readonly string[]): string {
     const wurf = Math.random();
@@ -96,9 +109,17 @@ function baueButtons(besitzerId: string): ActionRowBuilder<ButtonBuilder> {
     return new ActionRowBuilder<ButtonBuilder>().addComponents(
         new ButtonBuilder().setCustomId(buttonId('fuettern', besitzerId)).setLabel('Füttern').setStyle(ButtonStyle.Primary),
         new ButtonBuilder().setCustomId(buttonId('streicheln', besitzerId)).setLabel('Streicheln').setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setCustomId(buttonId('spielen', besitzerId)).setLabel('Spielen').setStyle(ButtonStyle.Secondary),
         new ButtonBuilder().setCustomId(buttonId('taufen', besitzerId)).setLabel('Taufen').setStyle(ButtonStyle.Secondary),
     );
 }
+
+// Wer noch kein Tier hat, bekommt das nur für sich, mit dem Button zum Finden.
+const findenAngebot = (userId: string, text: string) => ({
+    ...nurFuerDich(text),
+    components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder()
+        .setCustomId(buttonId('finden', userId)).setLabel('Tierchen finden').setStyle(ButtonStyle.Primary))],
+});
 
 // Alter in Kalendertagen (Ortszeit), nicht in 24-Stunden-Blöcken: wer abends adoptiert, ist am
 // nächsten Morgen "seit gestern" dabei. Gerundet wegen der 23- und 25-Stunden-Tage der Zeitumstellung.
@@ -126,6 +147,16 @@ export function alterszeile(adoptiertAm: number | null, jetzt: Date): string | n
     return tage === 1 ? 'Seit gestern dabei.' : `Seit ${tage} Tagen dabei.`;
 }
 
+// Ohne Sport fehlt die Zeile einfach: kein "war noch nie draußen", das wäre ein Vorwurf.
+export function gassiZeile({runden, kilometer, minuten}: Gassi): string {
+    const zahl = (wert: number) => wert.toLocaleString('de-DE', {maximumFractionDigits: 2});
+    const strecke = [
+        ...(kilometer > 0 ? [`${zahl(kilometer)} km`] : []),
+        ...(minuten > 0 ? [`${zahl(minuten)} ${minuten === 1 ? 'Minute' : 'Minuten'}`] : []),
+    ].join(' und ');
+    return `Schon ${runden === 1 ? 'eine Runde' : `${zahl(runden)} Runden`} Gassi gegangen: ${strecke}.`;
+}
+
 // Die Karte eines Tierchens: Zustand oben, darunter optional, was zuletzt passiert ist. Jeder Klick
 // baut sie aus dem aktuellen Stand neu, eine veraltete Karte heilt also beim nächsten Klick.
 export function baueKarte(tierchen: Tierchen, besitzerId: string, besitzer: string, zuletzt?: string) {
@@ -137,6 +168,8 @@ export function baueKarte(tierchen: Tierchen, besitzerId: string, besitzer: stri
         ...(persoenlichkeit ? [`Scheint ziemlich ${persoenlichkeit.eigenschaft} zu sein.`] : []),
         ZUSTAND_ZEILEN[tierchen.zustand],
         tierchen.gestreichelt === 0 ? 'Wurde noch nie gestreichelt.' : `Bisher ${tierchen.gestreichelt}-mal gestreichelt.`,
+        ...(tierchen.gespielt > 0 ? [`Schon ${tierchen.gespielt}-mal mit anderen gespielt.`] : []),
+        ...(tierchen.gassi ? [gassiZeile(tierchen.gassi)] : []),
     ];
     return {
         content: zeilen.join('\n') + (zuletzt ? `\n\n${zuletzt}` : ''),
@@ -161,11 +194,7 @@ class TierchenHandler {
         const tierchen = await tierchenService.getTierchen(besitzerId);
         if (!tierchen) {
             if (besitzerId !== interaction.user.id) return interaction.reply(nurFuerDich('Diese Person hat noch kein Tierchen.'));
-            return interaction.reply({
-                ...nurFuerDich('Du hast noch kein Tierchen. Magst du schauen, wer dir zuläuft?'),
-                components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder()
-                    .setCustomId(buttonId('finden', interaction.user.id)).setLabel('Tierchen finden').setStyle(ButtonStyle.Primary))],
-            });
+            return interaction.reply(findenAngebot(interaction.user.id, 'Du hast noch kein Tierchen. Magst du schauen, wer dir zuläuft?'));
         }
         // Standardmäßig für alle, damit man sein Tierchen herumzeigen kann. 1.124.0 war die Karte
         // standardmäßig privat, das kam nicht gut an (2026-12-25). Nur für sich selbst mit `privat`.
@@ -215,6 +244,8 @@ class TierchenHandler {
                 return this.fuettern(interaction, besitzerId);
             case 'streicheln':
                 return this.streicheln(interaction, besitzerId);
+            case 'spielen':
+                return this.spielen(interaction, besitzerId);
             case 'taufen':
                 return this.oeffneTaufe(interaction, besitzerId);
         }
@@ -298,6 +329,33 @@ class TierchenHandler {
         return interaction.editReply(baueKarte(aktuell, besitzerId, besitzer,
             streichelSatz(tierchen, besitzer, streichler, besitzerId === interaction.user.id,
                 waehleReaktion(tierchen, besitzerId, 'streicheln', STREICHEL_ZEILEN))));
+    }
+
+    // Das Tier der klickenden Person spielt mit dem Tier auf der Karte. Ohne Zustimmung und ohne Ping, wie
+    // das Streicheln.
+    private async spielen(interaction: ButtonInteraction, besitzerId: string) {
+        const gastId = interaction.user.id;
+        if (besitzerId === gastId) {
+            return interaction.reply(nurFuerDich(
+                'Zum Spielen braucht es zwei. Such dir mit `/tierchen anzeigen` und `person` ein anderes Tierchen aus und klick dort auf **Spielen**.'));
+        }
+        await interaction.deferUpdate();
+        const [gastgeber, gast] = await Promise.all([tierchenService.getTierchen(besitzerId), tierchenService.getTierchen(gastId)]);
+        if (!gastgeber) return interaction.followUp(nurFuerDich('Dieses Tierchen gibt es nicht mehr.'));
+        if (!gast) return interaction.followUp(findenAngebot(gastId, 'Zum Mitspielen brauchst du selbst ein Tierchen. Magst du schauen, wer dir zuläuft?'));
+        if (gast.zustand === 'wald') {
+            return interaction.followUp(nurFuerDich('Dein Tierchen ist gerade beleidigt im Wald. Füttere es einmal, dann spielt es wieder mit.'));
+        }
+
+        const namen = await holeAnzeigenamen(interaction.guild, [besitzerId, gastId], 'Tierchen');
+        const besitzer = namen.get(besitzerId)!;
+        if (gastgeber.zustand === 'wald') {
+            return interaction.followUp(nurFuerDich(`${beschreibe(gastgeber, besitzer)} ist gerade beleidigt im Wald und mag nicht spielen.`));
+        }
+        const neu = await tierchenService.spiele(besitzerId, gastId) ? 1 : 0;
+        const aktuell = {...gastgeber, gespielt: gastgeber.gespielt + neu, begegnungen: gastgeber.begegnungen + neu};
+        return interaction.editReply(baueKarte(aktuell, besitzerId, besitzer,
+            spielSatz(gast, namen.get(gastId)!, gastgeber, besitzer, waehleZufaellig(SPIEL_ZEILEN))));
     }
 
     private async oeffneTaufe(interaction: ButtonInteraction, besitzerId: string) {

@@ -11,6 +11,13 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
     {
+        version: '1.129.0',
+        punkte: [
+            'Eure Tierchen können jetzt miteinander spielen: Ruf mit `/tierchen anzeigen` und `person` die Karte von jemand anderem auf und klick auf **Spielen**.',
+            'Eure Tierchen gehen jetzt mit euch Gassi: Jeder Tag, an dem ihr Sport eintragt, zählt als Runde, egal ob Kilometer oder Minuten. Zu sehen bei `/tierchen anzeigen`.',
+        ],
+    },
+    {
         version: '1.128.0',
         punkte: ['Eure Tierchen haben jetzt eine Persönlichkeit. Welche, zeigt sich erst, wenn ihr euch besser kennt: Füttern und Streicheln helfen, auch das Streicheln durch andere.'],
     },
