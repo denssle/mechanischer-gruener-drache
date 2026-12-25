@@ -16,7 +16,8 @@ import tierchenService, {Tierchen, Zustand} from '../services/tierchen.service.j
 import {holeAnzeigenamen} from '../services/anzeigename.service.js';
 import {waehleZufaellig} from '../services/zufall.service.js';
 import {formatTag, tagesbeginn} from '../services/zeit.service.js';
-import {FUTTER_ZEILEN, SATT_ZEILEN, STREICHEL_ZEILEN} from '../data/tierchen.js';
+import {teileInNachrichten} from '../services/nachricht.service.js';
+import {FUTTER_ZEILEN, SATT_ZEILEN, STREICHEL_ZEILEN, TIERCHEN_ARTEN} from '../data/tierchen.js';
 import {Reaktionen, TIERCHEN_REAKTIONEN} from '../data/tierchenReaktionen.js';
 
 // Bedient wird das Tierchen über Buttons unter `/tierchen anzeigen`, nicht über eigene Befehle
@@ -48,6 +49,7 @@ export const TIERCHEN_HILFE =
     `- **Füttern** und **Taufen** (Spitzname, jederzeit änderbar) gehen nur beim eigenen Tierchen\n` +
     `- **Streicheln** geht bei allen. Pro Person und Tierchen zählt höchstens ein Streicheln pro Stunde, gefreut wird sich trotzdem jedes Mal\n` +
     `Wer noch keins hat, bekommt dort den Button **Tierchen finden**: dir läuft ein zufälliges Tier oder Monster zu. Jedes gibt es nur einmal, und du behältst, was du bekommst.\n` +
+    `\`/tierchen alle\` – wer welches Tierchen hat, mit \`zeigen\` für alle\n` +
     `\`/tierchen hilfe\` – diese Übersicht\n\n` +
     `Keine Sorge: Sterben kann es nicht. Wer lange nicht da war, füttert es einfach, und alles ist wieder gut.`;
 
@@ -141,6 +143,32 @@ class TierchenHandler {
         // Kanal läuft voll (User-Wunsch 2026-12-25). Öffentlich nur, wer es mit `zeigen` will.
         const karte = baueKarte(tierchen, besitzerId, await nameVon(interaction.guild, besitzerId));
         return interaction.reply(interaction.options.getBoolean('zeigen') ? karte : {...karte, flags: MessageFlags.Ephemeral});
+    }
+
+    // Die Galerie: wer welches Tierchen hat. Wie die Karte standardmäßig nur für die Person selbst,
+    // sonst postet sie eine lange Liste in den Kanal. Namen als Text statt Pings (holeAnzeigenamen),
+    // bei vielen Tieren auf mehrere Nachrichten verteilt statt gekürzt.
+    async handleAlle(interaction: ChatInputCommandInteraction) {
+        const flags = interaction.options.getBoolean('zeigen') ? undefined : MessageFlags.Ephemeral;
+        // Die Namen kommen bei vielen Leuten in mehreren Abrufen, das kann dauern.
+        await interaction.deferReply({flags});
+        const alle = await tierchenService.alleTierchen();
+        if (alle.length === 0) {
+            return interaction.editReply('Noch hat niemand ein Tierchen. Mit `/tierchen anzeigen` kannst du das ändern.');
+        }
+        const namen = await holeAnzeigenamen(interaction.guild, alle.map(t => t.userId), 'Tierchen');
+        const zeilen = alle
+            .map(t => ({name: namen.get(t.userId)!, t}))
+            .sort((a, b) => a.name.localeCompare(b.name, 'de'))
+            .map(({name, t}) => t.spitzname
+                ? `**${name}**: ${escapeMarkdown(t.spitzname, {maskedLink: true})} (${t.art.name})`
+                : `**${name}**: ${t.art.name}`);
+        const kopf = `**Die Tierchen vom Server** (${alle.length} von ${TIERCHEN_ARTEN.length} haben ein Zuhause)`;
+        const [erste, ...rest] = teileInNachrichten([kopf, ...zeilen]);
+        await interaction.editReply({content: erste, allowedMentions: OHNE_PING});
+        for (const nachricht of rest) {
+            await interaction.followUp({content: nachricht, flags, allowedMentions: OHNE_PING});
+        }
     }
 
     async handleHilfe(interaction: ChatInputCommandInteraction) {

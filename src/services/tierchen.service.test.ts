@@ -127,6 +127,18 @@ describe('tierchen.service', () => {
         expect((await tierchenService.getTierchen('a'))?.adoptiertAm).toBe(adoptiert);
     });
 
+    it('listet für die Galerie alle vergebenen Tierchen samt Spitznamen', async () => {
+        await tierchenService.suche('a');
+        await tierchenService.suche('b');
+        await tierchenService.setSpitzname('b', 'Brunhilde');
+
+        const alle = await tierchenService.alleTierchen();
+
+        expect(alle.map(t => [t.userId, t.spitzname])).toEqual(expect.arrayContaining([['a', null], ['b', 'Brunhilde']]));
+        expect(alle).toHaveLength(2);
+        expect(new Set(alle.map(t => t.art.id)).size).toBe(2);
+    });
+
     it('lässt sich auch nach einem Jahr mit einmal Füttern versöhnen', async () => {
         vi.useFakeTimers({now: new Date('2027-01-10T12:00:00Z')});
         await tierchenService.suche('a');

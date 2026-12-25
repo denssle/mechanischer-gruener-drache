@@ -76,6 +76,19 @@ class TierchenService {
         };
     }
 
+    // Alle vergebenen Tierchen für die Galerie (/tierchen alle). Zwei Abrufe, egal wie viele es sind.
+    async alleTierchen(): Promise<{userId: string; art: TierchenArt; spitzname: string | null}[]> {
+        const [vergeben, spitznamen] = await Promise.all([
+            redisService.getHashAll(KEYS.vergeben),
+            redisService.getHashAll(KEYS.spitzname),
+        ]);
+        return Object.entries(vergeben).map(([artId, userId]) => ({
+            userId,
+            art: TIERCHEN_ARTEN.find(art => art.id === artId) ?? {id: artId, name: 'ein Tierchen unbekannter Art'},
+            spitzname: spitznamen[userId] ?? null,
+        }));
+    }
+
     async suche(userId: string): Promise<Suchergebnis> {
         // Ohne Lock bekäme, wer den Befehl doppelt abschickt, zwei Tiere. Er läuft von selbst ab.
         // Reihenfolge wichtig: erst der Lock, dann nachsehen.

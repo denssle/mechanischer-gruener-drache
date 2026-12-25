@@ -18,6 +18,13 @@ export default {
                 .setDescription('Für alle im Kanal posten? Ohne Angabe siehst nur du die Karte')
                 .setRequired(false)))
         .addSubcommand(sub => sub
+            .setName('alle')
+            .setDescription('Zeigt, wer welches Tierchen hat')
+            .addBooleanOption(option => option
+                .setName('zeigen')
+                .setDescription('Für alle im Kanal posten? Ohne Angabe siehst nur du die Liste')
+                .setRequired(false)))
+        .addSubcommand(sub => sub
             .setName('hilfe')
             .setDescription('Erklärt das Tierchen')),
 
@@ -25,6 +32,8 @@ export default {
         switch (interaction.options.getSubcommand()) {
             case 'anzeigen':
                 return tierchenHandler.handleAnzeigen(interaction);
+            case 'alle':
+                return tierchenHandler.handleAlle(interaction);
             case 'hilfe':
                 return tierchenHandler.handleHilfe(interaction);
         }
