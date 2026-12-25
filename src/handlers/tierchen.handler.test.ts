@@ -2,7 +2,7 @@ import {describe, it, expect, vi, beforeEach} from 'vitest';
 import {MessageFlags} from 'discord.js';
 
 vi.mock('../services/tierchen.service.js', () => ({
-    default: {suche: vi.fn(), getTierchen: vi.fn(), setSpitzname: vi.fn(), fuettere: vi.fn(), streichle: vi.fn(), alleTierchen: vi.fn()}
+    default: {suche: vi.fn(), getTierchen: vi.fn(), setSpitzname: vi.fn(), fuettere: vi.fn(), streichle: vi.fn(), alleTierchen: vi.fn(), merkeSatt: vi.fn()}
 }));
 vi.mock('../services/anzeigename.service.js', () => ({
     holeAnzeigenamen: vi.fn(async (_guild: unknown, ids: string[]) => new Map(ids.map(id => [id, `Name-${id}`])))
@@ -214,7 +214,7 @@ describe('TierchenHandler', () => {
 
             await tierchenHandler.handleButton(interaction);
 
-            expect(tierchenService.fuettere).toHaveBeenCalledWith('ich');
+            expect(tierchenService.fuettere).toHaveBeenCalledWith('ich', false);
             expect(erste(interaction.update).content).toContain('Satt und rundum zufrieden.');
             expect(erste(interaction.update).allowedMentions).toEqual({parse: []});
         });
@@ -226,6 +226,7 @@ describe('TierchenHandler', () => {
             await tierchenHandler.handleButton(interaction);
 
             expect(tierchenService.fuettere).not.toHaveBeenCalled();
+            expect(tierchenService.merkeSatt).toHaveBeenCalledWith('ich');
             expect(SATT_ZEILEN.some(zeile => erste(interaction.update).content.endsWith(zeile))).toBe(true);
         });
 
@@ -235,7 +236,7 @@ describe('TierchenHandler', () => {
 
             await tierchenHandler.handleButton(interaction);
 
-            expect(tierchenService.fuettere).toHaveBeenCalledWith('ich');
+            expect(tierchenService.fuettere).toHaveBeenCalledWith('ich', true);
             expect(erste(interaction.update).content).toContain('kommt aus dem Wald zurück');
         });
 

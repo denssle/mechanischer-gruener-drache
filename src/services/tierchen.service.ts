@@ -1,5 +1,6 @@
 import redisService from './redis.service.js';
 import {waehleZufaellig} from './zufall.service.js';
+import {warneUndWeiter} from './fehler.service.js';
 import {TIERCHEN_ARTEN, TierchenArt} from '../data/tierchen.js';
 
 // Tierchen (/tierchen): jede Person bekommt genau ein zufälliges Tier, jede Art gibt es genau
@@ -15,6 +16,13 @@ const KEYS = {
     // Wann das Tier zugelaufen ist, daraus folgen Alter und Adoptionstag. Wird nie überschrieben.
     adoptiert: 'TIERCHEN:ADOPTIERT',
     sucheLock: (userId: string) => `TIERCHEN:SUCHE:${userId}`,
+    // Zähler für spätere Erfolge (Stand ab 1.124.0, vorher nicht erfasst). User-ID → Zahl.
+    fuetterZahl: 'TIERCHEN:FUETTER_ZAHL',
+    streichelZahl: 'TIERCHEN:STREICHEL_ZAHL',
+    // Set je Person: wessen Tiere sie schon gestreichelt hat (Besitzer-IDs, das eigene inklusive).
+    gestreichelte: (userId: string) => `TIERCHEN:GESTREICHELTE:${userId}`,
+    // Liste je Jahr: alles, was mit den Tierchen passiert ist, für einen späteren Jahresrückblick.
+    protokoll: (jahr: number) => `TIERCHEN:PROTOKOLL:${jahr}`,
     // Marker: diese Person hat dieses Tier in der letzten Stunde schon gestreichelt.
     gestreicheltVon: (besitzerId: string, userId: string) => `TIERCHEN:GESTREICHELT_VON:${besitzerId}:${userId}`,
 };
@@ -38,6 +46,18 @@ export interface Tierchen {
     gestreichelt: number;
     // null nur, wenn der Zeitpunkt fehlt (Absturz zwischen Vergabe und Speichern).
     adoptiertAm: number | null;
+}
+
+// Ein Eintrag im Tierchen-Protokoll. Nur IDs und Zeitpunkt, keine Namen und keine Spitznamen
+// (nach dem Muster des Ping-Pong-Spielprotokolls, siehe docs/datenhaltung.md).
+export interface TierchenEreignis {
+    zeit: number;
+    aktion: 'gefunden' | 'gefuettert' | 'zurueckgelockt' | 'satt' | 'gestreichelt' | 'getauft';
+    // Wer geklickt hat und wessen Tier es ist. Beim Streicheln können die beiden verschieden sein.
+    von: string;
+    tier: string;
+    // Nur bei "gefunden": welche Art.
+    art?: string;
 }
 
 export type Suchergebnis =
@@ -104,7 +124,9 @@ class TierchenService {
             if (await redisService.setHashFieldIfAbsent(KEYS.vergeben, art.id, userId)) {
                 const jetzt = Date.now();
                 await redisService.setHashField(KEYS.adoptiert, userId, String(jetzt));
-                await this.fuettere(userId);
+                // Zählt nicht als Füttern, das Tier kommt nur satt an.
+                await redisService.setHashField(KEYS.gefuettert, userId, String(jetzt));
+                await this.protokolliere({zeit: jetzt, aktion: 'gefunden', von: userId, tier: userId, art: art.id});
                 return {status: 'gefunden', tierchen: {art, spitzname: null, zustand: 'satt', gestreichelt: 0, adoptiertAm: jetzt}};
             }
             // Jemand anders war in diesem Moment schneller: mit den übrigen weiter.
@@ -115,18 +137,38 @@ class TierchenService {
 
     async setSpitzname(userId: string, spitzname: string): Promise<void> {
         await redisService.setHashField(KEYS.spitzname, userId, spitzname);
+        await this.protokolliere({zeit: Date.now(), aktion: 'getauft', von: userId, tier: userId});
     }
 
-    async fuettere(userId: string): Promise<void> {
-        await redisService.setHashField(KEYS.gefuettert, userId, String(Date.now()));
+    // `ausDemWald`: das Tier war beleidigt weg und kommt mit diesem Futter zurück.
+    async fuettere(userId: string, ausDemWald = false): Promise<void> {
+        const jetzt = Date.now();
+        await redisService.setHashField(KEYS.gefuettert, userId, String(jetzt));
+        await redisService.incrementHashField(KEYS.fuetterZahl, userId);
+        await this.protokolliere({zeit: jetzt, aktion: ausDemWald ? 'zurueckgelockt' : 'gefuettert', von: userId, tier: userId});
+    }
+
+    // Füttern versucht, aber das Tier war satt. Ändert nichts, steht nur im Protokoll.
+    async merkeSatt(userId: string): Promise<void> {
+        await this.protokolliere({zeit: Date.now(), aktion: 'satt', von: userId, tier: userId});
     }
 
     // Zählt ein Streicheln, wenn diese Person das Tier in der letzten Stunde noch nicht gestreichelt
-    // hat. Gibt zurück, ob gezählt wurde. Wer gestreichelt hat, steht nur in dem kurzlebigen Marker.
+    // hat. Gibt zurück, ob gezählt wurde. Seit 1.124.0 wird auch gespeichert, wer wen gestreichelt hat
+    // (User-Entscheidung 2026-12-25: "besser haben als brauchen", für Erfolge und einen Rückblick).
     async streichle(besitzerId: string, streichlerId: string): Promise<boolean> {
         if (!await redisService.setIfAbsent(KEYS.gestreicheltVon(besitzerId, streichlerId), '1', STREICHEL_PAUSE_SEKUNDEN)) return false;
         await redisService.incrementHashField(KEYS.gestreichelt, besitzerId);
+        await redisService.incrementHashField(KEYS.streichelZahl, streichlerId);
+        await redisService.addToSet(KEYS.gestreichelte(streichlerId), besitzerId);
+        await this.protokolliere({zeit: Date.now(), aktion: 'gestreichelt', von: streichlerId, tier: besitzerId});
         return true;
+    }
+
+    // Das Protokoll ist Beiwerk: scheitert es, soll der Klick trotzdem klappen.
+    private async protokolliere(ereignis: TierchenEreignis): Promise<void> {
+        await redisService.addToList(KEYS.protokoll(new Date(ereignis.zeit).getFullYear()), JSON.stringify(ereignis))
+            .catch(warneUndWeiter('Tierchen-Protokoll nicht geschrieben'));
     }
 }
 

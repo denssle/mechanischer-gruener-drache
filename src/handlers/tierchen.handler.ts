@@ -239,9 +239,10 @@ class TierchenHandler {
         const besitzer = await nameVon(interaction.guild, besitzerId);
         const wer = beschreibe(tierchen, besitzer);
         if (tierchen.zustand === 'satt') {
+            await tierchenService.merkeSatt(besitzerId);
             return interaction.update(baueKarte(tierchen, besitzerId, besitzer, `${wer} ${waehleZufaellig(SATT_ZEILEN)}`));
         }
-        await tierchenService.fuettere(besitzerId);
+        await tierchenService.fuettere(besitzerId, tierchen.zustand === 'wald');
         const zuletzt = tierchen.zustand === 'wald'
             ? `${wer} kommt aus dem Wald zurück, frisst alles auf und tut so, als wäre nie etwas gewesen.`
             : `${wer} ${waehleReaktion(tierchen, 'futter', FUTTER_ZEILEN)}`;
