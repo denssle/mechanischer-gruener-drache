@@ -11,6 +11,10 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
     {
+        version: '1.128.0',
+        punkte: ['Eure Tierchen haben jetzt eine Persönlichkeit. Welche, zeigt sich erst, wenn ihr euch besser kennt: Füttern und Streicheln helfen, auch das Streicheln durch andere.'],
+    },
+    {
         version: '1.127.0',
         punkte: ['Bei `/camp ressourcen` zeige ich dir jetzt auch, wie viele Kilometer und Aktivitätsminuten du für Baumaterial und Vorräte benötigst.'],
     },

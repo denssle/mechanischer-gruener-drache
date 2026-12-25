@@ -12,7 +12,7 @@ import {
     TextInputBuilder,
     TextInputStyle,
 } from 'discord.js';
-import tierchenService, {Tierchen, Zustand} from '../services/tierchen.service.js';
+import tierchenService, {bekanntePersoenlichkeit, Tierchen, Zustand} from '../services/tierchen.service.js';
 import {holeAnzeigenamen} from '../services/anzeigename.service.js';
 import {waehleZufaellig} from '../services/zufall.service.js';
 import {formatTag, tagesbeginn} from '../services/zeit.service.js';
@@ -30,6 +30,8 @@ export const MAX_SPITZNAME = 32;
 // weil es je Art meist nur eine eigene Zeile gibt: bei 0.6 (bis 1.124.0) las man sie bei jedem
 // zweiten Klick (Feedback 2026-12-25, mehr Abwechslung).
 export const CHANCE_EIGENE_REAKTION = 0.35;
+// Wie oft eine Zeile zur Persönlichkeit kommt, sobald man sie kennt. Vorher nie, sonst wäre sie verraten.
+export const CHANCE_PERSOENLICHKEIT = 0.3;
 
 export const BUTTON_PREFIX = 'tierchen:';
 export const MODAL_PREFIX = 'tierchen-taufen:';
@@ -49,6 +51,7 @@ export const TIERCHEN_HILFE =
     `\`/tierchen anzeigen\` – zeigt dein Tierchen, mit \`person\` das von jemand anderem. Alle sehen die Karte, mit \`privat\` nur du. Darunter liegen die Buttons:\n` +
     `- **Füttern** und **Taufen** (Spitzname, jederzeit änderbar) gehen nur beim eigenen Tierchen\n` +
     `- **Streicheln** geht bei allen. Pro Person und Tierchen zählt höchstens ein Streicheln pro Stunde, gefreut wird sich trotzdem jedes Mal\n` +
+    `Jedes Tierchen hat eine eigene Persönlichkeit. Welche, zeigt sich, wenn ihr euch eine Weile kennt.\n` +
     `Wer noch keins hat, bekommt dort den Button **Tierchen finden**: dir läuft ein zufälliges Tier oder Monster zu. Jedes gibt es nur einmal, und du behältst, was du bekommst.\n` +
     `\`/tierchen alle\` – wer welches Tierchen hat, mit \`zeigen\` für alle\n` +
     `\`/tierchen hilfe\` – diese Übersicht\n\n` +
@@ -76,9 +79,13 @@ export function streichelSatz(tierchen: Tierchen, besitzer: string, streichler: 
     return `**${streichler}** streichelt ${wen} (${tierchen.art.name}). Es ${reaktion}`;
 }
 
-function waehleReaktion(tierchen: Tierchen, anlass: keyof Reaktionen, allgemein: readonly string[]): string {
+// Ein Wurf für alles: erst der Anteil der Art, dann der der Persönlichkeit, der Rest ist allgemein.
+function waehleReaktion(tierchen: Tierchen, besitzerId: string, anlass: keyof Reaktionen, allgemein: readonly string[]): string {
+    const wurf = Math.random();
     const eigene = TIERCHEN_REAKTIONEN[tierchen.art.id]?.[anlass] ?? [];
-    return waehleZufaellig(eigene.length > 0 && Math.random() < CHANCE_EIGENE_REAKTION ? eigene : allgemein);
+    if (wurf < CHANCE_EIGENE_REAKTION) return waehleZufaellig(eigene.length > 0 ? eigene : allgemein);
+    const persoenlichkeit = bekanntePersoenlichkeit(tierchen, besitzerId);
+    return waehleZufaellig(persoenlichkeit && wurf < CHANCE_EIGENE_REAKTION + CHANCE_PERSOENLICHKEIT ? persoenlichkeit[anlass] : allgemein);
 }
 
 export function buttonId(aktion: Aktion, besitzerId: string): string {
@@ -122,10 +129,12 @@ export function alterszeile(adoptiertAm: number | null, jetzt: Date): string | n
 // Die Karte eines Tierchens: Zustand oben, darunter optional, was zuletzt passiert ist. Jeder Klick
 // baut sie aus dem aktuellen Stand neu, eine veraltete Karte heilt also beim nächsten Klick.
 export function baueKarte(tierchen: Tierchen, besitzerId: string, besitzer: string, zuletzt?: string) {
+    const persoenlichkeit = bekanntePersoenlichkeit(tierchen, besitzerId);
     const zeilen = [
         beschreibe(tierchen, besitzer),
         ...(tierchen.spitzname ? [`Zuhause bei: ${besitzer}`] : []),
         ...[alterszeile(tierchen.adoptiertAm, new Date())].filter((zeile): zeile is string => zeile !== null),
+        ...(persoenlichkeit ? [`Scheint ziemlich ${persoenlichkeit.eigenschaft} zu sein.`] : []),
         ZUSTAND_ZEILEN[tierchen.zustand],
         tierchen.gestreichelt === 0 ? 'Wurde noch nie gestreichelt.' : `Bisher ${tierchen.gestreichelt}-mal gestreichelt.`,
     ];
@@ -265,8 +274,10 @@ class TierchenHandler {
         const wer = beschreibe(tierchen, besitzer);
         const zuletzt = ergebnis === 'satt' ? `${wer} ${waehleZufaellig(SATT_ZEILEN)}`
             : ergebnis === 'zurueckgelockt' ? `${wer} ${waehleZufaellig(WALD_ZEILEN)}`
-            : `${wer} ${waehleReaktion(tierchen, 'futter', FUTTER_ZEILEN)}`;
-        return interaction.editReply(baueKarte({...tierchen, zustand: 'satt'}, besitzerId, besitzer, zuletzt));
+            : `${wer} ${waehleReaktion(tierchen, besitzerId, 'futter', FUTTER_ZEILEN)}`;
+        // Ein sattes Tier wurde nicht gefüttert, das zählt auch nicht als Begegnung.
+        const aktuell = {...tierchen, zustand: 'satt' as const, begegnungen: tierchen.begegnungen + (ergebnis === 'satt' ? 0 : 1)};
+        return interaction.editReply(baueKarte(aktuell, besitzerId, besitzer, zuletzt));
     }
 
     private async streicheln(interaction: ButtonInteraction, besitzerId: string) {
@@ -282,10 +293,11 @@ class TierchenHandler {
             return interaction.followUp(nurFuerDich(`${beschreibe(tierchen, besitzer)} ist gerade beleidigt im Wald. Da hilft nur Futter vom eigenen Menschen.`));
         }
         const gezaehlt = await tierchenService.streichle(besitzerId, interaction.user.id);
-        const aktuell = {...tierchen, gestreichelt: tierchen.gestreichelt + (gezaehlt ? 1 : 0)};
+        const neu = gezaehlt ? 1 : 0;
+        const aktuell = {...tierchen, gestreichelt: tierchen.gestreichelt + neu, begegnungen: tierchen.begegnungen + neu};
         return interaction.editReply(baueKarte(aktuell, besitzerId, besitzer,
             streichelSatz(tierchen, besitzer, streichler, besitzerId === interaction.user.id,
-                waehleReaktion(tierchen, 'streicheln', STREICHEL_ZEILEN))));
+                waehleReaktion(tierchen, besitzerId, 'streicheln', STREICHEL_ZEILEN))));
     }
 
     private async oeffneTaufe(interaction: ButtonInteraction, besitzerId: string) {

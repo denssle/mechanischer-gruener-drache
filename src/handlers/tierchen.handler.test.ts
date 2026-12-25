@@ -1,19 +1,21 @@
-import {describe, it, expect, vi, beforeEach} from 'vitest';
+import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
 import {MessageFlags} from 'discord.js';
 
-vi.mock('../services/tierchen.service.js', () => ({
+vi.mock('../services/tierchen.service.js', async (original) => ({
+    ...await original<typeof import('../services/tierchen.service.js')>(),
     default: {suche: vi.fn(), getTierchen: vi.fn(), setSpitzname: vi.fn(), fuettere: vi.fn(), streichle: vi.fn(), alleTierchen: vi.fn(), merkeSatt: vi.fn(), fuettereWennNoetig: vi.fn()}
 }));
 vi.mock('../services/anzeigename.service.js', () => ({
     holeAnzeigenamen: vi.fn(async (_guild: unknown, ids: string[]) => new Map(ids.map(id => [id, `Name-${id}`])))
 }));
 
-import tierchenService from '../services/tierchen.service.js';
+import tierchenService, {KENNENLERN_BEGEGNUNGEN, persoenlichkeitVon} from '../services/tierchen.service.js';
 import tierchenHandler, {adoptionsjahre, alterszeile, buttonId, fundZeile, MODAL_PREFIX, streichelSatz, tageDabei} from './tierchen.handler.js';
 import {FUND_ZEILEN, FUTTER_ZEILEN, SATT_ZEILEN, STREICHEL_ZEILEN, TAUF_ZEILEN, TIERCHEN_ARTEN, WALD_ZEILEN} from '../data/tierchen.js';
 import {TIERCHEN_REAKTIONEN} from '../data/tierchenReaktionen.js';
+import {TIERCHEN_PERSOENLICHKEITEN} from '../data/tierchenPersoenlichkeiten.js';
 
-const ASSEL = {art: {id: 'kellerassel', name: 'eine leicht feuchte Kellerassel'}, spitzname: null, zustand: 'zufrieden', gestreichelt: 0, adoptiertAm: null} as const;
+const ASSEL = {art: {id: 'kellerassel', name: 'eine leicht feuchte Kellerassel'}, spitzname: null, zustand: 'zufrieden', gestreichelt: 0, begegnungen: 0, adoptiertAm: null} as const;
 
 const slash = ({person, zeigen, privat}: {person?: string; zeigen?: boolean; privat?: boolean} = {}) => ({
     user: {id: 'ich'},
@@ -391,7 +393,8 @@ describe('TierchenHandler', () => {
     it.each([
         ['FUTTER_ZEILEN', FUTTER_ZEILEN], ['SATT_ZEILEN', SATT_ZEILEN], ['STREICHEL_ZEILEN', STREICHEL_ZEILEN],
         ['WALD_ZEILEN', WALD_ZEILEN], ['TAUF_ZEILEN', TAUF_ZEILEN],
-    ] as const)('%s sind Satzteile, die hinter jedes Tier passen', (_name, zeilen) => {
+        ...TIERCHEN_PERSOENLICHKEITEN.flatMap(p => [[`${p.id} (Futter)`, p.futter], [`${p.id} (Streicheln)`, p.streicheln]] as [string, string[]][]),
+    ] as [string, readonly string[]][])('%s sind Satzteile, die hinter jedes Tier passen', (_name, zeilen) => {
         expect(new Set(zeilen).size).toBe(zeilen.length);
         for (const zeile of zeilen) {
             expect(zeile).toMatch(/^[a-zäöü]/);
@@ -425,6 +428,56 @@ describe('TierchenHandler', () => {
 
     it('jede Fund-Zeile nennt die Person', () => {
         for (const zeile of FUND_ZEILEN) expect(zeile).toContain('**{name}**');
+    });
+
+    describe('Persönlichkeit', () => {
+        const persoenlichkeit = persoenlichkeitVon('du', ASSEL.art.id);
+        const zeile = `Scheint ziemlich ${persoenlichkeit.eigenschaft} zu sein.`;
+        const kurzDavor = {...ASSEL, gestreichelt: KENNENLERN_BEGEGNUNGEN - 1, begegnungen: KENNENLERN_BEGEGNUNGEN - 1};
+        afterEach(() => { vi.restoreAllMocks(); });
+
+        it('steht erst nach genug Begegnungen auf der Karte', async () => {
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...kurzDavor});
+            const vorher = slash({person: 'du'});
+            await tierchenHandler.handleAnzeigen(vorher);
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...kurzDavor, begegnungen: KENNENLERN_BEGEGNUNGEN});
+            const nachher = slash({person: 'du'});
+            await tierchenHandler.handleAnzeigen(nachher);
+
+            expect(erste(vorher.editReply).content).not.toContain('Scheint ziemlich');
+            expect(erste(nachher.editReply).content).toContain(zeile);
+        });
+
+        it.each([[true, true], [false, false]])('zeigt sich beim entscheidenden Streicheln nur, wenn es zählt (%s)', async (gezaehlt, sichtbar) => {
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...kurzDavor});
+            vi.mocked(tierchenService.streichle).mockResolvedValue(gezaehlt);
+            const interaction = klick('streicheln', 'du', 'ich');
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(erste(interaction.editReply).content.includes(zeile)).toBe(sichtbar);
+        });
+
+        it.each([['hungrig', true], ['satt', false]] as const)('Füttern zählt als Begegnung, außer das Tier ist satt (%s)', async (zustand, sichtbar) => {
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...kurzDavor, zustand});
+            const interaction = klick('fuettern');
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(erste(interaction.editReply).content.includes('Scheint ziemlich')).toBe(sichtbar);
+        });
+
+        it.each([[0, false], [KENNENLERN_BEGEGNUNGEN, true]])('bringt eigene Reaktionen erst nach dem Kennenlernen (%d Begegnungen)', async (begegnungen, eigene) => {
+            vi.spyOn(Math, 'random').mockReturnValue(0.5); // zwischen Art (bis 0.35) und allgemein (ab 0.65)
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, begegnungen});
+            const interaction = klick('streicheln', 'du', 'ich');
+
+            await tierchenHandler.handleButton(interaction);
+
+            const content = erste(interaction.editReply).content;
+            expect(persoenlichkeit.streicheln.some(z => content.endsWith(z))).toBe(eigene);
+            expect(STREICHEL_ZEILEN.some(z => content.endsWith(z))).toBe(!eigene);
+        });
     });
 
     describe('taufen', () => {
