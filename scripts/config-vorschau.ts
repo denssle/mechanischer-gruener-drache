@@ -15,6 +15,7 @@ const html = renderConfigSeite({
         {schluessel: 'morgengruss-kanal', label: 'Morgengruß-Kanal', aktuelleId: 'c3', status: 'ok'},
         {schluessel: 'geburtstag-kanal', label: 'Geburtstagskanal', aktuelleId: null, status: 'leer'},
         {schluessel: 'spielwelt-kanal', label: 'Spielwelt-Ankündigungskanal', aktuelleId: 'c2', status: 'ok'},
+        {schluessel: 'neuigkeiten-kanal', label: 'Neuigkeiten-Kanal', aktuelleId: null, status: 'leer', abschaltbar: true},
     ],
     kanaele: [
         {id: 'c1', name: 'stream-alerts'},

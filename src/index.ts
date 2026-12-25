@@ -22,6 +22,7 @@ import pingPongSeasonHandler from "./handlers/pingPongSeason.handler.js";
 import pingPongRueckblickPostHandler from "./handlers/pingPongRueckblickPost.handler.js";
 import tuerchenPost from "./adventskalender/tuerchenPost.js";
 import onlinePollHandler from "./handlers/onlinePoll.handler.js";
+import neuigkeitenHandler from "./handlers/neuigkeiten.handler.js";
 import fehlerMeldungHandler from "./handlers/fehlerMeldung.handler.js";
 
 // console.log/warn/error in einen Ringpuffer spiegeln, damit sie auf /config einsehbar sind. Moeglichst
@@ -186,6 +187,10 @@ async function starteNachLogin(): Promise<void> {
             // Kündigt ab dem 12. Dezember einmal den neuen Ping-Pong-Jahresrückblick an, holt Verpasstes nach.
             pingPongRueckblickPostHandler.kuendigeAn().catch((error) => {
                 console.error('Fehler beim Ankündigen des Ping-Pong-Rückblicks:', error);
+            });
+            // Erzählt nach einem Update einmal im Neuigkeiten-Kanal, was es Neues gibt.
+            neuigkeitenHandler.posteNeuigkeiten().catch((error) => {
+                console.error('Fehler beim Posten der Neuigkeiten:', error);
             });
             // Tut nichts, solange die Runde nicht von Hand auf /config gestartet wurde.
             rollenDmHandler.sendeNaechste().catch((error) => {
