@@ -1,4 +1,4 @@
-import {ChatInputCommandInteraction} from 'discord.js';
+import {ChatInputCommandInteraction, MessageFlags} from 'discord.js';
 
 // Gesamt-Übersicht aller Befehle. Flache Einzelbefehle (kein eigenes hilfe) werden NUR hier
 // erklärt - ein Test stellt sicher, dass jeder von ihnen hier auftaucht. Die Gruppen-Befehle
@@ -32,7 +32,7 @@ export const HELP_TEXT =
 
 class HilfeHandler {
     async handleHilfe(interaction: ChatInputCommandInteraction) {
-        return interaction.reply(HELP_TEXT);
+        return interaction.reply({content: HELP_TEXT, flags: MessageFlags.Ephemeral});
     }
 }
 

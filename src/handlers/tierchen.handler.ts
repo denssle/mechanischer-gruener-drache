@@ -185,7 +185,7 @@ class TierchenHandler {
     }
 
     async handleHilfe(interaction: ChatInputCommandInteraction) {
-        return interaction.reply(TIERCHEN_HILFE);
+        return interaction.reply({content: TIERCHEN_HILFE, flags: MessageFlags.Ephemeral});
     }
 
     async handleButton(interaction: ButtonInteraction) {

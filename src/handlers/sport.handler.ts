@@ -474,7 +474,7 @@ class SportHandler {
     }
 
     async handleHilfe(interaction: ChatInputCommandInteraction) {
-        return interaction.reply(SPORT_HILFE);
+        return interaction.reply({content: SPORT_HILFE, flags: MessageFlags.Ephemeral});
     }
 
     async handleGesamt(interaction: ChatInputCommandInteraction) {

@@ -1857,34 +1857,36 @@ class PingPongHandler {
     }
 
     async handleHilfe(interaction: ChatInputCommandInteraction) {
-        return interaction.reply(
-            `**Ping-Pong-Befehle**\n\n` +
-            `**/pingpong herausfordern** – Duell gegen eine andere Person: sie nimmt per Button an, `
-            + `gespielt wird auf ${POINTS_TO_WIN} gewonnene Ballwechsel (Sieg +${DUELL_WIN}, Niederlage -${DUELL_LOSS}, nie unter 0)\n` +
-            `**/pingpong ansageduell** – Wie das Duell, aber du sagst den eigenen Sieg vorher an: `
-            + `gewinnst du, gibt es **+${ANSAGE_BONUS}** Punkt extra – verlierst du, kostet es **${ANSAGE_MALUS}** Punkt zusätzlich\n` +
-            `**/pingpong taktikduell** – Duell mit verdeckter Aktion: Schmetterball schlägt Lupfer, `
-            + `Lupfer schlägt Konter, Konter schlägt Schmetterball (bei gleicher Wahl entscheidet der Ballwechsel)\n` +
-            `**/pingpong rundlauf** – Rundlauf („Chinesisch") für mehrere: alle stellen sich per Button an die Platte, `
-            + `dann fliegt Runde für Runde einer raus, bis die letzten beiden das Finale ausspielen. `
-            + `Punkte nach Platzierung – die vorderen Plätze gewinnen, die hinteren zahlen drauf, `
-            + `die beiden Finalisten bekommen **+${RUNDLAUF_FINAL_BONUS}** extra (mindestens ${MIN_RUNDLAUF}, höchstens ${MAX_RUNDLAUF} Leute)\n` +
-            `**/pingpong rundlaeufe** – Alle offenen Rundläufe mit Link zum Mitmachen\n` +
-            `**/pingpong doppel** – Doppel zu viert auf ${POINTS_TO_WIN} gewonnene Ballwechsel: mit \`partner\` als festes Team `
-            + `(optional mit \`gegner1\`/\`gegner2\`), ohne Partner lost der Bot `
-            + `die Teams aus. Punkte und Siegesserie pro Kopf wie im Duell\n` +
-            `**/pingpong bestenliste** – Die Top 10 der laufenden Season, mit laufender Siegesserie\n` +
-            `**/pingpong ruhmeshalle** – Die Champions der vergangenen Monate\n` +
-            `**/pingpong serienrekorde** · **/pingpong pechstraehnen** – Die längsten je erreichten Sieges- `
-            + `bzw. Niederlagenserien (übersteht den Reset)\n` +
-            `**/pingpong erfolge** – Freigeschaltete und offene Erfolge, mit \`person\` auch von anderen\n` +
-            `**/pingpong rueckblick** – Dein Ping-Pong-Jahr, schonungslos\n` +
-            `**/pingpong hilfe** – Zeigt diese Übersicht\n\n` +
-            `**Seasons:** Die Punkte laufen monatsweise. Am Monatsende bekommt Platz eins die `
-            + `Champion-Rolle (der bisherige Champion gibt sie ab) und einen Eintrag in der Ruhmeshalle, `
-            + `danach starten alle wieder bei 0. Bei Punktgleichstand entscheidet das Los. `
-            + `Siegesserie und persönlicher Rekord bleiben vom Reset unberührt.`
-        );
+        return interaction.reply({
+            content:
+                `**Ping-Pong-Befehle**\n\n` +
+                `**/pingpong herausfordern** – Duell gegen eine andere Person: sie nimmt per Button an, `
+                + `gespielt wird auf ${POINTS_TO_WIN} gewonnene Ballwechsel (Sieg +${DUELL_WIN}, Niederlage -${DUELL_LOSS}, nie unter 0)\n` +
+                `**/pingpong ansageduell** – Wie das Duell, aber du sagst den eigenen Sieg vorher an: `
+                + `gewinnst du, gibt es **+${ANSAGE_BONUS}** Punkt extra – verlierst du, kostet es **${ANSAGE_MALUS}** Punkt zusätzlich\n` +
+                `**/pingpong taktikduell** – Duell mit verdeckter Aktion: Schmetterball schlägt Lupfer, `
+                + `Lupfer schlägt Konter, Konter schlägt Schmetterball (bei gleicher Wahl entscheidet der Ballwechsel)\n` +
+                `**/pingpong rundlauf** – Rundlauf („Chinesisch") für mehrere: alle stellen sich per Button an die Platte, `
+                + `dann fliegt Runde für Runde einer raus, bis die letzten beiden das Finale ausspielen. `
+                + `Punkte nach Platzierung – die vorderen Plätze gewinnen, die hinteren zahlen drauf, `
+                + `die beiden Finalisten bekommen **+${RUNDLAUF_FINAL_BONUS}** extra (mindestens ${MIN_RUNDLAUF}, höchstens ${MAX_RUNDLAUF} Leute)\n` +
+                `**/pingpong rundlaeufe** – Alle offenen Rundläufe mit Link zum Mitmachen\n` +
+                `**/pingpong doppel** – Doppel zu viert auf ${POINTS_TO_WIN} gewonnene Ballwechsel: mit \`partner\` als festes Team `
+                + `(optional mit \`gegner1\`/\`gegner2\`), ohne Partner lost der Bot `
+                + `die Teams aus. Punkte und Siegesserie pro Kopf wie im Duell\n` +
+                `**/pingpong bestenliste** – Die Top 10 der laufenden Season, mit laufender Siegesserie\n` +
+                `**/pingpong ruhmeshalle** – Die Champions der vergangenen Monate\n` +
+                `**/pingpong serienrekorde** · **/pingpong pechstraehnen** – Die längsten je erreichten Sieges- `
+                + `bzw. Niederlagenserien (übersteht den Reset)\n` +
+                `**/pingpong erfolge** – Freigeschaltete und offene Erfolge, mit \`person\` auch von anderen\n` +
+                `**/pingpong rueckblick** – Dein Ping-Pong-Jahr, schonungslos\n` +
+                `**/pingpong hilfe** – Zeigt diese Übersicht\n\n` +
+                `**Seasons:** Die Punkte laufen monatsweise. Am Monatsende bekommt Platz eins die `
+                + `Champion-Rolle (der bisherige Champion gibt sie ab) und einen Eintrag in der Ruhmeshalle, `
+                + `danach starten alle wieder bei 0. Bei Punktgleichstand entscheidet das Los. `
+                + `Siegesserie und persönlicher Rekord bleiben vom Reset unberührt.`,
+            flags: MessageFlags.Ephemeral,
+        });
     }
 }
 

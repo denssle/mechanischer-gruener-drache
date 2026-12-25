@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { MessageFlags } from 'discord.js';
 import spielweltHandler, { SPIELWELT_HELP } from './spielwelt.handler.js';
 
 describe('SpielweltHandler', () => {
@@ -7,7 +8,7 @@ describe('SpielweltHandler', () => {
 
         await spielweltHandler.handleSpielwelt(interaction);
 
-        expect(interaction.reply).toHaveBeenCalledWith(SPIELWELT_HELP);
+        expect(interaction.reply).toHaveBeenCalledWith({content: SPIELWELT_HELP, flags: MessageFlags.Ephemeral});
     });
 
     it.each(['/news', '/ereignisse', '/online', '/charakter'])('erklärt den Befehl %s', (command) => {

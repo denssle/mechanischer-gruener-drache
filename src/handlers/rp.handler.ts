@@ -65,13 +65,15 @@ class RpHandler {
     }
 
     async handleHilfe(interaction: ChatInputCommandInteraction) {
-        return interaction.reply(
-            `**Roleplay-Befehle**\n\n` +
-            `**/rollenspiel suche** – Melde dich als RP-suchend (Art: PbP, Live oder beides)\n` +
-            `**/rollenspiel suchende** – Zeigt alle, die gerade Roleplay suchen\n` +
-            `**/rollenspiel beenden** – Nimmt dich wieder von der Liste\n` +
-            `**/rollenspiel hilfe** – Zeigt diese Übersicht`
-        );
+        return interaction.reply({
+            content:
+                `**Roleplay-Befehle**\n\n` +
+                `**/rollenspiel suche** – Melde dich als RP-suchend (Art: PbP, Live oder beides)\n` +
+                `**/rollenspiel suchende** – Zeigt alle, die gerade Roleplay suchen\n` +
+                `**/rollenspiel beenden** – Nimmt dich wieder von der Liste\n` +
+                `**/rollenspiel hilfe** – Zeigt diese Übersicht`,
+            flags: MessageFlags.Ephemeral,
+        });
     }
 }
 

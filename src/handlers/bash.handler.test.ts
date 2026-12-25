@@ -389,7 +389,7 @@ describe('BashHandler – Befehle', () => {
 
         await bashHandler.handleHilfe(interaction);
 
-        const text = interaction.reply.mock.calls[0][0] as string;
+        const text = interaction.reply.mock.calls[0][0].content as string;
         expect(text).toContain('/bash zitat');
         expect(text).toContain('/bash anzahl');
         expect(text).toContain('Rechtsklick');

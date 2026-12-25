@@ -11,6 +11,10 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
     {
+        version: '1.126.0',
+        punkte: ['Alle Hilfetexte (`/hilfe`, `/spielwelt`, `/sport hilfe` und so weiter) siehst jetzt nur noch du selbst. Weniger Spam im Channel, und nachschlagen geht, so oft du magst.'],
+    },
+    {
         version: '1.125.0',
         punkte: ['Ab jetzt melde ich mich hier selbst, wenn ich etwas Neues gelernt habe.'],
     },

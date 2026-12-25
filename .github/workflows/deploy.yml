@@ -22,6 +22,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # Der PR-Stand ist ein Merge-Commit, sein erster Elternteil ist main (für die Versionsprüfung).
+          fetch-depth: 2
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -29,6 +32,11 @@ jobs:
           # 22 = hoechste auf Uberspace verfuegbare Version (siehe CLAUDE.md), nicht das aktuelle Active LTS
           node-version: '22'
           cache: npm
+
+      # Ohne neue Versionsnummer kündigt der Bot ein Update nicht an.
+      - name: Check version bump
+        if: github.event_name == 'pull_request'
+        run: bash scripts/version-pruefen.sh HEAD^1
 
       - name: Install dependencies
         run: npm ci

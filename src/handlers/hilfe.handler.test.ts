@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { MessageFlags } from 'discord.js';
 
 // commands/index.js zieht sämtliche Commands und damit alle Handler hoch. client.js muss deshalb
 // gemockt werden: sonst greift die dokumentierte Zirkular-Import-Falle
@@ -35,7 +36,7 @@ describe('HilfeHandler', () => {
 
         await hilfeHandler.handleHilfe(interaction);
 
-        expect(interaction.reply).toHaveBeenCalledWith(HELP_TEXT);
+        expect(interaction.reply).toHaveBeenCalledWith({content: HELP_TEXT, flags: MessageFlags.Ephemeral});
     });
 
     // Flache Einzelbefehle haben kein eigenes `hilfe` (siehe Design-Entscheidung) - sie werden NUR
@@ -96,8 +97,8 @@ describe('Gruppen-Hilfe deckt alle eigenen Subcommands ab', () => {
                 : [json.name];
         });
 
-    const hilfeText = async (command: any, gruppe: string | null, sub: string): Promise<string> => {
-        let antwort = '';
+    const hilfeAntwort = async (command: any, gruppe: string | null, sub: string): Promise<any> => {
+        let antwort: unknown;
         await command.execute({
             options: {
                 getSubcommandGroup: () => gruppe,
@@ -106,8 +107,8 @@ describe('Gruppen-Hilfe deckt alle eigenen Subcommands ab', () => {
                 getNumber: () => null,
                 getUser: () => null,
             },
-            reply: (text: unknown) => {
-                antwort = typeof text === 'string' ? text : JSON.stringify(text);
+            reply: (nachricht: unknown) => {
+                antwort = nachricht;
                 return Promise.resolve();
             },
         });
@@ -115,10 +116,12 @@ describe('Gruppen-Hilfe deckt alle eigenen Subcommands ab', () => {
     };
 
     it.each(gruppen.map(c => [c.data.name, c] as const))(
-        '/%s hilfe nennt jeden seiner Subcommands',
+        '/%s hilfe nennt jeden seiner Subcommands, nur für die Person selbst',
         async (name, command) => {
-            const text = await hilfeText(command, null, 'hilfe');
+            const {content: text, flags} = await hilfeAntwort(command, null, 'hilfe');
 
+            // Hilfe sieht nur, wer sie aufruft, sonst läuft der Kanal voll.
+            expect(flags).toBe(MessageFlags.Ephemeral);
             expect(text.length).toBeGreaterThan(0);
             for (const sub of subcommandNamen(command)) {
                 expect(text, `/${name} ${sub} fehlt in der eigenen Hilfe`).toContain(sub);
