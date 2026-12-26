@@ -14,9 +14,10 @@ import tierchenHandler, {adoptionsjahre, alterszeile, buttonId, fundZeile, gassi
 import {FUND_ZEILEN, FUTTER_ZEILEN, SATT_ZEILEN, SPIEL_ZEILEN, STREICHEL_ZEILEN, TAUF_ZEILEN, TIERCHEN_ARTEN, WALD_ZEILEN} from '../data/tierchen.js';
 import {TIERCHEN_REAKTIONEN} from '../data/tierchenReaktionen.js';
 import {jahreszeitVon, TIERCHEN_JAHRESZEITEN} from '../data/tierchenJahreszeiten.js';
+import {TIERCHEN_FUNDSTUECKE} from '../data/tierchenFundstuecke.js';
 import {TIERCHEN_PERSOENLICHKEITEN} from '../data/tierchenPersoenlichkeiten.js';
 
-const ASSEL = {art: {id: 'kellerassel', name: 'eine leicht feuchte Kellerassel'}, spitzname: null, zustand: 'zufrieden', gestreichelt: 0, gespielt: 0, begegnungen: 0, adoptiertAm: null, liebling: null, gassi: null} as const;
+const ASSEL = {art: {id: 'kellerassel', name: 'eine leicht feuchte Kellerassel'}, spitzname: null, zustand: 'zufrieden', gestreichelt: 0, gespielt: 0, begegnungen: 0, adoptiertAm: null, fundstueck: null, liebling: null, gassi: null} as const;
 
 const slash = ({person, zeigen, privat}: {person?: string; zeigen?: boolean; privat?: boolean} = {}) => ({
     user: {id: 'ich'},
@@ -67,7 +68,7 @@ describe('TierchenHandler', () => {
         vi.mocked(tierchenService.fuettereWennNoetig).mockImplementation(async (userId: string) => {
             const tierchen = await tierchenService.getTierchen(userId);
             if (!tierchen) return null;
-            return {tierchen, ergebnis: tierchen.zustand === 'satt' ? 'satt' : tierchen.zustand === 'wald' ? 'zurueckgelockt' : 'gefuettert'};
+            return {tierchen, ergebnis: tierchen.zustand === 'satt' ? 'satt' : tierchen.zustand === 'wald' ? 'zurueckgelockt' : 'gefuettert', mitgebracht: null};
         });
     });
 
@@ -538,6 +539,41 @@ describe('TierchenHandler', () => {
             await tierchenHandler.handleAnzeigen(interaction);
 
             expect(erste(interaction.editReply).content).not.toContain('am liebsten');
+        });
+    });
+
+    describe('Fundstücke', () => {
+        const [knopf, socke] = TIERCHEN_FUNDSTUECKE;
+
+        it('erzählt nach dem Füttern, was es mitgebracht hat, und hütet ab dann das neue Stück', async () => {
+            vi.mocked(tierchenService.fuettereWennNoetig).mockResolvedValue({
+                tierchen: {...ASSEL, zustand: 'hungrig', fundstueck: socke}, ergebnis: 'gefuettert', mitgebracht: knopf});
+            const interaction = klick('fuettern');
+
+            await tierchenHandler.handleButton(interaction);
+
+            const {content} = erste(interaction.editReply);
+            expect(content).toContain('\nHütet gerade: einen Knopf.\n');
+            expect(content.endsWith(`\nUnd es hat dir etwas mitgebracht: **einen Knopf**. ${knopf.geschichte}`)).toBe(true);
+            expect(content).not.toContain('Socke');
+        });
+
+        it('hütet das alte Stück weiter, wenn nichts Neues dabei ist', async () => {
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, fundstueck: socke});
+            const interaction = klick('fuettern');
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(erste(interaction.editReply).content).toContain('Hütet gerade: eine einzelne Socke.');
+            expect(erste(interaction.editReply).content).not.toContain('mitgebracht');
+        });
+
+        it('fehlt auf der Karte, solange es nichts gefunden hat', async () => {
+            const interaction = slash();
+
+            await tierchenHandler.handleAnzeigen(interaction);
+
+            expect(erste(interaction.editReply).content).not.toContain('Hütet');
         });
     });
 

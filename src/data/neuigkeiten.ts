@@ -11,6 +11,10 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
     {
+        version: '1.131.0',
+        punkte: ['Eure Tierchen bringen euch nach dem Füttern manchmal etwas mit. Was sie gerade hüten, steht auf der Karte bei `/tierchen anzeigen`. Fragt lieber nicht, wo sie es herhaben.'],
+    },
+    {
         version: '1.130.0',
         punkte: [
             'Eure Tierchen merken jetzt, welche Jahreszeit ist. Beim Füttern und Streicheln kann also ein winziger Schal auftauchen.',

@@ -4,7 +4,9 @@ import {waehleZufaellig} from './zufall.service.js';
 import {warneUndWeiter} from './fehler.service.js';
 import {nacheinander} from './warteschlange.service.js';
 import {Gassi, holeGassi} from './gassi.service.js';
+import {findeFundstueck, wuerfleFundstueck} from './fundstueck.service.js';
 import {TIERCHEN_ARTEN, TierchenArt} from '../data/tierchen.js';
+import {Fundstueck} from '../data/tierchenFundstuecke.js';
 import {Persoenlichkeit, TIERCHEN_PERSOENLICHKEITEN} from '../data/tierchenPersoenlichkeiten.js';
 
 // Tierchen (/tierchen): jede Person bekommt genau ein zufälliges Tier, jede Art gibt es genau
@@ -29,6 +31,9 @@ const KEYS = {
     // Wie oft ein Tier mit anderen gespielt hat, und je Tier mit wem wie oft (Besitzer-ID → Zahl).
     spielZahl: 'TIERCHEN:SPIEL_ZAHL',
     spielgefaehrten: (userId: string) => `TIERCHEN:SPIELGEFAEHRTEN:${userId}`,
+    // Was das Tier gerade hütet (Fundstück-ID), nur das neueste, und wie viele es insgesamt mitgebracht hat.
+    fundstueck: 'TIERCHEN:FUNDSTUECK',
+    fundstueckZahl: 'TIERCHEN:FUNDSTUECK_ZAHL',
     // Marker je Paar, die IDs sortiert: wer von beiden klickt, ist egal.
     gespieltMit: (a: string, b: string) => `TIERCHEN:GESPIELT_MIT:${[a, b].sort().join(':')}`,
     // Liste je Jahr: alles, was mit den Tierchen passiert ist, für einen späteren Jahresrückblick.
@@ -68,6 +73,8 @@ export interface Tierchen {
     begegnungen: number;
     // null nur, wenn der Zeitpunkt fehlt (Absturz zwischen Vergabe und Speichern).
     adoptiertAm: number | null;
+    // Was es gerade hütet. null = noch nichts mitgebracht, oder das Stück ist aus der Liste geflogen.
+    fundstueck: Fundstueck | null;
     // Mit wem es am häufigsten spielt. null = noch mit niemandem oft genug.
     liebling: {besitzerId: string; spitzname: string | null} | null;
     // Aus den Sporteinträgen seit der Adoption. null = noch keine Runde.
@@ -78,12 +85,14 @@ export interface Tierchen {
 // (nach dem Muster des Ping-Pong-Spielprotokolls, siehe docs/datenhaltung.md).
 export interface TierchenEreignis {
     zeit: number;
-    aktion: 'gefunden' | 'gefuettert' | 'zurueckgelockt' | 'satt' | 'gestreichelt' | 'gespielt' | 'getauft';
+    aktion: 'gefunden' | 'gefuettert' | 'zurueckgelockt' | 'satt' | 'gestreichelt' | 'gespielt' | 'getauft' | 'mitgebracht';
     // Wer geklickt hat und wessen Tier es ist. Beim Spielen spielt das Tier von `von` mit, beim Streicheln können die beiden verschieden sein.
     von: string;
     tier: string;
     // Nur bei "gefunden": welche Art.
     art?: string;
+    // Nur bei "mitgebracht": welches Fundstück.
+    fundstueck?: string;
 }
 
 export type Suchergebnis =
@@ -127,7 +136,7 @@ class TierchenService {
         const artId = Object.keys(vergeben).find(id => vergeben[id] === userId);
         if (artId === undefined) return null;
 
-        const [spitzname, gefuettert, gestreichelt, adoptiert, fuetterZahl, spielZahl, spielgefaehrten] = await Promise.all([
+        const [spitzname, gefuettert, gestreichelt, adoptiert, fuetterZahl, spielZahl, spielgefaehrten, fundstueck] = await Promise.all([
             redisService.getHashField(KEYS.spitzname, userId),
             redisService.getHashField(KEYS.gefuettert, userId),
             redisService.getHashField(KEYS.gestreichelt, userId),
@@ -135,6 +144,7 @@ class TierchenService {
             redisService.getHashField(KEYS.fuetterZahl, userId),
             redisService.getHashField(KEYS.spielZahl, userId),
             redisService.getHashAll(KEYS.spielgefaehrten(userId)),
+            redisService.getHashField(KEYS.fundstueck, userId),
         ]);
         const lieblingId = waehleLiebling(spielgefaehrten);
         const adoptiertAm = adoptiert === null ? null : Number(adoptiert);
@@ -148,6 +158,7 @@ class TierchenService {
             gespielt: Number(spielZahl ?? 0),
             begegnungen: Number(gestreichelt ?? 0) + Number(fuetterZahl ?? 0) + Number(spielZahl ?? 0),
             adoptiertAm,
+            fundstueck: findeFundstueck(fundstueck),
             liebling: lieblingId === null ? null : {besitzerId: lieblingId, spitzname: await redisService.getHashField(KEYS.spitzname, lieblingId)},
             // Beiwerk: scheitert der Abruf, fehlt nur die Zeile auf der Karte.
             gassi: adoptiertAm === null ? null : await holeGassi(userId, adoptiertAm).catch(warneUndWeiter('Gassirunden nicht geladen')),
@@ -185,7 +196,7 @@ class TierchenService {
                 // Zählt nicht als Füttern, das Tier kommt nur satt an.
                 await redisService.setHashField(KEYS.gefuettert, userId, String(jetzt));
                 await this.protokolliere({zeit: jetzt, aktion: 'gefunden', von: userId, tier: userId, art: art.id});
-                return {status: 'gefunden', tierchen: {art, spitzname: null, zustand: 'satt', gestreichelt: 0, gespielt: 0, begegnungen: 0, adoptiertAm: jetzt, liebling: null, gassi: null}};
+                return {status: 'gefunden', tierchen: {art, spitzname: null, zustand: 'satt', gestreichelt: 0, gespielt: 0, begegnungen: 0, adoptiertAm: jetzt, fundstueck: null, liebling: null, gassi: null}};
             }
             // Jemand anders war in diesem Moment schneller: mit den übrigen weiter.
             frei = frei.filter(andere => andere.id !== art.id);
@@ -200,18 +211,29 @@ class TierchenService {
 
     // Der Füttern-Button: nachsehen und füttern in EINEM Schritt je Tier. Getrennt sahen zwei schnelle
     // Klicks beide "hungrig", und Fütterzahl und Protokoll zählten doppelt (Review 2026-12-25).
-    async fuettereWennNoetig(userId: string): Promise<{tierchen: Tierchen; ergebnis: 'satt' | 'gefuettert' | 'zurueckgelockt'} | null> {
+    async fuettereWennNoetig(userId: string): Promise<{tierchen: Tierchen; ergebnis: 'satt' | 'gefuettert' | 'zurueckgelockt'; mitgebracht: Fundstueck | null} | null> {
         return nacheinander(`tierchen:${userId}`, async () => {
             const tierchen = await this.getTierchen(userId);
             if (!tierchen) return null;
             if (tierchen.zustand === 'satt') {
                 await this.merkeSatt(userId);
-                return {tierchen, ergebnis: 'satt' as const};
+                return {tierchen, ergebnis: 'satt' as const, mitgebracht: null};
             }
             const ausDemWald = tierchen.zustand === 'wald';
             await this.fuettere(userId, ausDemWald);
-            return {tierchen, ergebnis: ausDemWald ? 'zurueckgelockt' as const : 'gefuettert' as const};
+            // Beiwerk: scheitert das Speichern, war das Füttern trotzdem erfolgreich.
+            const mitgebracht = await this.bringeMit(userId, tierchen.fundstueck).catch(warneUndWeiter('Fundstück nicht gespeichert'));
+            return {tierchen, ergebnis: ausDemWald ? 'zurueckgelockt' as const : 'gefuettert' as const, mitgebracht};
         });
+    }
+
+    private async bringeMit(userId: string, bisher: Fundstueck | null): Promise<Fundstueck | null> {
+        const stueck = wuerfleFundstueck(bisher?.id ?? null);
+        if (!stueck) return null;
+        await redisService.setHashField(KEYS.fundstueck, userId, stueck.id);
+        await redisService.incrementHashField(KEYS.fundstueckZahl, userId);
+        await this.protokolliere({zeit: Date.now(), aktion: 'mitgebracht', von: userId, tier: userId, fundstueck: stueck.id});
+        return stueck;
     }
 
     // `ausDemWald`: das Tier war beleidigt weg und kommt mit diesem Futter zurück.
