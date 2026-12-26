@@ -229,6 +229,25 @@ describe('PingPongSeasonHandler', () => {
             expect(pingPongService.setLastSeason).toHaveBeenCalledWith('2027-02');
         });
 
+        // Regression aus dem Review vom 2026-12-26: stand die Team-Abrechnung hinter dem Champion-Eintrag,
+        // war der Champion beim zweiten Lauf schon eingetragen und bekam seine Rolle nie.
+        it('scheitert die Team-Abrechnung, bekommt der Champion im nächsten Lauf trotzdem seine Rolle', async () => {
+            vi.setSystemTime(new Date(2027, 1, 1, 0, 0));
+            vi.mocked(pingPongService.getLastSeason).mockResolvedValue('2027-01');
+            vi.mocked(redisService.getSortedSetAll).mockResolvedValue([{value: 'user-1', score: 5}] as any);
+            teamMock.holeStand.mockRejectedValueOnce(new Error('Redis weg'));
+            const vergebe = vi.spyOn(pingPongSeasonHandler, 'vergebeChampionRolle').mockResolvedValue(undefined);
+
+            await expect(pingPongSeasonHandler.rechneSeasonAb()).rejects.toThrow('Redis weg');
+            expect(pingPongService.addRuhmeshalleEintrag).not.toHaveBeenCalled();
+            expect(pingPongService.setLastSeason).not.toHaveBeenCalled();
+
+            await pingPongSeasonHandler.rechneSeasonAb();
+            expect(pingPongService.addRuhmeshalleEintrag).toHaveBeenCalledWith('2027-01', 'user-1', 5);
+            expect(vergebe).toHaveBeenCalledWith('user-1');
+            vergebe.mockRestore();
+        });
+
         // Team-Punkte gehen bei Niederlagen nicht verloren: ein Siegerteam ohne Champion ist möglich.
         it('kürt ein Siegerteam auch in einem Monat ohne Champion', async () => {
             vi.setSystemTime(new Date(2027, 1, 1, 0, 0));

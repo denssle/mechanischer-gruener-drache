@@ -95,6 +95,14 @@ class PingPongSeasonHandler {
             return null;
         }
 
+        // Die Teams zuerst, samt Reset: Bis hier ist für den Champion noch nichts geschrieben. Scheitert die
+        // Team-Abrechnung, läuft eine Minute später alles noch einmal von vorn, und der Champion bekommt
+        // seine Rolle trotzdem. Stand sie dahinter, war der Champion beim zweiten Lauf schon eingetragen
+        // und die Rolle fiel aus (Review 2026-12-26). Gegen doppeltes Eintragen schützt die Teams ihr
+        // eigenes HSETNX, nach dem Reset findet ein zweiter Lauf keine Team-Punkte mehr.
+        await this.rechneTeamsAb(abgerechnet);
+        await teamService.setzePunkteZurueck();
+
         const stand = await redisService.getSortedSetAll(PING_PONG_KEYS.highscore);
         const sieger = waehleSieger(stand);
 
@@ -111,10 +119,7 @@ class PingPongSeasonHandler {
             console.log(`Ping-Pong-Season ${abgerechnet} war leer - kein Champion.`);
         }
 
-        await this.rechneTeamsAb(abgerechnet);
-
         await this.setzeScoresZurueck(stand.map(eintrag => eintrag.value));
-        await teamService.setzePunkteZurueck();
         await pingPongService.setLastSeason(aktuellerMonat);
 
         // Die Rolle erst ganz zum Schluss und bewusst fehlertolerant: ohne gesetzte/vergebbare Rolle darf

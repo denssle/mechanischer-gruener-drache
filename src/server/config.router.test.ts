@@ -914,11 +914,11 @@ describe('config.router', () => {
         it('speichert alle vier Emojis, leer heißt Vorgabe', async () => {
             const res = antwort();
             await handleTeamEmojisSpeichern(anfrage({
-                _csrf: createCsrfToken('12345'), 'emoji-feuer': '🐉', 'emoji-wasser': '', 'emoji-luft': ' :wirbel: ', 'emoji-erde': '',
+                _csrf: createCsrfToken('12345'), 'emoji-feuer': '🐉', 'emoji-wasser': '', 'emoji-luft': ' 1336646220168433674 ', 'emoji-erde': '',
             }), res);
             expect(settings.speichereTeamEmoji).toHaveBeenCalledWith('feuer', '🐉');
             expect(settings.speichereTeamEmoji).toHaveBeenCalledWith('wasser', null);
-            expect(settings.speichereTeamEmoji).toHaveBeenCalledWith('luft', ':wirbel:');
+            expect(settings.speichereTeamEmoji).toHaveBeenCalledWith('luft', '1336646220168433674');
             expect(settings.speichereTeamEmoji).toHaveBeenCalledWith('erde', null);
             expect(res.redirect).toHaveBeenCalledWith('/config?gespeichert=team-emojis#bereich-teams');
         });
@@ -931,6 +931,14 @@ describe('config.router', () => {
             }), res);
             expect(res.status).toHaveBeenCalledWith(400);
             expect(res.send.mock.calls[0][0]).toContain('Für Team Wasser');
+            expect(settings.speichereTeamEmoji).not.toHaveBeenCalled();
+        });
+
+        // Der Morgengruß nimmt auch "🔥🔥", auf einem Button verwirft Discord das samt /teamwahl-Nachricht.
+        it('lehnt mehr als ein Emoji ab, auch wenn der Morgengruß es nähme', async () => {
+            const res = antwort();
+            await handleTeamEmojisSpeichern(anfrage({_csrf: createCsrfToken('12345'), 'emoji-feuer': '🔥🔥'}), res);
+            expect(res.status).toHaveBeenCalledWith(400);
             expect(settings.speichereTeamEmoji).not.toHaveBeenCalled();
         });
 

@@ -78,6 +78,20 @@ export interface TeamAnzeige extends Team {
     emoji: string;
 }
 
+// Taugt ein (über deuteEmojiEingabe gedeuteter) Wert als Button-Emoji? Server-Emojis kommen als ID und
+// sind schon geprüft. Bei Unicode ist deuteEmojiEingabe für den Morgengruß gebaut und großzügig (jede Folge
+// von Emoji-Bestandteilen bis 16 Zeichen, also auch "🔥🔥" oder "#🔥"). Auf einem Button verwirft Discord
+// das, und mit ihm die ganze /teamwahl-Nachricht. Hier deshalb: genau ein Zeichen (Graphem), und das ist
+// ein Bild-Emoji, eine Flagge (zwei Regionalbuchstaben) oder eine Tastenkappe wie 1️⃣.
+export function istButtonEmoji(wert: string): boolean {
+    if (/^\d{17,20}$/.test(wert)) return true;
+    const zeichen = [...new Intl.Segmenter('de', {granularity: 'grapheme'}).segment(wert)];
+    if (zeichen.length !== 1) return false;
+    return /\p{Extended_Pictographic}/u.test(wert)
+        || /^\p{Regional_Indicator}{2}$/u.test(wert)
+        || /^[0-9#*]\uFE0F?\u20E3$/u.test(wert);
+}
+
 // Gespeichertes Emoji für eine Discord-Nachricht: Unicode direkt, Server-Emoji als <:name:id>. Ein
 // gelöschtes Server-Emoji fällt auf die Vorgabe zurück, damit nie eine Lücke dasteht.
 export function emojiMarkup(gespeichert: string | null, vorgabe: string, guild: Guild | undefined): string {

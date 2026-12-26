@@ -47,7 +47,7 @@ vi.mock('../../config.json', () => ({default: {GUILD_ID: 'guild-1'}}));
 
 import redisService from './redis.service.js';
 import client from '../client.js';
-import teamService, {emojiMarkup, istTeamId, TEAM_START, TEAMS, teamwertungLaeuft} from './team.service.js';
+import teamService, {emojiMarkup, istButtonEmoji, istTeamId, TEAM_START, TEAMS, teamwertungLaeuft} from './team.service.js';
 
 // Rollen-IDs so, wie sie auf /config gesetzt wären.
 const ROLLEN: Record<string, string> = {
@@ -56,6 +56,21 @@ const ROLLEN: Record<string, string> = {
     'TEAM:ROLLE:luft': 'r-luft',
     'TEAM:ROLLE:erde': 'r-erde',
 };
+
+describe('istButtonEmoji', () => {
+    it('nimmt genau ein Emoji, eine Flagge, eine Tastenkappe oder eine Server-Emoji-ID', () => {
+        for (const wert of ['🔥', '💨', '❤️', '👍🏽', '👨‍👩‍👧', '🇩🇪', '1️⃣', '1336646220168433674']) {
+            expect(istButtonEmoji(wert), wert).toBe(true);
+        }
+    });
+
+    // Das ließ deuteEmojiEingabe durch, Discord verwirft es auf einem Button.
+    it('lehnt mehrere Emojis, Zeichen davor und einzelne Regionalbuchstaben ab', () => {
+        for (const wert of ['🔥🔥', '#🔥', '🇩', '#', '1', 'ab']) {
+            expect(istButtonEmoji(wert), wert).toBe(false);
+        }
+    });
+});
 
 describe('team.service', () => {
     beforeEach(() => {

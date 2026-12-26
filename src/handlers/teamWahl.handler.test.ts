@@ -63,10 +63,14 @@ function klick(team: string, member: ReturnType<typeof mitglied>, optionen = {})
         member: null,
         guild: guild(member, optionen),
         reply: vi.fn(async () => undefined),
+        deferReply: vi.fn(async () => undefined),
+        editReply: vi.fn(async () => undefined),
     } as any;
 }
 
-const antwort = (interaction: any): string => interaction.reply.mock.calls[0][0].content;
+// Klicks antworten per editReply (nach deferReply), /teamwahl per reply.
+const antwort = (interaction: any): string =>
+    (interaction.editReply?.mock.calls[0] ?? interaction.reply.mock.calls[0])[0].content;
 
 describe('teamWahl.handler', () => {
     beforeEach(() => {
@@ -112,7 +116,7 @@ describe('teamWahl.handler', () => {
             expect(teamService.merkeBeitritt).toHaveBeenCalledWith('u1');
             expect(teamService.merkeWechsel).not.toHaveBeenCalled();
             expect(antwort(interaction)).toBe('Willkommen in Team Feuer!');
-            expect(interaction.reply.mock.calls[0][0].flags).toBe(MessageFlags.Ephemeral);
+            expect(interaction.deferReply).toHaveBeenCalledWith({flags: MessageFlags.Ephemeral});
         });
 
         it('ein Wechsel nimmt die alte Rolle weg und verbraucht den Wechsel des Monats', async () => {
@@ -150,7 +154,32 @@ describe('teamWahl.handler', () => {
             expect([...member.liste]).toEqual(['r-feuer']);
         });
 
-        it('nochmal aufs eigene Team tritt aus, auch nach einem Wechsel im selben Monat', async () => {
+        it('Austreten geht auch nach einem Wechsel im selben Monat', async () => {
+            speicher.beigetreten.add('u1');
+            speicher.wechsel.set('u1', '2027-01');
+            const member = mitglied(['r-feuer']);
+            const interaction = klick('austreten', member);
+
+            await teamWahlHandler.handleButton(interaction);
+
+            expect(member.roles.remove).toHaveBeenCalledWith('r-feuer');
+            expect(member.roles.add).not.toHaveBeenCalled();
+            expect(antwort(interaction)).toBe('Du bist aus Team Feuer ausgetreten. Ein neuer Beitritt zählt als Wechsel.');
+        });
+
+        it('Austreten ohne Team ändert nichts', async () => {
+            const member = mitglied([]);
+            const interaction = klick('austreten', member);
+
+            await teamWahlHandler.handleButton(interaction);
+
+            expect(member.roles.remove).not.toHaveBeenCalled();
+            expect(antwort(interaction)).toBe('Du bist in keinem Team.');
+        });
+
+        // Regression aus dem Review vom 2026-12-26: der wiederholte Klick nach "Interaktion fehlgeschlagen"
+        // trat früher aus, und der Wechsel des Monats war schon verbraucht.
+        it('ein wiederholter Klick aufs eigene Team ändert nichts', async () => {
             speicher.beigetreten.add('u1');
             speicher.wechsel.set('u1', '2027-01');
             const member = mitglied(['r-feuer']);
@@ -158,9 +187,26 @@ describe('teamWahl.handler', () => {
 
             await teamWahlHandler.handleButton(interaction);
 
-            expect(member.roles.remove).toHaveBeenCalledWith('r-feuer');
+            expect(member.roles.remove).not.toHaveBeenCalled();
             expect(member.roles.add).not.toHaveBeenCalled();
-            expect(antwort(interaction)).toContain('Du bist aus Team Feuer ausgetreten.');
+            expect([...member.liste]).toEqual(['r-feuer']);
+            expect(antwort(interaction)).toBe('Du bist schon in Team Feuer.');
+        });
+
+        it('meldet sich sofort zurück, noch bevor die Rollen gesetzt werden', async () => {
+            const member = mitglied([]);
+            const interaction = klick('feuer', member);
+            let zurueckgemeldet = false;
+            interaction.deferReply.mockImplementation(async () => { zurueckgemeldet = true; });
+            member.roles.add.mockImplementation(async (rolle: string) => {
+                expect(zurueckgemeldet).toBe(true);
+                member.liste.add(rolle);
+            });
+
+            await teamWahlHandler.handleButton(interaction);
+
+            expect(interaction.deferReply).toHaveBeenCalledWith({flags: MessageFlags.Ephemeral});
+            expect(interaction.reply).not.toHaveBeenCalled();
         });
 
         it('ein Wiedereintritt nach dem Austritt zählt als Wechsel', async () => {
@@ -252,11 +298,12 @@ describe('teamWahl.handler', () => {
 
             const gesendet = interaction.channel.send.mock.calls[0][0];
             const buttons = gesendet.components[0].toJSON().components;
-            expect(buttons.map((button: any) => [button.custom_id, button.label, button.emoji.name])).toEqual([
+            expect(buttons.map((button: any) => [button.custom_id, button.label, button.emoji?.name])).toEqual([
                 ['team-wahl:feuer', 'Feuer', '🔥'],
                 ['team-wahl:wasser', 'Wasser', '💧'],
                 ['team-wahl:luft', 'Luft', '💨'],
                 ['team-wahl:erde', 'Erde', '🌍'],
+                ['team-wahl:austreten', 'Austreten', undefined],
             ]);
             expect(gesendet.allowedMentions).toEqual({parse: []});
             expect(gesendet.content).toContain('Teamwahl');

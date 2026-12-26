@@ -18,6 +18,11 @@ import {nacheinander} from '../services/warteschlange.service.js';
 // Wechselsperre. Siehe docs/features/teams.md.
 
 export const TEAM_WAHL_PREFIX = 'team-wahl:';
+// Austreten hat einen eigenen Button. Bis zum Review vom 2026-12-26 trat aus, wer nochmal aufs eigene
+// Team klickte - genau der Klick, den man nach "Interaktion fehlgeschlagen" wiederholt. Wer dann schon
+// gewechselt hatte, flog raus und kam bis Monatsende nicht wieder rein. So ist jeder Team-Klick
+// wiederholbar, ohne etwas kaputtzumachen.
+export const AUSTRETEN = 'austreten';
 
 // '2027-01' -> '2027-02', '2027-12' -> '2028-01'.
 export function naechsterMonat(monat: string): string {
@@ -49,7 +54,7 @@ export function baueTeamWahlText(monat: string): string {
         '**Teamwahl: Feuer, Wasser, Luft oder Erde?**',
         'Wer Ping-Pong-Punkte bekommt, bekommt sie auch für sein Team. Am Monatsende kommt das beste Team in '
             + 'die Ruhmeshalle, den Stand zeigt `/pingpong bestenliste`.',
-        'Einmal im Monat darfst du wechseln. Austreten geht jederzeit: einfach nochmal auf dein Team klicken.',
+        'Einmal im Monat darfst du wechseln. Austreten geht jederzeit.',
     ];
     // Formuliert, dass es auch nach dem Start noch stimmt: die Nachricht bleibt ja stehen.
     if (!teamwertungLaeuft(monat)) {
@@ -79,6 +84,10 @@ class TeamWahlHandler {
             .setLabel(team.name)
             .setEmoji(team.emoji)
             .setStyle(ButtonStyle.Secondary));
+        buttons.push(new ButtonBuilder()
+            .setCustomId(`${TEAM_WAHL_PREFIX}${AUSTRETEN}`)
+            .setLabel('Austreten')
+            .setStyle(ButtonStyle.Secondary));
 
         await interaction.channel.send({
             content: baueTeamWahlText(monatsSchluessel(new Date())),
@@ -94,13 +103,17 @@ class TeamWahlHandler {
         if (!interaction.customId.startsWith(TEAM_WAHL_PREFIX)) return;
         const teamId = interaction.customId.slice(TEAM_WAHL_PREFIX.length);
         const guild = interaction.guild;
-        if (!istTeamId(teamId) || !guild) return;
+        if (!(istTeamId(teamId) || teamId === AUSTRETEN) || !guild) return;
 
+        // Sofort zurückmelden, noch vor der Schlange: Rollen setzen kann dauern (Discord bremst, wenn viele
+        // gleichzeitig klicken), und ein zweiter Klick wartet hier auf den ersten. Nach 3 Sekunden wäre das
+        // Token verfallen, die Person sähe "Interaktion fehlgeschlagen", obwohl der Wechsel geklappt hat.
+        await interaction.deferReply({flags: MessageFlags.Ephemeral});
         await nacheinander(`team-wahl:${interaction.user.id}`, () => this.waehle(interaction, guild, teamId));
     }
 
-    private async waehle(interaction: ButtonInteraction, guild: Guild, zielId: TeamId) {
-        const antworte = (content: string) => interaction.reply({content, flags: MessageFlags.Ephemeral});
+    private async waehle(interaction: ButtonInteraction, guild: Guild, zielId: TeamId | typeof AUSTRETEN) {
+        const antworte = (content: string) => interaction.editReply({content});
         const teams = await teamService.holeTeams();
         const problem = pruefeRollenrechte(guild, teams);
         if (problem) {
@@ -110,13 +123,25 @@ class TeamWahlHandler {
         const member = interaction.member instanceof GuildMember
             ? interaction.member
             : await guild.members.fetch(interaction.user.id);
-        const ziel = teams.find(team => team.id === zielId)!;
         const bisher = teams.filter(team => member.roles.cache.has(team.rolleId!));
 
-        // Nochmal aufs eigene Team: austreten, das geht jederzeit.
+        // Austreten geht jederzeit, auch nach einem Wechsel im selben Monat.
+        if (zielId === AUSTRETEN) {
+            if (bisher.length === 0) {
+                return antworte('Du bist in keinem Team.');
+            }
+            for (const team of bisher) {
+                await member.roles.remove(team.rolleId!);
+            }
+            const von = bisher.map(team => `Team ${team.name}`).join(' und ');
+            return antworte(`Du bist aus ${von} ausgetreten. Ein neuer Beitritt zählt als Wechsel.`);
+        }
+
+        const ziel = teams.find(team => team.id === zielId)!;
+        // Schon drin: nichts tun. Auch das Aufräumen einer zweiten, von Hand vergebenen Rolle bleibt dann
+        // aus, sonst wäre das ein Wechsel ohne Sperre.
         if (bisher.some(team => team.id === zielId)) {
-            await member.roles.remove(ziel.rolleId!);
-            return antworte(`Du bist aus Team ${ziel.name} ausgetreten. Ein neuer Beitritt zählt als Wechsel.`);
+            return antworte(`Du bist schon in Team ${ziel.name}.`);
         }
 
         const monat = monatsSchluessel(new Date());

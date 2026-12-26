@@ -27,7 +27,7 @@ import {
     verifySession
 } from './config.session.js';
 import {SportMilestone} from '../types/sport.js';
-import {TEAM_START, TEAMS, TeamId} from '../services/team.service.js';
+import {istButtonEmoji, TEAM_START, TEAMS, TeamId} from '../services/team.service.js';
 import {formatMonat} from '../handlers/pingPongSeason.handler.js';
 import {
     addiereLegacyKilometer,
@@ -1198,8 +1198,10 @@ export async function handleTeamEmojisSpeichern(req: Request, res: Response): Pr
             werte.push([team.id, null]);
             continue;
         }
+        // Strenger als beim Morgengruß: auf einem Button lehnt Discord alles außer genau einem Emoji ab,
+        // und dann scheitert die ganze /teamwahl-Nachricht (Review 2026-12-26).
         const wert = deuteEmojiEingabe(text);
-        if (wert === null) {
+        if (wert === null || !istButtonEmoji(wert)) {
             res.status(400).type('html').send(renderPage(eingabeFehlerBody(
                 `Für Team ${escapeHtml(team.name)} ist das kein Emoji, das ich setzen kann. Erlaubt sind ein `
                 + 'einzelnes Emoji (z. B. 🔥) oder ein Server-Emoji als <code>:name:</code>, leer heißt Vorgabe.'
