@@ -75,6 +75,9 @@ bewusst Abgelehntes nach ganz unten (mit Begründung, damit es nicht erneut aufk
     - [x] **Stufe 1 – Tier haben:** zufälliges Tier bekommen, Spitznamen geben, füttern, streicheln, anschauen. Trägt schon für sich.
     - [ ] **Stufe 2 – Training:** wenige Werte (z.B. Kraft, Flinkheit, Sturheit), Tagesdeckel und Sport-Bonus.
     - [x] **Stufe 3 – Tierchen-Ping-Pong statt Kämpfe** (1.132.0, 2026-12-26): Herausforderung per Button auf der Karte, bis drei Punkte, 50/50, Siege auf der Karte, getrennt von der Bestenliste der Menschen. Siehe `docs/features/tierchen.md`. Kommt das Training (Stufe 2), hilft es spürbar, der Underdog behält aber eine echte Chance (Leitplanke oben).
+    - [x] **Tierchen-Rundlauf** (1.133.0, 2026-12-26): 3 bis 8 Tierchen rennen um die Platte, eröffnet über **Ping-Pong** auf der eigenen Karte. Siehe `docs/features/tierchen.md`.
+    - [ ] **Tierchen-Doppel** (Idee vom 2026-12-26, erst bauen, wenn jemand danach fragt): zwei gegen zwei, z.B. mit dem Lieblingsspielgefährten als Partner. Es gilt dasselbe wie beim Duell.
+      - **Taktik und Ansage bewusst nicht** (entschieden 2026-12-26): Bei der Taktik entscheidet der Mensch statt des Tierchens, und die Ansage lebt von Bonus- und Strafpunkten, die es hier nicht gibt.
     - [ ] **Eigene Spezialschläge je Art** fürs Tierchen-Ping-Pong (z.B. „Feuchter Händedruck“ für die Kellerassel), nur Text ohne Einfluss auf die Stärke. Bei 300 Arten viel Schreibarbeit, geht auch häppchenweise.
   - **Kleine Ideen für nach dem Release** (2026-12-22, unabhängig von den Stufen, je für sich baubar):
     - [x] **Tierchen-Galerie** (`/tierchen alle`, 2026-12-25): wer welches Tier hat, nur für einen selbst oder mit `zeigen` für alle. Siehe `docs/features/tierchen.md`.

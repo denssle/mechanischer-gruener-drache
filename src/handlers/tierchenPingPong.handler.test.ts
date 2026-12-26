@@ -35,7 +35,7 @@ const DU_GEWINNST = {sieger: 1 as const, verlauf: [
 
 const klick = (customId: string, von: string) => ({
     customId, user: {id: von}, guild: {}, message: {id: 'nachricht', edit: vi.fn()},
-    reply: vi.fn(), deferUpdate: vi.fn(), editReply: vi.fn(), followUp: vi.fn(),
+    deferred: false, reply: vi.fn(), deferUpdate: vi.fn(async function (this: any) { this.deferred = true; }), editReply: vi.fn(), followUp: vi.fn(),
 } as any);
 const erste = (fn: any) => fn.mock.calls[0][0];
 
@@ -77,9 +77,10 @@ describe('TierchenPingPongHandler', () => {
                 .toEqual(['tierchen-pingpong:annehmen:ich:du', 'tierchen-pingpong:ablehnen:ich:du']);
         });
 
-        it('erklärt auf der eigenen Karte nur, wie es geht', async () => {
+        it('erklärt auf der eigenen Karte, wie es geht, und bietet einen Rundlauf an', async () => {
             const interaction = await fordere('ich');
             expect(erste(interaction.reply).flags).toBe(MessageFlags.Ephemeral);
+            expect(erste(interaction.reply).components[0].toJSON().components[0].custom_id).toBe('tierchen-rundlauf:eroeffnen:');
             expect(interaction.followUp).not.toHaveBeenCalled();
         });
 

@@ -88,15 +88,18 @@ export interface Tierchen {
 // (nach dem Muster des Ping-Pong-Spielprotokolls, siehe docs/datenhaltung.md).
 export interface TierchenEreignis {
     zeit: number;
-    aktion: 'gefunden' | 'gefuettert' | 'zurueckgelockt' | 'satt' | 'gestreichelt' | 'gespielt' | 'getauft' | 'mitgebracht' | 'pingpong';
+    aktion: 'gefunden' | 'gefuettert' | 'zurueckgelockt' | 'satt' | 'gestreichelt' | 'gespielt' | 'getauft' | 'mitgebracht' | 'pingpong' | 'rundlauf';
     // Wer geklickt hat und wessen Tier es ist. Beim Spielen spielt das Tier von `von` mit, beim Streicheln können die beiden verschieden sein.
-    // Beim Ping-Pong hat das Tier von `von` gegen das von `tier` gewonnen.
+    // Beim Ping-Pong hat das Tier von `von` gegen das von `tier` gewonnen, beim Rundlauf
+    // stehen beide für das Siegertier.
     von: string;
     tier: string;
     // Nur bei "gefunden": welche Art.
     art?: string;
     // Nur bei "mitgebracht": welches Fundstück.
     fundstueck?: string;
+    // Nur bei "rundlauf": alle, die dabei waren, auch das Siegertier.
+    mitspieler?: string[];
 }
 
 export type Suchergebnis =
@@ -290,6 +293,28 @@ class TierchenService {
         // Wie beim Button "Spielen": der Gast ist, wer es angestoßen hat, nicht wer gewonnen hat. Eigener
         // Fehlerfall, denn der Sieg ist hier schon gebucht.
         await this.spiele(gegnerId, herausfordererId).catch(warneUndWeiter('Tierchen-Ping-Pong: Sieg gezählt, gemeinsames Spielen nicht'));
+    }
+
+    // Ein Rundlauf mit mehreren Tieren. Der Sieg zählt wie im Duell. Als gemeinsames Spielen zählt er je Tier
+    // höchstens EINMAL, nicht einmal je Mitspieler: sonst wäre ein Rundlauf zu acht sieben Begegnungen wert.
+    // Spielgefährten werden trotzdem alle, mit derselben Stundenpause je Paar wie sonst.
+    async spieleRundlauf(besitzerIds: readonly string[], siegerId: string): Promise<void> {
+        await redisService.incrementHashField(KEYS.pingpongSiege, siegerId);
+        await this.protokolliere({zeit: Date.now(), aktion: 'rundlauf', von: siegerId, tier: siegerId, mitspieler: [...besitzerIds]});
+        const gezaehlt = new Set<string>();
+        for (const [i, a] of besitzerIds.entries()) {
+            for (const b of besitzerIds.slice(i + 1)) {
+                if (!await redisService.setIfAbsent(KEYS.gespieltMit(a, b), '1', STREICHEL_PAUSE_SEKUNDEN)) continue;
+                await redisService.incrementHashField(KEYS.spielgefaehrten(a), b);
+                await redisService.incrementHashField(KEYS.spielgefaehrten(b), a);
+                // Gleich hier statt am Ende: bricht Redis mittendrin ab, passen Marker und Zahlen zusammen.
+                for (const id of [a, b]) {
+                    if (gezaehlt.has(id)) continue;
+                    gezaehlt.add(id);
+                    await redisService.incrementHashField(KEYS.spielZahl, id);
+                }
+            }
+        }
     }
 
     // Das Protokoll ist Beiwerk: scheitert es, soll der Klick trotzdem klappen.
