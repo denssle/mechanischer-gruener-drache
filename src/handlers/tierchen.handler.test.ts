@@ -13,9 +13,10 @@ import tierchenService, {KENNENLERN_BEGEGNUNGEN, persoenlichkeitVon} from '../se
 import tierchenHandler, {adoptionsjahre, alterszeile, buttonId, fundZeile, gassiZeile, MODAL_PREFIX, spielSatz, streichelSatz, tageDabei} from './tierchen.handler.js';
 import {FUND_ZEILEN, FUTTER_ZEILEN, SATT_ZEILEN, SPIEL_ZEILEN, STREICHEL_ZEILEN, TAUF_ZEILEN, TIERCHEN_ARTEN, WALD_ZEILEN} from '../data/tierchen.js';
 import {TIERCHEN_REAKTIONEN} from '../data/tierchenReaktionen.js';
+import {jahreszeitVon, TIERCHEN_JAHRESZEITEN} from '../data/tierchenJahreszeiten.js';
 import {TIERCHEN_PERSOENLICHKEITEN} from '../data/tierchenPersoenlichkeiten.js';
 
-const ASSEL = {art: {id: 'kellerassel', name: 'eine leicht feuchte Kellerassel'}, spitzname: null, zustand: 'zufrieden', gestreichelt: 0, gespielt: 0, begegnungen: 0, adoptiertAm: null, gassi: null} as const;
+const ASSEL = {art: {id: 'kellerassel', name: 'eine leicht feuchte Kellerassel'}, spitzname: null, zustand: 'zufrieden', gestreichelt: 0, gespielt: 0, begegnungen: 0, adoptiertAm: null, liebling: null, gassi: null} as const;
 
 const slash = ({person, zeigen, privat}: {person?: string; zeigen?: boolean; privat?: boolean} = {}) => ({
     user: {id: 'ich'},
@@ -394,6 +395,7 @@ describe('TierchenHandler', () => {
         ['FUTTER_ZEILEN', FUTTER_ZEILEN], ['SATT_ZEILEN', SATT_ZEILEN], ['STREICHEL_ZEILEN', STREICHEL_ZEILEN],
         ['WALD_ZEILEN', WALD_ZEILEN], ['TAUF_ZEILEN', TAUF_ZEILEN],
         ...TIERCHEN_PERSOENLICHKEITEN.flatMap(p => [[`${p.id} (Futter)`, p.futter], [`${p.id} (Streicheln)`, p.streicheln]] as [string, string[]][]),
+        ...Object.entries(TIERCHEN_JAHRESZEITEN).flatMap(([name, j]) => [[`${name} (Futter)`, j.futter], [`${name} (Streicheln)`, j.streicheln]] as [string, string[]][]),
     ] as [string, readonly string[]][])('%s sind Satzteile, die hinter jedes Tier passen', (_name, zeilen) => {
         expect(new Set(zeilen).size).toBe(zeilen.length);
         for (const zeile of zeilen) {
@@ -505,6 +507,37 @@ describe('TierchenHandler', () => {
         });
     });
 
+    describe('Lieblingsspielgefährte', () => {
+        it.each([
+            ['Wölk*chen', 'Spielt am liebsten mit **Wölk\\*chen**, dem Tierchen von **Name-du**.'],
+            [null, 'Spielt am liebsten mit dem Tierchen von **Name-du**.'],
+        ])('steht auf der Karte (Spitzname: %s)', async (spitzname, zeile) => {
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, liebling: {besitzerId: 'du', spitzname}});
+            const interaction = slash();
+
+            await tierchenHandler.handleAnzeigen(interaction);
+
+            expect(erste(interaction.editReply).content.split('\n')).toContain(zeile);
+        });
+
+        it.each(['fuettern', 'streicheln'] as const)('bleibt auch nach %s auf der Karte', async aktion => {
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, liebling: {besitzerId: 'du', spitzname: null}});
+            const interaction = klick(aktion);
+
+            await tierchenHandler.handleButton(interaction);
+
+            expect(erste(interaction.editReply).content).toContain('Spielt am liebsten mit dem Tierchen von **Name-du**.');
+        });
+
+        it('fehlt, solange es keinen gibt', async () => {
+            const interaction = slash();
+
+            await tierchenHandler.handleAnzeigen(interaction);
+
+            expect(erste(interaction.editReply).content).not.toContain('am liebsten');
+        });
+    });
+
     describe('Gassi', () => {
         it('steht mit Kilometern und Minuten auf der Karte', async () => {
             vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, gassi: {runden: 12, kilometer: 48.5, minuten: 90}});
@@ -578,6 +611,35 @@ describe('TierchenHandler', () => {
             const content = erste(interaction.editReply).content;
             expect(persoenlichkeit.streicheln.some(z => content.endsWith(z))).toBe(eigene);
             expect(STREICHEL_ZEILEN.some(z => content.endsWith(z))).toBe(!eigene);
+        });
+    });
+
+    describe('Jahreszeiten', () => {
+        afterEach(() => {
+            vi.useRealTimers();
+            vi.restoreAllMocks();
+        });
+
+        it.each([
+            ['2027-02-28T23:59:00', 'winter'], ['2027-03-01T00:00:00', 'fruehling'], ['2027-05-31T23:59:00', 'fruehling'],
+            ['2027-06-01T00:00:00', 'sommer'], ['2027-09-01T00:00:00', 'herbst'], ['2027-11-30T23:59:00', 'herbst'],
+            ['2026-12-01T00:00:00', 'winter'], ['2027-01-15T12:00:00', 'winter'],
+        ])('%s ist %s', (datum, jahreszeit) => {
+            expect(jahreszeitVon(new Date(datum))).toBe(jahreszeit);
+        });
+
+        it.each([
+            ['fuettern', 'futter', '2027-01-15T12:00:00', 'winter'],
+            ['streicheln', 'streicheln', '2027-07-15T12:00:00', 'sommer'],
+        ] as const)('%s bringt auch Zeilen zur Jahreszeit', async (aktion, anlass, datum, jahreszeit) => {
+            vi.useFakeTimers({now: new Date(datum)});
+            vi.spyOn(Math, 'random').mockReturnValue(0.7); // zwischen Persönlichkeit (bis 0.65) und allgemein (ab 0.8)
+            const interaction = klick(aktion);
+
+            await tierchenHandler.handleButton(interaction);
+
+            const content = erste(interaction.editReply).content;
+            expect(TIERCHEN_JAHRESZEITEN[jahreszeit][anlass].some(z => content.endsWith(z))).toBe(true);
         });
     });
 

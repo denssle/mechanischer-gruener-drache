@@ -11,6 +11,13 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
     {
+        version: '1.130.0',
+        punkte: [
+            'Eure Tierchen merken jetzt, welche Jahreszeit ist. Beim Füttern und Streicheln kann also ein winziger Schal auftauchen.',
+            'Wer oft genug miteinander spielt, wird Lieblingsspielgefährte und steht auf der Karte des Tierchens.',
+        ],
+    },
+    {
         version: '1.129.0',
         punkte: [
             'Eure Tierchen können jetzt miteinander spielen: Ruf mit `/tierchen anzeigen` und `person` die Karte von jemand anderem auf und klick auf **Spielen**.',

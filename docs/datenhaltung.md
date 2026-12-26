@@ -96,7 +96,7 @@ steht in [Betrieb](betrieb.md); es enthält dieselben Daten und landet in `~/bac
 | `TIERCHEN:STREICHEL_ZAHL` (Hash userId→Zahl) | wie oft jemand gestreichelt hat (gezählte, also höchstens einmal pro Stunde und Tier) | dauerhaft, ab 1.124.0 | spätere Erfolge |
 | `TIERCHEN:GESTREICHELTE:<userId>` (Set) | wessen Tierchen die Person schon gestreichelt hat (User-IDs, das eigene inklusive) | dauerhaft, ab 1.124.0 | spätere Erfolge („50 fremde Tiere“) |
 | `TIERCHEN:SPIEL_ZAHL` (Hash userId→Zahl) | wie oft das Tierchen mit anderen gespielt hat | dauerhaft, ab 1.129.0 | `/tierchen anzeigen`, Kennenlernen der Persönlichkeit |
-| `TIERCHEN:SPIELGEFAEHRTEN:<userId>` (Hash userId→Zahl) | mit wessen Tierchen das eigene wie oft gespielt hat | dauerhaft, ab 1.129.0 | spätere Freundschaften und Erfolge |
+| `TIERCHEN:SPIELGEFAEHRTEN:<userId>` (Hash userId→Zahl) | mit wessen Tierchen das eigene wie oft gespielt hat | dauerhaft, ab 1.129.0 | Lieblingsspielgefährte auf der Karte, spätere Freundschaften und Erfolge |
 | `TIERCHEN:PROTOKOLL:<jahr>` (Liste) | je Ereignis Zeitpunkt, Aktion (gefunden, gefüttert, zurückgelockt, satt, gestreichelt, gespielt, getauft), wer geklickt hat, wessen Tier, beim Finden die Art – **keine** Namen, **keine** Spitznamen | dauerhaft (je Jahr eigener Key), ab 1.124.0 | späterer Jahresrückblick |
 | `TIERCHEN:ADOPTIERT` (Hash userId→Zeitpunkt) | wann das Tierchen zugelaufen ist | dauerhaft, wird nie überschrieben | Alter und Adoptionstag auf der Karte |
 | `TIERCHEN:SUCHE:<userId>` | Marker, dass die Person gerade ein Tierchen sucht | 10 Sekunden (TTL) | Schutz gegen doppelte Vergabe |

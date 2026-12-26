@@ -53,6 +53,9 @@ export const HUNGRIG_BIS = 14 * TAG;
 // Ab so vielen Begegnungen (gefüttert, gestreichelt oder gespielt, von wem auch immer) zeigt sich die Persönlichkeit.
 export const KENNENLERN_BEGEGNUNGEN = 10;
 
+// Ab so vielen gemeinsamen Spielen kann jemand Lieblingsspielgefährte sein.
+export const LIEBLING_AB_SPIELEN = 3;
+
 export type Zustand = 'satt' | 'zufrieden' | 'hungrig' | 'wald';
 
 export interface Tierchen {
@@ -65,6 +68,8 @@ export interface Tierchen {
     begegnungen: number;
     // null nur, wenn der Zeitpunkt fehlt (Absturz zwischen Vergabe und Speichern).
     adoptiertAm: number | null;
+    // Mit wem es am häufigsten spielt. null = noch mit niemandem oft genug.
+    liebling: {besitzerId: string; spitzname: string | null} | null;
     // Aus den Sporteinträgen seit der Adoption. null = noch keine Runde.
     gassi: Gassi | null;
 }
@@ -94,6 +99,15 @@ export function berechneZustand(gefuettertAm: number, jetzt: number): Zustand {
     return 'wald';
 }
 
+// Bei Gleichstand entscheidet die ID: Redis liefert die Felder in keiner festen Reihenfolge, und der
+// Liebling soll nicht bei jedem Nachschauen ein anderer sein.
+export function waehleLiebling(spiele: Record<string, string>): string | null {
+    const [bester] = Object.entries(spiele)
+        .filter(([, zahl]) => Number(zahl) >= LIEBLING_AB_SPIELEN)
+        .sort(([idA, a], [idB, b]) => Number(b) - Number(a) || (idA < idB ? -1 : 1));
+    return bester?.[0] ?? null;
+}
+
 // Aus Person und Art abgeleitet statt gespeichert: so haben auch die Tiere vom Release-Tag eine, und sie
 // bleibt für immer dieselbe. Jede Persönlichkeit bekommt einen Hash, der höchste gewinnt. Kommt eine neue
 // dazu, wechseln dadurch nur die Tiere, bei denen sie gewinnt. Mit "Hash modulo Anzahl" wechselten fast alle.
@@ -113,14 +127,16 @@ class TierchenService {
         const artId = Object.keys(vergeben).find(id => vergeben[id] === userId);
         if (artId === undefined) return null;
 
-        const [spitzname, gefuettert, gestreichelt, adoptiert, fuetterZahl, spielZahl] = await Promise.all([
+        const [spitzname, gefuettert, gestreichelt, adoptiert, fuetterZahl, spielZahl, spielgefaehrten] = await Promise.all([
             redisService.getHashField(KEYS.spitzname, userId),
             redisService.getHashField(KEYS.gefuettert, userId),
             redisService.getHashField(KEYS.gestreichelt, userId),
             redisService.getHashField(KEYS.adoptiert, userId),
             redisService.getHashField(KEYS.fuetterZahl, userId),
             redisService.getHashField(KEYS.spielZahl, userId),
+            redisService.getHashAll(KEYS.spielgefaehrten(userId)),
         ]);
+        const lieblingId = waehleLiebling(spielgefaehrten);
         const adoptiertAm = adoptiert === null ? null : Number(adoptiert);
         return {
             // Fliegt eine vergebene Art aus der Liste, behält die Person trotzdem ihr Tier.
@@ -132,6 +148,7 @@ class TierchenService {
             gespielt: Number(spielZahl ?? 0),
             begegnungen: Number(gestreichelt ?? 0) + Number(fuetterZahl ?? 0) + Number(spielZahl ?? 0),
             adoptiertAm,
+            liebling: lieblingId === null ? null : {besitzerId: lieblingId, spitzname: await redisService.getHashField(KEYS.spitzname, lieblingId)},
             // Beiwerk: scheitert der Abruf, fehlt nur die Zeile auf der Karte.
             gassi: adoptiertAm === null ? null : await holeGassi(userId, adoptiertAm).catch(warneUndWeiter('Gassirunden nicht geladen')),
         };
@@ -168,7 +185,7 @@ class TierchenService {
                 // Zählt nicht als Füttern, das Tier kommt nur satt an.
                 await redisService.setHashField(KEYS.gefuettert, userId, String(jetzt));
                 await this.protokolliere({zeit: jetzt, aktion: 'gefunden', von: userId, tier: userId, art: art.id});
-                return {status: 'gefunden', tierchen: {art, spitzname: null, zustand: 'satt', gestreichelt: 0, gespielt: 0, begegnungen: 0, adoptiertAm: jetzt, gassi: null}};
+                return {status: 'gefunden', tierchen: {art, spitzname: null, zustand: 'satt', gestreichelt: 0, gespielt: 0, begegnungen: 0, adoptiertAm: jetzt, liebling: null, gassi: null}};
             }
             // Jemand anders war in diesem Moment schneller: mit den übrigen weiter.
             frei = frei.filter(andere => andere.id !== art.id);
