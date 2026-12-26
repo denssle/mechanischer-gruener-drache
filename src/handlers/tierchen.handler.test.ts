@@ -10,14 +10,14 @@ vi.mock('../services/anzeigename.service.js', () => ({
 }));
 
 import tierchenService, {KENNENLERN_BEGEGNUNGEN, persoenlichkeitVon} from '../services/tierchen.service.js';
-import tierchenHandler, {adoptionsjahre, alterszeile, buttonId, fundZeile, gassiZeile, MODAL_PREFIX, spielSatz, streichelSatz, tageDabei} from './tierchen.handler.js';
+import tierchenHandler, {adoptionsjahre, alterszeile, buttonId, fundZeile, gassiZeile, MODAL_PREFIX, spielSatz, streichelSatz, tageDabei, TIERCHEN_HILFE} from './tierchen.handler.js';
 import {FUND_ZEILEN, FUTTER_ZEILEN, SATT_ZEILEN, SPIEL_ZEILEN, STREICHEL_ZEILEN, TAUF_ZEILEN, TIERCHEN_ARTEN, WALD_ZEILEN} from '../data/tierchen.js';
 import {TIERCHEN_REAKTIONEN} from '../data/tierchenReaktionen.js';
 import {jahreszeitVon, TIERCHEN_JAHRESZEITEN} from '../data/tierchenJahreszeiten.js';
 import {TIERCHEN_FUNDSTUECKE} from '../data/tierchenFundstuecke.js';
 import {TIERCHEN_PERSOENLICHKEITEN} from '../data/tierchenPersoenlichkeiten.js';
 
-const ASSEL = {art: {id: 'kellerassel', name: 'eine leicht feuchte Kellerassel'}, spitzname: null, zustand: 'zufrieden', gestreichelt: 0, gespielt: 0, begegnungen: 0, adoptiertAm: null, fundstueck: null, liebling: null, gassi: null} as const;
+const ASSEL = {art: {id: 'kellerassel', name: 'eine leicht feuchte Kellerassel'}, spitzname: null, zustand: 'zufrieden', gestreichelt: 0, gespielt: 0, pingpongSiege: 0, begegnungen: 0, adoptiertAm: null, fundstueck: null, liebling: null, gassi: null} as const;
 
 const slash = ({person, zeigen, privat}: {person?: string; zeigen?: boolean; privat?: boolean} = {}) => ({
     user: {id: 'ich'},
@@ -73,7 +73,7 @@ describe('TierchenHandler', () => {
     });
 
     describe('anzeigen', () => {
-        it('zeigt die Karte mit Spitzname, Zuhause, Zustand, Streicheleinheiten und den vier Buttons', async () => {
+        it('zeigt die Karte mit Spitzname, Zuhause, Zustand, Streicheleinheiten und den fünf Buttons', async () => {
             vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, spitzname: 'Brunhilde', zustand: 'hungrig', gestreichelt: 7});
             const interaction = slash({person: 'du'});
 
@@ -82,7 +82,7 @@ describe('TierchenHandler', () => {
             const antwort = erste(interaction.editReply);
             expect(antwort.content).toBe(
                 '**Brunhilde** (eine leicht feuchte Kellerassel)\nZuhause bei: Name-du\nHat Hunger und schmollt ein bisschen.\nBisher 7-mal gestreichelt.');
-            expect(buttonIds(antwort)).toEqual(['tierchen:fuettern:du', 'tierchen:streicheln:du', 'tierchen:spielen:du', 'tierchen:taufen:du']);
+            expect(buttonIds(antwort)).toEqual(['tierchen:fuettern:du', 'tierchen:streicheln:du', 'tierchen:spielen:du', 'tierchen-pingpong:herausfordern:du', 'tierchen:taufen:du']);
             expect(antwort.allowedMentions).toEqual({parse: []});
         });
 
@@ -101,7 +101,7 @@ describe('TierchenHandler', () => {
             await tierchenHandler.handleAnzeigen(interaction);
 
             expect(erste(interaction.deferReply).flags).toBe(MessageFlags.Ephemeral);
-            expect(buttonIds(erste(interaction.editReply))).toEqual(['tierchen:fuettern:ich', 'tierchen:streicheln:ich', 'tierchen:spielen:ich', 'tierchen:taufen:ich']);
+            expect(buttonIds(erste(interaction.editReply))).toEqual(['tierchen:fuettern:ich', 'tierchen:streicheln:ich', 'tierchen:spielen:ich', 'tierchen-pingpong:herausfordern:ich', 'tierchen:taufen:ich']);
         });
 
         it('bietet ohne eigenes Tier nur dir den Button zum Finden an', async () => {
@@ -509,6 +509,21 @@ describe('TierchenHandler', () => {
             expect(new Set(SPIEL_ZEILEN).size).toBe(SPIEL_ZEILEN.length);
             for (const zeile of SPIEL_ZEILEN) expect(zeile).toMatch(/^[A-ZÄÖÜ].*[.!?]$/);
         });
+    });
+
+    it.each([[0, null], [1, 'Hat schon einmal an der Platte gewonnen.'], [4, 'Hat schon 4-mal an der Platte gewonnen.']])(
+        'zeigt %d Ping-Pong-Siege auf der Karte', async (pingpongSiege, zeile) => {
+            vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, pingpongSiege});
+            const interaction = slash();
+
+            await tierchenHandler.handleAnzeigen(interaction);
+
+            const zeilen = erste(interaction.editReply).content.split('\n');
+            expect(zeilen.filter((z: string) => z.includes('Platte'))).toEqual(zeile ? [zeile] : []);
+        });
+
+    it('hält die Hilfe unter Discords 2000 Zeichen', () => {
+        expect(TIERCHEN_HILFE.length).toBeLessThanOrEqual(2000);
     });
 
     describe('Lieblingsspielgefährte', () => {

@@ -74,13 +74,8 @@ bewusst Abgelehntes nach ganz unten (mit Begründung, damit es nicht erneut aufk
   - **Stufenplan:**
     - [x] **Stufe 1 – Tier haben:** zufälliges Tier bekommen, Spitznamen geben, füttern, streicheln, anschauen. Trägt schon für sich.
     - [ ] **Stufe 2 – Training:** wenige Werte (z.B. Kraft, Flinkheit, Sturheit), Tagesdeckel und Sport-Bonus.
-    - [ ] **Stufe 3 – Tierchen-Ping-Pong statt Kämpfe** (entschieden 2026-12-26: „genau die chillige Idee, die wir brauchen“): Die Tierchen treten an der Platte gegeneinander an, geprügelt wird nicht. Ablauf als Vorschlag:
-      - **Herausforderung per Button** nach dem Muster der Ping-Pong-Duelle, die andere Person nimmt an. Dann spielen die Tierchen, mit eigenen Texten statt der Duell-Zeilen.
-      - **Spezialschlag** je Tier mit eigenem Namen (z.B. „Feuchter Händedruck“ für die Kellerassel), nur Text ohne Einfluss auf die Stärke. Bei 300 Arten viel Schreibarbeit, zum Start reichen allgemeine Schläge.
-      - **Erste Version 50/50 und ohne Training**, dann muss Stufe 2 nicht vorher fertig sein. Kommt das Training später, hilft es spürbar, der Underdog behält aber eine echte Chance (Leitplanke oben).
-      - **Keine Punkte für die Ping-Pong-Bestenliste** der Menschen, auch nicht für Serien, Erfolge und Teams. Ob die Tierchen eigene Siege zählen, ist noch offen, im Zweifel ohne Rangliste.
-      - **Danach vertragen sich alle:** Ein Match zählt als gemeinsames Spielen (Begegnung, Lieblingsspielgefährte), für beide gleich viel, auch bei Niederlage.
-      - Wer im Wald sitzt, spielt nicht mit. Die Texte müssen zu jeder Art passen, auch zu Stein und Wolke. Spitznamen sind Freitext (entschärfen). Vorher `docs/features/pingpong.md` und `docs/features/tierchen.md` lesen.
+    - [x] **Stufe 3 – Tierchen-Ping-Pong statt Kämpfe** (1.132.0, 2026-12-26): Herausforderung per Button auf der Karte, bis drei Punkte, 50/50, Siege auf der Karte, getrennt von der Bestenliste der Menschen. Siehe `docs/features/tierchen.md`. Kommt das Training (Stufe 2), hilft es spürbar, der Underdog behält aber eine echte Chance (Leitplanke oben).
+    - [ ] **Eigene Spezialschläge je Art** fürs Tierchen-Ping-Pong (z.B. „Feuchter Händedruck“ für die Kellerassel), nur Text ohne Einfluss auf die Stärke. Bei 300 Arten viel Schreibarbeit, geht auch häppchenweise.
   - **Kleine Ideen für nach dem Release** (2026-12-22, unabhängig von den Stufen, je für sich baubar):
     - [x] **Tierchen-Galerie** (`/tierchen alle`, 2026-12-25): wer welches Tier hat, nur für einen selbst oder mit `zeigen` für alle. Siehe `docs/features/tierchen.md`.
     - [x] **Adoptionstag und Alter** (2026-12-22, noch vor dem Release gebaut, damit der Zeitpunkt von Anfang an gespeichert wird): „Seit N Tagen dabei“ auf der Karte, einmal im Jahr „Heute ist Adoptionstag“. Siehe `docs/features/tierchen.md`.

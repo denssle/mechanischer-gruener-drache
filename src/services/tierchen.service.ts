@@ -34,6 +34,8 @@ const KEYS = {
     // Was das Tier gerade hütet (Fundstück-ID), nur das neueste, und wie viele es insgesamt mitgebracht hat.
     fundstueck: 'TIERCHEN:FUNDSTUECK',
     fundstueckZahl: 'TIERCHEN:FUNDSTUECK_ZAHL',
+    // Gewonnene Matches im Tierchen-Ping-Pong. Niederlagen werden bewusst nicht gezählt.
+    pingpongSiege: 'TIERCHEN:PINGPONG_SIEGE',
     // Marker je Paar, die IDs sortiert: wer von beiden klickt, ist egal.
     gespieltMit: (a: string, b: string) => `TIERCHEN:GESPIELT_MIT:${[a, b].sort().join(':')}`,
     // Liste je Jahr: alles, was mit den Tierchen passiert ist, für einen späteren Jahresrückblick.
@@ -69,6 +71,7 @@ export interface Tierchen {
     zustand: Zustand;
     gestreichelt: number;
     gespielt: number;
+    pingpongSiege: number;
     // Gefüttert plus gestreichelt plus gespielt. Sinkt nie, daran hängt das Kennenlernen der Persönlichkeit.
     begegnungen: number;
     // null nur, wenn der Zeitpunkt fehlt (Absturz zwischen Vergabe und Speichern).
@@ -85,8 +88,9 @@ export interface Tierchen {
 // (nach dem Muster des Ping-Pong-Spielprotokolls, siehe docs/datenhaltung.md).
 export interface TierchenEreignis {
     zeit: number;
-    aktion: 'gefunden' | 'gefuettert' | 'zurueckgelockt' | 'satt' | 'gestreichelt' | 'gespielt' | 'getauft' | 'mitgebracht';
+    aktion: 'gefunden' | 'gefuettert' | 'zurueckgelockt' | 'satt' | 'gestreichelt' | 'gespielt' | 'getauft' | 'mitgebracht' | 'pingpong';
     // Wer geklickt hat und wessen Tier es ist. Beim Spielen spielt das Tier von `von` mit, beim Streicheln können die beiden verschieden sein.
+    // Beim Ping-Pong hat das Tier von `von` gegen das von `tier` gewonnen.
     von: string;
     tier: string;
     // Nur bei "gefunden": welche Art.
@@ -136,7 +140,7 @@ class TierchenService {
         const artId = Object.keys(vergeben).find(id => vergeben[id] === userId);
         if (artId === undefined) return null;
 
-        const [spitzname, gefuettert, gestreichelt, adoptiert, fuetterZahl, spielZahl, spielgefaehrten, fundstueck] = await Promise.all([
+        const [spitzname, gefuettert, gestreichelt, adoptiert, fuetterZahl, spielZahl, spielgefaehrten, fundstueck, pingpongSiege] = await Promise.all([
             redisService.getHashField(KEYS.spitzname, userId),
             redisService.getHashField(KEYS.gefuettert, userId),
             redisService.getHashField(KEYS.gestreichelt, userId),
@@ -145,6 +149,7 @@ class TierchenService {
             redisService.getHashField(KEYS.spielZahl, userId),
             redisService.getHashAll(KEYS.spielgefaehrten(userId)),
             redisService.getHashField(KEYS.fundstueck, userId),
+            redisService.getHashField(KEYS.pingpongSiege, userId),
         ]);
         const lieblingId = waehleLiebling(spielgefaehrten);
         const adoptiertAm = adoptiert === null ? null : Number(adoptiert);
@@ -156,6 +161,7 @@ class TierchenService {
             zustand: gefuettert === null ? 'zufrieden' : berechneZustand(Number(gefuettert), Date.now()),
             gestreichelt: Number(gestreichelt ?? 0),
             gespielt: Number(spielZahl ?? 0),
+            pingpongSiege: Number(pingpongSiege ?? 0),
             begegnungen: Number(gestreichelt ?? 0) + Number(fuetterZahl ?? 0) + Number(spielZahl ?? 0),
             adoptiertAm,
             fundstueck: findeFundstueck(fundstueck),
@@ -196,7 +202,7 @@ class TierchenService {
                 // Zählt nicht als Füttern, das Tier kommt nur satt an.
                 await redisService.setHashField(KEYS.gefuettert, userId, String(jetzt));
                 await this.protokolliere({zeit: jetzt, aktion: 'gefunden', von: userId, tier: userId, art: art.id});
-                return {status: 'gefunden', tierchen: {art, spitzname: null, zustand: 'satt', gestreichelt: 0, gespielt: 0, begegnungen: 0, adoptiertAm: jetzt, fundstueck: null, liebling: null, gassi: null}};
+                return {status: 'gefunden', tierchen: {art, spitzname: null, zustand: 'satt', gestreichelt: 0, gespielt: 0, pingpongSiege: 0, begegnungen: 0, adoptiertAm: jetzt, fundstueck: null, liebling: null, gassi: null}};
             }
             // Jemand anders war in diesem Moment schneller: mit den übrigen weiter.
             frei = frei.filter(andere => andere.id !== art.id);
@@ -273,6 +279,14 @@ class TierchenService {
         }
         await this.protokolliere({zeit: Date.now(), aktion: 'gespielt', von: gastId, tier: besitzerId});
         return true;
+    }
+
+    // Ein Match im Tierchen-Ping-Pong. Jeder Sieg zählt (beide mussten zustimmen), als gemeinsames Spielen
+    // zählt es für beide gleich, mit derselben Stundenpause wie der Button "Spielen".
+    async spielePingPong(siegerId: string, verliererId: string): Promise<void> {
+        await redisService.incrementHashField(KEYS.pingpongSiege, siegerId);
+        await this.protokolliere({zeit: Date.now(), aktion: 'pingpong', von: siegerId, tier: verliererId});
+        await this.spiele(verliererId, siegerId);
     }
 
     // Das Protokoll ist Beiwerk: scheitert es, soll der Klick trotzdem klappen.

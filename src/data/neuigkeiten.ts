@@ -11,6 +11,10 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
     {
+        version: '1.132.0',
+        punkte: ['Eure Tierchen können jetzt Ping-Pong gegeneinander spielen: Ruf mit `/tierchen anzeigen` und `person` die Karte von jemand anderem auf und klick auf **Ping-Pong**. Für eure eigene Bestenliste zählt das nicht, für die Ehre schon.'],
+    },
+    {
         version: '1.131.0',
         punkte: ['Eure Tierchen bringen euch nach dem Füttern manchmal etwas mit. Was sie gerade hüten, steht auf der Karte bei `/tierchen anzeigen`. Fragt lieber nicht, wo sie es herhaben.'],
     },
