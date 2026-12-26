@@ -1,17 +1,17 @@
-import {ActionRowBuilder, ButtonBuilder, ButtonInteraction, ButtonStyle} from 'discord.js';
+import {ActionRowBuilder, ButtonBuilder, ButtonInteraction, ButtonStyle, InteractionEditReplyOptions, MessageEditOptions} from 'discord.js';
 import tierchenService, {Tierchen} from '../services/tierchen.service.js';
 import tierchenPingPongService, {spieleMatch} from '../services/tierchenPingPong.service.js';
 import {holeAnzeigenamen} from '../services/anzeigename.service.js';
 import {beschreibeFehler, istDiscordAussetzer, warneUndWeiter} from '../services/fehler.service.js';
 import {waehleZufaellig} from '../services/zufall.service.js';
 import {PINGPONG_ABLEHNUNGEN, PINGPONG_ENDE_ZEILEN} from '../data/tierchenPingPong.js';
-import {findenAngebot, nurFuerDich, OHNE_PING, PINGPONG_PREFIX, pingPongId, tierName} from './tierchen.handler.js';
+import {findenAngebot, nurFuerDich, OHNE_PING, PINGPONG_PREFIX, pingPongId, rundlaufId, tierName} from './tierchen.handler.js';
 
 // Zwei Tierchen an der Platte (seit 1.132.0, siehe docs/features/tierchen.md). Hat mit dem Ping-Pong der
 // Menschen bewusst nichts zu tun: keine Punkte, keine Serien, keine Erfolge, keine Teams.
 
-const gross = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-const mitArt = (tierchen: Tierchen, mensch: string) => `${tierName(tierchen, mensch)} (${tierchen.art.name})`;
+export const gross = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export const mitArt = (tierchen: Tierchen, mensch: string) => `${tierName(tierchen, mensch)} (${tierchen.art.name})`;
 
 function baueAntwortButtons(vonId: string, anId: string): ActionRowBuilder<ButtonBuilder> {
     return new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -32,20 +32,24 @@ export function matchBericht(tiere: [Tierchen, Tierchen], menschen: [string, str
     ].join('\n');
 }
 
-// Schreibt die Antwort über die Herausforderung, danach sind die Buttons weg. Bei einem Aussetzer ist offen,
-// ob sie ankam, deshalb derselbe Inhalt nochmal direkt über die Nachricht (wie schreibeBearbeitung im
-// Ping-Pong der Menschen). Scheitert auch das, wird die Nachricht wieder freigegeben: der nächste Klick
-// darf es neu versuchen, statt "schon entschieden" zu lesen.
-async function beantworte(interaction: ButtonInteraction, content: string): Promise<void> {
-    const inhalt = {content, components: [], allowedMentions: OHNE_PING};
+// Bearbeitet die angeklickte Nachricht (nach deferUpdate). Bei einem Aussetzer ist offen, ob es ankam,
+// deshalb derselbe Inhalt nochmal direkt über die Nachricht (wie schreibeBearbeitung im Ping-Pong der
+// Menschen). Auch für den Rundlauf der Tierchen. Geht nicht bei ephemeren Nachrichten.
+export async function schreibeInNachricht(interaction: ButtonInteraction, inhalt: InteractionEditReplyOptions & MessageEditOptions): Promise<void> {
     try {
-        try {
-            await interaction.editReply(inhalt);
-        } catch (error) {
-            if (!istDiscordAussetzer(error)) throw error;
-            console.warn(`Tierchen-Ping-Pong: Antwort gescheitert, bearbeite die Nachricht direkt: ${beschreibeFehler(error)}`);
-            await interaction.message.edit(inhalt);
-        }
+        await interaction.editReply(inhalt);
+    } catch (error) {
+        if (!istDiscordAussetzer(error)) throw error;
+        console.warn(`Tierchen-Ping-Pong: Antwort gescheitert, bearbeite die Nachricht direkt: ${beschreibeFehler(error)}`);
+        await interaction.message.edit(inhalt);
+    }
+}
+
+// Schreibt die Antwort über die Herausforderung, danach sind die Buttons weg. Scheitert das, wird die
+// Nachricht wieder freigegeben: der nächste Klick darf es neu versuchen, statt "schon entschieden" zu lesen.
+async function beantworte(interaction: ButtonInteraction, content: string): Promise<void> {
+    try {
+        await schreibeInNachricht(interaction, {content, components: [], allowedMentions: OHNE_PING});
     } catch (error) {
         await tierchenPingPongService.gibFrei(interaction.message.id).catch(warneUndWeiter('Tierchen-Ping-Pong: Nachricht nicht freigegeben'));
         throw error;
@@ -70,8 +74,12 @@ class TierchenPingPongHandler {
     private async herausfordern(interaction: ButtonInteraction, gegnerId: string) {
         const vonId = interaction.user.id;
         if (gegnerId === vonId) {
-            return interaction.reply(nurFuerDich(
-                'Gegen sich selbst spielt es sich schlecht. Such dir mit `/tierchen anzeigen` und `person` ein anderes Tierchen aus und klick dort auf **Ping-Pong**.'));
+            return interaction.reply({
+                ...nurFuerDich('Gegen sich selbst spielt es sich schlecht. Für ein Duell such dir mit `/tierchen anzeigen` und `person` ein anderes Tierchen aus und klick dort auf **Ping-Pong**. '
+                    + 'Oder du eröffnest einen Rundlauf für alle hier im Kanal.'),
+                components: [new ActionRowBuilder<ButtonBuilder>().addComponents(
+                    new ButtonBuilder().setCustomId(rundlaufId('eroeffnen')).setLabel('Rundlauf eröffnen').setStyle(ButtonStyle.Primary))],
+            });
         }
         await interaction.deferUpdate();
         const [meins, gegner] = await Promise.all([tierchenService.getTierchen(vonId), tierchenService.getTierchen(gegnerId)]);

@@ -77,9 +77,10 @@ describe('TierchenPingPongHandler', () => {
                 .toEqual(['tierchen-pingpong:annehmen:ich:du', 'tierchen-pingpong:ablehnen:ich:du']);
         });
 
-        it('erklärt auf der eigenen Karte nur, wie es geht', async () => {
+        it('erklärt auf der eigenen Karte, wie es geht, und bietet einen Rundlauf an', async () => {
             const interaction = await fordere('ich');
             expect(erste(interaction.reply).flags).toBe(MessageFlags.Ephemeral);
+            expect(erste(interaction.reply).components[0].toJSON().components[0].custom_id).toBe('tierchen-rundlauf:eroeffnen:');
             expect(interaction.followUp).not.toHaveBeenCalled();
         });
 

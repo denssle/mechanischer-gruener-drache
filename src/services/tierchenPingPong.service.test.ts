@@ -4,7 +4,7 @@ vi.mock('./redis.service.js', () => ({default: {setIfAbsent: vi.fn(), delete: vi
 
 import redisService from './redis.service.js';
 import tierchenPingPongService, {GEWINNPUNKTE, HERAUSFORDERUNG_PAUSE_SEKUNDEN, PERSON_PAUSE_SEKUNDEN, spieleMatch} from './tierchenPingPong.service.js';
-import {PINGPONG_ABLEHNUNGEN, PINGPONG_ENDE_ZEILEN, TIERCHEN_SCHLAEGE} from '../data/tierchenPingPong.js';
+import {PINGPONG_ABLEHNUNGEN, PINGPONG_ENDE_ZEILEN, RUNDLAUF_ABSAGEN, RUNDLAUF_RAUS_ZEILEN, TIERCHEN_SCHLAEGE} from '../data/tierchenPingPong.js';
 
 describe('tierchenPingPong.service', () => {
     // Die Marker, die gerade gesetzt sind.
@@ -79,7 +79,7 @@ describe('tierchenPingPong.service', () => {
     it('hat nur eindeutige, ganze Sätze ohne Pronomen fürs Tier und genug Schläge für ein Match', () => {
         expect(new Set(TIERCHEN_SCHLAEGE.map(s => s.name)).size).toBe(TIERCHEN_SCHLAEGE.length);
         expect(TIERCHEN_SCHLAEGE.length).toBeGreaterThanOrEqual(2 * GEWINNPUNKTE - 1);
-        for (const zeile of [...TIERCHEN_SCHLAEGE.map(s => s.text), ...PINGPONG_ENDE_ZEILEN, ...PINGPONG_ABLEHNUNGEN]) {
+        for (const zeile of [...TIERCHEN_SCHLAEGE.map(s => s.text), ...PINGPONG_ENDE_ZEILEN, ...PINGPONG_ABLEHNUNGEN, ...RUNDLAUF_RAUS_ZEILEN, ...RUNDLAUF_ABSAGEN]) {
             expect(zeile).toMatch(/^[A-ZÄÖÜ].*[.!?]$/);
             expect(zeile).not.toMatch(/\b(Pfoten?|Fell|Schwanz|Ohren|seine[mnrs]?|ihre[mnrs]?)\b/);
         }

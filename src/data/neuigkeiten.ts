@@ -11,6 +11,10 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
     {
+        version: '1.133.0',
+        punkte: ['Eure Tierchen können jetzt auch Rundlauf spielen: Klick bei `/tierchen anzeigen` auf deiner eigenen Karte auf **Ping-Pong** und eröffne eine Runde. Ab drei Tierchen geht es rund um die Platte.'],
+    },
+    {
         version: '1.132.0',
         punkte: ['Eure Tierchen können jetzt Ping-Pong gegeneinander spielen: Ruf mit `/tierchen anzeigen` und `person` die Karte von jemand anderem auf und klick auf **Ping-Pong**. Für eure eigene Bestenliste zählt das nicht, für die Ehre schon.'],
     },

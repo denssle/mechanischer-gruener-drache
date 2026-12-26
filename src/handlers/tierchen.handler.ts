@@ -40,6 +40,7 @@ export const CHANCE_JAHRESZEIT = 0.15;
 export const BUTTON_PREFIX = 'tierchen:';
 // Gehört tierchenPingPong.handler, steht hier wegen des Buttons auf der Karte (sonst Importzyklus).
 export const PINGPONG_PREFIX = 'tierchen-pingpong:';
+export const RUNDLAUF_PREFIX = 'tierchen-rundlauf:';
 export const MODAL_PREFIX = 'tierchen-taufen:';
 const FELD_SPITZNAME = 'spitzname';
 
@@ -59,6 +60,7 @@ export const TIERCHEN_HILFE =
     `- **Streicheln** geht bei allen. Pro Person und Tierchen zählt höchstens ein Streicheln pro Stunde, gefreut wird sich trotzdem jedes Mal\n` +
     `- **Spielen** auf der Karte von jemand anderem: dein Tierchen spielt mit diesem hier. Gezählt wird höchstens einmal pro Stunde und Paar\n` +
     `- **Ping-Pong** auf der Karte von jemand anderem: dein Tierchen fordert dieses hier heraus. Wer zuerst drei Punkte hat, gewinnt, mit eurer Bestenliste hat das nichts zu tun\n` +
+    `- **Ping-Pong** auf deiner eigenen Karte: eröffnet einen **Rundlauf** für alle, 3 bis 8 Tierchen rennen um die Platte\n` +
     `Nach dem Füttern bringt es dir manchmal ein **Fundstück** mit. Das neueste hütet es, bis es etwas Besseres findet.\n` +
     `Zum **Gassi gehen** kommt es bei deinem Sport mit: Jeder Tag mit einem Eintrag über \`/sport eintragen\` oder im Sport-Kanal ist eine Runde, egal ob Kilometer oder Minuten.\n` +
     `Jedes Tierchen hat eine eigene Persönlichkeit. Welche, zeigt sich, wenn ihr euch eine Weile kennt.\n` +
@@ -125,6 +127,10 @@ export function buttonId(aktion: Aktion, besitzerId: string): string {
 
 export function pingPongId(aktion: 'herausfordern' | 'annehmen' | 'ablehnen', ...userIds: string[]): string {
     return `${PINGPONG_PREFIX}${[aktion, ...userIds].join(':')}`;
+}
+
+export function rundlaufId(aktion: 'eroeffnen' | 'beitreten' | 'verlassen' | 'starten' | 'absagen', lobbyId = ''): string {
+    return `${RUNDLAUF_PREFIX}${aktion}:${lobbyId}`;
 }
 
 function baueButtons(besitzerId: string): ActionRowBuilder<ButtonBuilder> {

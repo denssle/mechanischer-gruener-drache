@@ -97,16 +97,17 @@ steht in [Betrieb](betrieb.md); es enthält dieselben Daten und landet in `~/bac
 | `TIERCHEN:GESTREICHELTE:<userId>` (Set) | wessen Tierchen die Person schon gestreichelt hat (User-IDs, das eigene inklusive) | dauerhaft, ab 1.124.0 | spätere Erfolge („50 fremde Tiere“) |
 | `TIERCHEN:SPIEL_ZAHL` (Hash userId→Zahl) | wie oft das Tierchen mit anderen gespielt hat | dauerhaft, ab 1.129.0 | `/tierchen anzeigen`, Kennenlernen der Persönlichkeit |
 | `TIERCHEN:SPIELGEFAEHRTEN:<userId>` (Hash userId→Zahl) | mit wessen Tierchen das eigene wie oft gespielt hat | dauerhaft, ab 1.129.0 | Lieblingsspielgefährte auf der Karte, spätere Freundschaften und Erfolge |
-| `TIERCHEN:PINGPONG_SIEGE` (Hash userId→Zahl) | wie oft das Tierchen im Tierchen-Ping-Pong gewonnen hat | dauerhaft, ab 1.132.0 | `/tierchen anzeigen` |
+| `TIERCHEN:PINGPONG_SIEGE` (Hash userId→Zahl) | wie oft das Tierchen im Tierchen-Ping-Pong gewonnen hat (Duell und Rundlauf) | dauerhaft, ab 1.132.0 | `/tierchen anzeigen` |
 | `TIERCHEN:FUNDSTUECK` (Hash userId→Fundstück-ID) | was das Tierchen gerade hütet, nur das neueste | bis zum nächsten Fundstück, ab 1.131.0 | `/tierchen anzeigen` |
 | `TIERCHEN:FUNDSTUECK_ZAHL` (Hash userId→Zahl) | wie viele Fundstücke es insgesamt mitgebracht hat | dauerhaft, ab 1.131.0 | spätere Erfolge |
-| `TIERCHEN:PROTOKOLL:<jahr>` (Liste) | je Ereignis Zeitpunkt, Aktion (gefunden, gefüttert, zurückgelockt, satt, gestreichelt, gespielt, getauft, mitgebracht, Ping-Pong mit Sieger und Verlierer), wer geklickt hat, wessen Tier, beim Finden die Art, beim Mitbringen das Fundstück – **keine** Namen, **keine** Spitznamen | dauerhaft (je Jahr eigener Key), ab 1.124.0 | späterer Jahresrückblick |
+| `TIERCHEN:PROTOKOLL:<jahr>` (Liste) | je Ereignis Zeitpunkt, Aktion (gefunden, gefüttert, zurückgelockt, satt, gestreichelt, gespielt, getauft, mitgebracht, Ping-Pong mit Sieger und Verlierer, Rundlauf mit allen Beteiligten), wer geklickt hat, wessen Tier, beim Finden die Art, beim Mitbringen das Fundstück – **keine** Namen, **keine** Spitznamen | dauerhaft (je Jahr eigener Key), ab 1.124.0 | späterer Jahresrückblick |
 | `TIERCHEN:ADOPTIERT` (Hash userId→Zeitpunkt) | wann das Tierchen zugelaufen ist | dauerhaft, wird nie überschrieben | Alter und Adoptionstag auf der Karte |
 | `TIERCHEN:SUCHE:<userId>` | Marker, dass die Person gerade ein Tierchen sucht | 10 Sekunden (TTL) | Schutz gegen doppelte Vergabe |
 | `TIERCHEN:SATT_GEMERKT:<userId>` | Marker, dass ein satter Fütterversuch schon im Protokoll steht | 1 Stunde (TTL) | Protokoll nicht per Dauerklick aufblähen |
 | `TIERCHEN:GESTREICHELT_VON:<besitzerId>:<userId>` | Marker, dass diese Person dieses Tierchen gerade gestreichelt hat | 1 Stunde (TTL) | Streichelzahl nicht per Dauerklick hochtreiben |
 | `TIERCHEN:HERAUSGEFORDERT:<vonId>:<anId>` | Marker, dass diese Person jene gerade zum Tierchen-Ping-Pong herausgefordert hat | 10 Minuten (TTL), nach einem Match für beide Richtungen sofort weg | Ping-Bremse |
-| `TIERCHEN:PINGPONG_PAUSE:<userId>` | Marker, dass diese Person gerade irgendwen zum Tierchen-Ping-Pong herausgefordert hat | 30 Sekunden (TTL) | Ping-Bremse, damit niemand den halben Server der Reihe nach anpingt |
+| `TIERCHEN:PINGPONG_PAUSE:<userId>` | Marker, dass diese Person gerade irgendwen zum Tierchen-Ping-Pong herausgefordert oder einen Tierchen-Rundlauf eröffnet hat | 30 Sekunden (TTL) | Ping-Bremse, damit niemand den halben Server der Reihe nach anpingt |
+| `TIERCHEN:RUNDLAUF:<id>` | offene Runde: wer sie eröffnet hat und wer mitspielt (User-IDs) | bis zum Spielen oder Absagen, höchstens 7 Tage (TTL) | Tierchen-Rundlauf |
 | `TIERCHEN:PINGPONG_LOCK:<messageId>` | Marker, dass diese Herausforderung schon beantwortet ist | 60 Sekunden (TTL) | Schutz gegen doppelt gespielte Matches |
 | `TIERCHEN:GESPIELT_MIT:<userId>:<userId>` | Marker, dass diese beiden Tierchen gerade miteinander gespielt haben (IDs sortiert) | 1 Stunde (TTL) | Spielzahl nicht per Dauerklick hochtreiben |
 
