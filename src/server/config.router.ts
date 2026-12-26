@@ -27,6 +27,8 @@ import {
     verifySession
 } from './config.session.js';
 import {SportMilestone} from '../types/sport.js';
+import {istButtonEmoji, TEAM_START, TEAMS, TeamId} from '../services/team.service.js';
+import {formatMonat} from '../handlers/pingPongSeason.handler.js';
 import {
     addiereLegacyKilometer,
     anzahlBashZitate,
@@ -50,6 +52,9 @@ import {
     holeStilleBlahajKanaele,
     holeStillbareKanaele,
     holeTextKanaele,
+    ladeTeamEmojiFelder,
+    speichereTeamEmoji,
+    TeamEmojiFeld,
     istGueltigerTextKanal,
     istGueltigeRolle,
     istStillbarerKanal,
@@ -124,6 +129,8 @@ export function renderPage(bodyHtml: string): string {
         form.setting button { padding: 0.3rem 0.8rem; }
         form.setting input { padding: 0.3rem; }
         form.rolle-abstand { margin-top: 0.9rem; }
+        /* Team-Emojis: vier Felder in einem Formular, jedes in seiner eigenen Zeile wie die Rollen darüber. */
+        form.setting .team-emoji { display: flex; align-items: center; gap: 0.75rem; flex: 0 0 100%; }
         fieldset.bereich { border: 1px solid rgba(128,128,128,0.4); border-radius: 0.6rem; padding: 0.4rem 1.25rem 1rem; margin: 1.1rem 0; }
         fieldset.bereich legend { font-weight: 600; font-size: 1.05rem; padding: 0 0.4rem; }
         form.event-form { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin: 0.4rem 0; }
@@ -261,6 +268,41 @@ export function renderPingPongKanalHinweis(): string {
         Mitternacht das Türchen des Tages. Ohne Kanal gelten Aufgaben und Regeln trotzdem, nur sagt es
         niemand an. Am 12. Dezember kommt hier außerdem die Ankündigung des Jahresrückblicks
         (<code>/pingpong rueckblick</code>).</p>`;
+}
+
+// Teams: was die vier Rollen bedeuten und wie man startet. Ohne den Hinweis wüsste niemand, dass die
+// Rollen erst mit /teamwahl unter die Leute kommen.
+export function renderTeamHinweis(): string {
+    return `<p class="feld-hinweis">Vier feste Teams für Ping-Pong: wer Punkte bekommt, bekommt sie auch für
+        sein Team, am Monatsende kommt das beste Team in die Ruhmeshalle. Gezählt wird ab
+        ${escapeHtml(formatMonat(TEAM_START))}. Jedes Team braucht eine eigene Rolle, die ich vergeben kann
+        (Recht „Rollen verwalten“, meine Rolle über den vier Team-Rollen). Danach postet
+        <code>/teamwahl</code> die Buttons zum Beitreten; <code>/diagnose</code> prüft alles.</p>`;
+}
+
+// Die vier Team-Emojis in einem Formular. Freitext wie beim Morgengruß (geprüft wird serverseitig in
+// deuteEmojiEingabe), leer = Vorgabe, die als Platzhalter im Feld steht.
+export function renderTeamEmojis(felder: TeamEmojiFeld[], csrfToken: string): string {
+    const zeilen = felder.map(feld => {
+        const id = `team-emoji-${feld.id}`;
+        const warnung = feld.status === 'warnung'
+            ? ' <span class="status-warnung">gelöscht, es gilt die Vorgabe</span>'
+            : '';
+        return `<div class="team-emoji">
+            <label for="${escapeHtml(id)}">Emoji Team ${escapeHtml(feld.name)}</label>
+            <input type="text" id="${escapeHtml(id)}" name="emoji-${escapeHtml(feld.id)}"
+                   value="${escapeHtml(feld.eingabeWert)}" placeholder="${escapeHtml(feld.vorgabe)}"
+                   size="10" maxlength="64" autocomplete="off">${warnung}
+        </div>`;
+    }).join('\n');
+    return `<form class="setting rolle-abstand" method="post" action="/config/team-emojis">
+        <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
+        ${zeilen}
+        <button type="submit">Emojis speichern</button>
+    </form>
+    <p class="feld-hinweis">Ein beliebiges Emoji oder ein Server-Emoji als <code>:name:</code>. Leer lassen
+    heißt: die Vorgabe im Feld gilt. Die Emojis stehen auf den Buttons, in der Bestenliste und in der
+    Ruhmeshalle.</p>`;
 }
 
 // Blåhaj: Liste der stillen Kanäle (je ein Entfernen-Button) plus ein Dropdown zum Hinzufügen.
@@ -763,6 +805,7 @@ export interface ConfigSeiteDaten {
     // Breiter als `kanaele`: auch Foren, Sprach- und Stage-Kanäle (siehe holeStillbareKanaele).
     stillbareKanaele: KanalOption[];
     rollenDm?: RollenDmStand;
+    teamEmojis: TeamEmojiFeld[];
     csrfToken: string;
     meldung?: Meldung;
 }
@@ -827,6 +870,9 @@ export function renderConfigSeite(daten: ConfigSeiteDaten): string {
         renderBereich('pingpong', 'Ping-Pong',
             rolle('pingpong-champion') + renderPingPongHinweis() + kanal('pingpong-kanal') + renderPingPongKanalHinweis(),
             meldungFuer('pingpong')) +
+        renderBereich('teams', 'Teams',
+            renderTeamHinweis() + TEAMS.map(team => rolle(`team-${team.id}`)).join('') + renderTeamEmojis(daten.teamEmojis, csrf),
+            meldungFuer('teams')) +
         renderBereich('blahaj', 'Blåhaj',
             renderBlahajStilleKanaele(daten.stilleBlahajKanaele, daten.stillbareKanaele, csrf) + renderBlahajHinweis(),
             meldungFuer('blahaj')) +
@@ -968,6 +1014,11 @@ const MELDUNGEN: Record<string, {bereich: string; text: string}> = {
     'altkilometer-setzen': {bereich: 'sport', text: 'Bestandskilometer gesetzt.'},
     'meilenstein-entfernen': {bereich: 'sport', text: 'Meilenstein entfernt.'},
     'blahaj-hinzufuegen': {bereich: 'blahaj', text: 'Kanal ist jetzt still, der Blåhaj rechnet dort nur noch mit.'},
+    ...Object.fromEntries(TEAMS.flatMap(team => [
+        [`team-${team.id}`, {bereich: 'teams', text: `Rolle für Team ${team.name} gespeichert.`}],
+        [`team-${team.id}-entfernt`, {bereich: 'teams', text: `Rolle für Team ${team.name} entfernt.`}],
+    ])),
+    'team-emojis': {bereich: 'teams', text: 'Team-Emojis gespeichert.'},
     'blahaj-entfernen': {bereich: 'blahaj', text: 'Kanal ist nicht mehr still, der Blåhaj antwortet dort wieder.'},
 };
 
@@ -1020,7 +1071,7 @@ export async function handleConfigPage(req: Request, res: Response): Promise<voi
         const userId = res.locals.configUserId as string;
         // Parallel: die Abfragen hängen nicht voneinander ab, und jede ist mindestens ein
         // Redis-Roundtrip (ladeKanalFelder zusätzlich vier channels.fetch).
-        const [kanalFelder, rollenFelder, events, mitglieder, legacyKilometer, meilensteine, anzahlZitate, stilleBlahajKanaele, rollenDm] = await Promise.all([
+        const [kanalFelder, rollenFelder, events, mitglieder, legacyKilometer, meilensteine, anzahlZitate, stilleBlahajKanaele, rollenDm, teamEmojis] = await Promise.all([
             ladeKanalFelder(),
             ladeRollenFelder(),
             holeEvents(),
@@ -1030,6 +1081,7 @@ export async function handleConfigPage(req: Request, res: Response): Promise<voi
             anzahlBashZitate(),
             holeStilleBlahajKanaele(),
             rollenDmHandler.holeStand(),
+            ladeTeamEmojiFelder(),
         ]);
         const html = renderConfigSeite({
             kanalFelder,
@@ -1045,6 +1097,7 @@ export async function handleConfigPage(req: Request, res: Response): Promise<voi
             stilleBlahajKanaele,
             stillbareKanaele: holeStillbareKanaele(),
             rollenDm,
+            teamEmojis,
             csrfToken: createCsrfToken(userId),
             meldung: leseMeldung(req),
         });
@@ -1123,6 +1176,45 @@ export async function handleRolleSpeichern(req: Request, res: Response): Promise
 
     await speichereRolle(feld, rolleId);
     zurueckZumBereich(res, feld);
+}
+
+// Speichert die vier Team-Emojis auf einmal. Erst alle prüfen, dann speichern: ein unbrauchbares Emoji
+// lehnt das ganze Formular ab, statt drei von vier zu übernehmen. Leer = Vorgabe.
+export async function handleTeamEmojisSpeichern(req: Request, res: Response): Promise<void> {
+    const userId = res.locals.configUserId as string;
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const token = typeof body._csrf === 'string' ? body._csrf : undefined;
+
+    if (!verifyCsrfToken(userId, token)) {
+        res.status(403).type('html').send(renderPage(forbiddenBody('Ungültiges oder fehlendes CSRF-Token.')));
+        return;
+    }
+
+    const werte: [TeamId, string | null][] = [];
+    for (const team of TEAMS) {
+        const eingabe = body[`emoji-${team.id}`];
+        const text = typeof eingabe === 'string' ? eingabe.trim() : '';
+        if (text === '') {
+            werte.push([team.id, null]);
+            continue;
+        }
+        // Strenger als beim Morgengruß: auf einem Button lehnt Discord alles außer genau einem Emoji ab,
+        // und dann scheitert die ganze /teamwahl-Nachricht (Review 2026-12-26).
+        const wert = deuteEmojiEingabe(text);
+        if (wert === null || !istButtonEmoji(wert)) {
+            res.status(400).type('html').send(renderPage(eingabeFehlerBody(
+                `Für Team ${escapeHtml(team.name)} ist das kein Emoji, das ich setzen kann. Erlaubt sind ein `
+                + 'einzelnes Emoji (z. B. 🔥) oder ein Server-Emoji als <code>:name:</code>, leer heißt Vorgabe.'
+            )));
+            return;
+        }
+        werte.push([team.id, wert]);
+    }
+
+    for (const [team, wert] of werte) {
+        await speichereTeamEmoji(team, wert);
+    }
+    zurueckZumBereich(res, 'team-emojis');
 }
 
 // Fügt ein Event hinzu oder entfernt eines. Zwei Aktionen über name="aktion" (hinzufuegen/entfernen).
@@ -1556,6 +1648,7 @@ postRoute('/config/morgengruss', handleMorgengrussLernen, 'Fehler beim Morgengru
 postRoute('/config/morgengruss-emoji', handleMorgengrussEmojiSpeichern, 'Fehler beim Speichern des Morgengruß-Emojis');
 postRoute('/config/bash', handleBashSpeichern, 'Fehler beim Speichern des Zitats');
 postRoute('/config/blahaj', handleBlahajSpeichern, 'Fehler beim Speichern der stillen Blåhaj-Kanäle');
+postRoute('/config/team-emojis', handleTeamEmojisSpeichern, 'Fehler beim Speichern der Team-Emojis');
 
 configRouter.get('/config/login', handleLogin);
 configRouter.get('/config/callback',

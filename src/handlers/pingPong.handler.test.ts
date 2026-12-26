@@ -1,4 +1,4 @@
-import {describe, it, expect, vi, beforeEach} from 'vitest';
+import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
 import {DiscordAPIError, HTTPError, MessageFlags, RESTJSONErrorCodes} from 'discord.js';
 
 const discordCode = (code: number) => new DiscordAPIError({code, message: `Code ${code}`}, code, 400, 'POST', 'x', {});
@@ -95,6 +95,18 @@ vi.mock("../services/pingPongSpiele.service.js", () => ({
 }));
 // Server-Emojis (Erfolge 67/69) ziehen client mit; hier gibt es keine.
 vi.mock("../services/serverEmoji.service.js", () => ({serverEmoji: () => null}));
+// Die Teams haben eigene Tests (team.service.test.ts). Hier zählt, was Ping-Pong an sie abgibt und
+// aus ihnen anzeigt. `laeuft` steht für teamwertungLaeuft, standardmäßig aus (wie vor TEAM_START).
+const teamMock = vi.hoisted(() => ({
+    schreibeGut: vi.fn(async (..._args: unknown[]) => undefined),
+    holeTeams: vi.fn(async (): Promise<unknown[]> => []),
+    holeStand: vi.fn(async (): Promise<unknown[]> => []),
+    laeuft: {wert: false},
+}));
+vi.mock("../services/team.service.js", () => ({
+    default: {schreibeGut: teamMock.schreibeGut, holeTeams: teamMock.holeTeams, holeStand: teamMock.holeStand},
+    teamwertungLaeuft: () => teamMock.laeuft.wert,
+}));
 
 import redisService from "../services/redis.service.js";
 import lobbyService from "../services/lobby.service.js";
@@ -1019,6 +1031,121 @@ describe('PingPongHandler', () => {
         });
     });
 
+    describe('Teams', () => {
+        const teams = [
+            {id: 'feuer', name: 'Feuer', emoji: '🔥', rolleId: 'r-feuer'},
+            {id: 'wasser', name: 'Wasser', emoji: '💧', rolleId: 'r-wasser'},
+            {id: 'luft', name: 'Luft', emoji: '💨', rolleId: 'r-luft'},
+            {id: 'erde', name: 'Erde', emoji: '🌍', rolleId: null},
+        ];
+        const stand = [
+            {team: 'wasser', punkte: 12}, {team: 'feuer', punkte: 9}, {team: 'erde', punkte: 3}, {team: 'luft', punkte: 0},
+        ];
+
+        beforeEach(() => {
+            teamMock.laeuft.wert = true;
+        });
+        afterEach(() => {
+            teamMock.laeuft.wert = false;
+        });
+
+        it('schreibt dem Team die gewonnenen Punkte gut', async () => {
+            expect(await pingPongHandler.updateScore('u1', 5, 3)).toBe(5);
+
+            expect(teamMock.schreibeGut).toHaveBeenCalledWith('u1', 2, expect.stringMatching(/^\d{4}-\d{2}$/));
+        });
+
+        // Verlorene Punkte ziehen dem Team nichts ab, und wer bei 0 verliert, hat nichts bekommen.
+        it('schreibt bei Verlust oder Stillstand nichts gut', async () => {
+            await pingPongHandler.updateScore('u1', 2, 3);
+            await pingPongHandler.updateScore('u1', 0, 0);
+
+            expect(teamMock.schreibeGut).not.toHaveBeenCalled();
+        });
+
+        it('bucht die Punkte auch, wenn die Team-Gutschrift scheitert', async () => {
+            teamMock.schreibeGut.mockRejectedValueOnce(new Error('Redis weg'));
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+            expect(await pingPongHandler.updateScore('u1', 4, 3)).toBe(4);
+
+            expect(redisService.setSortedSet).toHaveBeenCalledWith('PING_PONG', 'u1', 4);
+            expect(warn).toHaveBeenCalledWith(expect.stringContaining('Teampunkte für u1 nicht gutgeschrieben'));
+            warn.mockRestore();
+        });
+
+        // Auch die Sterne des Adventskalenders sind gewonnene Punkte.
+        it('schreibt auch Punkte ohne Spiel dem Team gut', async () => {
+            vi.mocked(redisService.get).mockResolvedValueOnce('12');
+
+            await pingPongHandler.schreibeGut('u1', 5);
+
+            expect(teamMock.schreibeGut).toHaveBeenCalledWith('u1', 5, expect.any(String));
+        });
+
+        it('baut die Team-Zeile absteigend, Teams ohne Rolle fehlen', async () => {
+            teamMock.holeTeams.mockResolvedValueOnce(teams);
+            teamMock.holeStand.mockResolvedValueOnce(stand);
+
+            expect(await pingPongHandler.baueTeamZeile()).toBe('Teams: 💧 Wasser 12 · 🔥 Feuer 9 · 💨 Luft 0');
+        });
+
+        it('zeigt keine Team-Zeile vor dem Start der Teamwertung', async () => {
+            teamMock.laeuft.wert = false;
+
+            expect(await pingPongHandler.baueTeamZeile()).toBeNull();
+            expect(teamMock.holeStand).not.toHaveBeenCalled();
+        });
+
+        it('zeigt keine Team-Zeile, solange kein Team eine Rolle hat', async () => {
+            teamMock.holeTeams.mockResolvedValueOnce(teams.map(team => ({...team, rolleId: null})));
+            teamMock.holeStand.mockResolvedValueOnce(stand);
+
+            expect(await pingPongHandler.baueTeamZeile()).toBeNull();
+        });
+
+        it('hängt die Team-Zeile an die Bestenliste und nennt das Siegerteam im Schlusssatz', async () => {
+            vi.mocked(redisService.getSortedSet).mockResolvedValue([{value: 'user-1', score: 42}] as any);
+            vi.mocked(userService.getUser).mockResolvedValueOnce({displayName: 'Erster'} as any);
+            teamMock.holeTeams.mockResolvedValueOnce(teams);
+            teamMock.holeStand.mockResolvedValueOnce(stand);
+            const interaction = {reply: vi.fn().mockResolvedValue(undefined)} as any;
+
+            await pingPongHandler.handlePingPongHighscore(interaction);
+
+            const content = interaction.reply.mock.calls[0][0].content;
+            expect(content).toContain('Teams: 💧 Wasser 12 · 🔥 Feuer 9 · 💨 Luft 0');
+            expect(content).toContain('und das beste Team einen Platz in der Ruhmeshalle');
+        });
+
+        // Teampunkte ohne persönliche: gewonnen, dann wieder verloren.
+        it('zeigt den Team-Stand auch bei einer Bestenliste ohne Punkte', async () => {
+            vi.mocked(redisService.getSortedSet).mockResolvedValue([]);
+            teamMock.holeTeams.mockResolvedValueOnce(teams);
+            teamMock.holeStand.mockResolvedValueOnce(stand);
+            const interaction = {reply: vi.fn().mockResolvedValue(undefined)} as any;
+
+            await pingPongHandler.handlePingPongHighscore(interaction);
+
+            expect(interaction.reply.mock.calls[0][0].content).toContain('Teams: 💧 Wasser 12');
+        });
+
+        it('zeigt die Bestenliste auch, wenn der Team-Stand nicht abrufbar ist', async () => {
+            vi.mocked(redisService.getSortedSet).mockResolvedValue([{value: 'user-1', score: 42}] as any);
+            vi.mocked(userService.getUser).mockResolvedValueOnce({displayName: 'Erster'} as any);
+            teamMock.holeTeams.mockRejectedValueOnce(new Error('Redis weg'));
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            const interaction = {reply: vi.fn().mockResolvedValue(undefined)} as any;
+
+            await pingPongHandler.handlePingPongHighscore(interaction);
+
+            const content = interaction.reply.mock.calls[0][0].content;
+            expect(content).toContain('Erster - 42');
+            expect(content).not.toContain('Teams:');
+            warn.mockRestore();
+        });
+    });
+
     describe('handlePingPongHighscore', () => {
         const mockInteraction = () => ({ reply: vi.fn().mockResolvedValue(undefined) } as any);
 
@@ -1028,7 +1155,10 @@ describe('PingPongHandler', () => {
 
             await pingPongHandler.handlePingPongHighscore(interaction);
 
-            expect(interaction.reply).toHaveBeenCalledWith(expect.stringContaining('Noch keine Punkte in dieser Season'));
+            expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({
+                content: expect.stringContaining('Noch keine Punkte in dieser Season'),
+                allowedMentions: {parse: []},
+            }));
             expect(userService.getUser).not.toHaveBeenCalled();
         });
 
@@ -1118,7 +1248,10 @@ describe('PingPongHandler', () => {
 
             await pingPongHandler.handlePingPongHighscore(interaction);
 
-            expect(interaction.reply).toHaveBeenCalledWith(expect.stringContaining('Noch keine Punkte in dieser Season'));
+            expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({
+                content: expect.stringContaining('Noch keine Punkte in dieser Season'),
+                allowedMentions: {parse: []},
+            }));
             expect(userService.getUser).not.toHaveBeenCalled();
         });
 

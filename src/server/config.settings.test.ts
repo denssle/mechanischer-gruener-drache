@@ -63,6 +63,15 @@ vi.mock('../services/pingPong.service.js', () => ({
     }
 }));
 
+// TEAMS bleibt echt, nur der Speicher ist gemockt (team.service.test.ts prüft ihn).
+vi.mock('../services/team.service.js', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../services/team.service.js')>(),
+    default: {
+        getRolle: vi.fn(async () => null), setRolle: vi.fn(), removeRolle: vi.fn(),
+        getEmoji: vi.fn(async () => null), setEmoji: vi.fn(), removeEmoji: vi.fn(),
+    },
+}));
+
 vi.mock('../services/blahaj.service.js', () => ({
     default: {getStilleKanaele: vi.fn(async () => []), addStillerKanal: vi.fn(), removeStillerKanal: vi.fn()}
 }));
@@ -80,6 +89,7 @@ import rollenhinweisService from '../services/rollenhinweis.service.js';
 import eventService from '../services/event.service.js';
 import pingPongService from '../services/pingPong.service.js';
 import bashService from '../services/bash.service.js';
+import teamService from '../services/team.service.js';
 import {ChannelType, Collection} from 'discord.js';
 import {
     addiereLegacyKilometer,
@@ -105,6 +115,8 @@ import {
     holeTextKanaele,
     istRollenFeld,
     ladeRollenFelder,
+    ladeTeamEmojiFelder,
+    speichereTeamEmoji,
     entferneKanal,
     istGueltigerTextKanal,
     istGueltigeRolle,
@@ -293,6 +305,10 @@ describe('config.settings – Twitch-Rolle (bearbeiten)', () => {
             // Nicht gesetzt ist bei den optionalen Rollen kein Mangel.
             {schluessel: 'pingpong-champion', label: 'Champion-Rolle', aktuelleId: null, status: 'leer'},
             {schluessel: 'rollenhinweis-hauptrolle', label: 'Hauptrolle', aktuelleId: null, status: 'leer'},
+            {schluessel: 'team-feuer', label: 'Team Feuer', aktuelleId: null, status: 'leer'},
+            {schluessel: 'team-wasser', label: 'Team Wasser', aktuelleId: null, status: 'leer'},
+            {schluessel: 'team-luft', label: 'Team Luft', aktuelleId: null, status: 'leer'},
+            {schluessel: 'team-erde', label: 'Team Erde', aktuelleId: null, status: 'leer'},
         ]);
 
         // Gesetzt, aber die Rolle gibt es nicht mehr.
@@ -300,6 +316,16 @@ describe('config.settings – Twitch-Rolle (bearbeiten)', () => {
         const felder = await ladeRollenFelder();
         expect(felder.find(f => f.schluessel === 'pingpong-champion'))
             .toEqual({schluessel: 'pingpong-champion', label: 'Champion-Rolle', aktuelleId: 'r-weg', status: 'warnung'});
+    });
+
+    it('speichert und entfernt die Rolle eines Teams', async () => {
+        expect(istRollenFeld('team-luft')).toBe(true);
+
+        await speichereRolle('team-luft', 'r1');
+        await speichereRolle('team-erde', null);
+
+        expect(teamService.setRolle).toHaveBeenCalledWith('luft', 'r1');
+        expect(teamService.removeRolle).toHaveBeenCalledWith('erde');
     });
 
     it('istRollenFeld kennt nur die beiden Rollen-Einstellungen', () => {
@@ -844,5 +870,36 @@ describe('config.settings – stille Blåhaj-Kanäle', () => {
         await entferneStillenBlahajKanal('c2');
         expect(blahajService.addStillerKanal).toHaveBeenCalledWith('c1');
         expect(blahajService.removeStillerKanal).toHaveBeenCalledWith('c2');
+    });
+});
+
+describe('config.settings – Team-Emojis', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        (client.guilds as any).cache = new Map([['guild-1', {
+            id: 'guild-1',
+            emojis: {cache: new Collection<string, any>([['555', {id: '555', name: 'flamme', imageURL: () => 'https://cdn/555.png'}]])},
+        }]]);
+    });
+
+    it('zeigt Unicode, Server-Emoji als :name:, leer und gelöscht unterscheidbar', async () => {
+        const gespeichert: Record<string, string | null> = {feuer: '555', wasser: '🌊', luft: null, erde: '999'};
+        vi.mocked(teamService.getEmoji).mockImplementation(async (team: string) => gespeichert[team]);
+
+        expect(await ladeTeamEmojiFelder()).toEqual([
+            {id: 'feuer', name: 'Feuer', vorgabe: '🔥', eingabeWert: ':flamme:', status: 'ok'},
+            {id: 'wasser', name: 'Wasser', vorgabe: '💧', eingabeWert: '🌊', status: 'ok'},
+            {id: 'luft', name: 'Luft', vorgabe: '💨', eingabeWert: '', status: 'leer'},
+            // Gelöscht: das Feld bleibt leer, der Bot nimmt die Vorgabe.
+            {id: 'erde', name: 'Erde', vorgabe: '🌍', eingabeWert: '', status: 'warnung'},
+        ]);
+    });
+
+    it('speichert ein Emoji und entfernt es bei null', async () => {
+        await speichereTeamEmoji('feuer', '555');
+        await speichereTeamEmoji('wasser', null);
+
+        expect(teamService.setEmoji).toHaveBeenCalledWith('feuer', '555');
+        expect(teamService.removeEmoji).toHaveBeenCalledWith('wasser');
     });
 });

@@ -40,6 +40,12 @@ vi.mock('../services/fehlerMeldung.service.js', () => ({ default: { getChannel: 
 vi.mock('../services/neuigkeiten.service.js', () => ({ default: { getChannel: vi.fn(async () => null) } }));
 vi.mock('../services/event.service.js', () => ({ default: event }));
 vi.mock('../services/pingPong.service.js', () => ({ default: pingPong }));
+// Standard: kein Team hat eine Rolle. TEAM_START und teamwertungLaeuft bleiben echt.
+const teams = vi.hoisted(() => ({ holeTeams: vi.fn() }));
+vi.mock('../services/team.service.js', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../services/team.service.js')>(),
+    default: teams,
+}));
 vi.mock('../services/discordOAuth.service.js', () => oauth);
 vi.mock('../server/config.session.js', () => session);
 vi.mock('../services/gesundheit.service.js', () => gesundheit);
@@ -108,9 +114,11 @@ describe('zaehleOhneRolle', () => {
     });
 });
 
+const TEAM_NAMEN = [['feuer', 'Feuer'], ['wasser', 'Wasser'], ['luft', 'Luft'], ['erde', 'Erde']] as const;
+
 describe('DiagnoseHandler', () => {
     beforeEach(() => {
-        [twitchUser, twitch, sport, logging, greeting, event, character, pingPong].forEach(svc =>
+        [twitchUser, twitch, sport, logging, greeting, event, character, pingPong, teams].forEach(svc =>
             Object.values(svc).forEach(fn => (fn as any).mockReset())
         );
         channelsFetch.mockReset();
@@ -121,6 +129,7 @@ describe('DiagnoseHandler', () => {
         twitch.listStreamOnlineSubscriptions.mockResolvedValue([]);
         pingPong.getLastSeason.mockResolvedValue(null);
         pingPong.getChampionRole.mockResolvedValue(null);
+        teams.holeTeams.mockResolvedValue(TEAM_NAMEN.map(([id, name]) => ({id, name, rolleId: null, emoji: '', vorgabeEmoji: ''})));
         sport.getAnnouncementChannel.mockResolvedValue(null);
         logging.getLogChannel.mockResolvedValue(null);
         greeting.getChannel.mockResolvedValue(null);
@@ -396,6 +405,85 @@ describe('DiagnoseHandler', () => {
 
             expect(report(interaction)).toContain('Champion-Rolle: ✅ <@&rolle-1>');
             expect(report(interaction)).not.toContain('Rollen verwalten');
+        });
+    });
+
+    describe('Teams', () => {
+        // Rollen r-feuer bis r-erde, je mit Mitgliederzahl; Mitglieder mit ihren Rollen.
+        const mitTeams = (opts: {fehlt?: string; manageRoles?: boolean; zuHoch?: string; mitglieder?: [string, string[]][]} = {}) => {
+            const {manageRoles = true} = opts;
+            teams.holeTeams.mockResolvedValue(TEAM_NAMEN.map(([id, name]) => ({id, name, rolleId: `r-${id}`, emoji: '', vorgabeEmoji: ''})));
+            const rollen = new Map(TEAM_NAMEN
+                .filter(([id]) => id !== opts.fehlt)
+                .map(([id]) => [`r-${id}`, {id: `r-${id}`, members: {size: 2}}]));
+            guildsCache.set(config.GUILD_ID, {
+                roles: {cache: rollen},
+                members: {
+                    me: {
+                        permissions: {has: (recht: unknown) => recht === undefined ? true : manageRoles},
+                        roles: {highest: {comparePositionTo: (rolle: {id: string}) => rolle.id === opts.zuHoch ? -1 : 1}},
+                    },
+                    cache: new Map((opts.mitglieder ?? []).map(([name, ids]) => [name, {
+                        displayName: name, roles: {cache: {has: (id: string) => ids.includes(id)}},
+                    }])),
+                },
+            });
+        };
+
+        it('meldet fehlende Team-Rollen als ❌', async () => {
+            const interaction = makeInteraction();
+
+            await diagnoseHandler.handleDiagnose(interaction);
+
+            expect(report(interaction)).toContain('Team Feuer: ❌ keine Rolle gesetzt');
+            expect(report(interaction)).toContain('Team Erde: ❌ keine Rolle gesetzt');
+        });
+
+        it('meldet eingerichtete Teams mit Mitgliederzahl', async () => {
+            mitTeams();
+            const interaction = makeInteraction();
+
+            await diagnoseHandler.handleDiagnose(interaction);
+
+            expect(report(interaction)).toContain('Team Wasser: ✅ <@&r-wasser>, 2 Mitglieder');
+            expect(report(interaction)).not.toContain('Hierarchie');
+        });
+
+        it('warnt bei einer gelöschten Team-Rolle', async () => {
+            mitTeams({fehlt: 'luft'});
+            const interaction = makeInteraction();
+
+            await diagnoseHandler.handleDiagnose(interaction);
+
+            expect(report(interaction)).toContain('Team Luft: ⚠️ Rolle gesetzt (`r-luft`), aber nicht (mehr) vorhanden');
+        });
+
+        it('warnt, wenn eine Team-Rolle über der Bot-Rolle steht', async () => {
+            mitTeams({zuHoch: 'r-erde'});
+            const interaction = makeInteraction();
+
+            await diagnoseHandler.handleDiagnose(interaction);
+
+            expect(report(interaction)).toContain('Über meiner Rolle in der Hierarchie: Erde');
+        });
+
+        it('warnt, wenn das Recht "Rollen verwalten" fehlt', async () => {
+            mitTeams({manageRoles: false});
+            const interaction = makeInteraction();
+
+            await diagnoseHandler.handleDiagnose(interaction);
+
+            expect(report(interaction)).toContain('ich kann die Team-Rollen nicht vergeben');
+        });
+
+        it('nennt Leute mit mehr als einer Team-Rolle', async () => {
+            mitTeams({mitglieder: [['Tirsis', ['r-feuer', 'r-wasser']], ['Zerix', ['r-luft']]]});
+            const interaction = makeInteraction();
+
+            await diagnoseHandler.handleDiagnose(interaction);
+
+            expect(report(interaction)).toContain('Mehr als eine Team-Rolle, zählt deshalb für kein Team: Tirsis');
+            expect(report(interaction)).not.toContain('Zerix');
         });
     });
 
