@@ -31,6 +31,10 @@ const html = renderConfigSeite({
     rollenFelder: [
         {schluessel: 'twitch-rolle', label: 'Twitch-Benachrichtigungsrolle', aktuelleId: 'r2', status: 'ok'},
         {schluessel: 'pingpong-champion', label: 'Champion-Rolle', aktuelleId: null, status: 'leer'},
+        {schluessel: 'team-feuer', label: 'Team Feuer', aktuelleId: 'r1', status: 'ok'},
+        {schluessel: 'team-wasser', label: 'Team Wasser', aktuelleId: 'r3', status: 'ok'},
+        {schluessel: 'team-luft', label: 'Team Luft', aktuelleId: null, status: 'leer'},
+        {schluessel: 'team-erde', label: 'Team Erde', aktuelleId: 'r9', status: 'warnung'},
     ],
     events: [
         {id: 'vorschau-1', datum: '24.12.2026', uhrzeit: '18:00', titel: 'Weihnachtstreffen'},
@@ -60,6 +64,12 @@ const html = renderConfigSeite({
         {id: 'c4', name: 'plausch'},
         {id: 'f1', name: 'sorgen', art: 'Forum'},
         {id: 'v1', name: 'quatschen', art: 'Sprachkanal'},
+    ],
+    teamEmojis: [
+        {id: 'feuer', name: 'Feuer', vorgabe: '🔥', eingabeWert: '', status: 'leer'},
+        {id: 'wasser', name: 'Wasser', vorgabe: '💧', eingabeWert: '🌊', status: 'ok'},
+        {id: 'luft', name: 'Luft', vorgabe: '💨', eingabeWert: ':wirbel:', status: 'ok'},
+        {id: 'erde', name: 'Erde', vorgabe: '🌍', eingabeWert: '', status: 'warnung'},
     ],
     csrfToken: 'vorschau-token',
     meldung: {bereich: 'sport', text: 'Kilometerstand gesetzt.', art: 'ok'},

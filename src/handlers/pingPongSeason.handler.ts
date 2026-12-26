@@ -6,6 +6,7 @@ import client from "../client.js";
 import config from "../../config.json" with {type: "json"};
 import {warneUndWeiter} from '../services/fehler.service.js';
 import {holeAnzeigenamen} from '../services/anzeigename.service.js';
+import teamService, {teamVon, teamwertungLaeuft, TeamId} from '../services/team.service.js';
 
 // Season-Abrechnung des Ping-Pong-Features - bewusst eine eigene Datei neben pingPong.handler.ts
 // (Duelle): die beiden teilen sich nur die Keys aus pingPong.service.ts, sonst nichts. client wird
@@ -110,13 +111,35 @@ class PingPongSeasonHandler {
             console.log(`Ping-Pong-Season ${abgerechnet} war leer - kein Champion.`);
         }
 
+        await this.rechneTeamsAb(abgerechnet);
+
         await this.setzeScoresZurueck(stand.map(eintrag => eintrag.value));
+        await teamService.setzePunkteZurueck();
         await pingPongService.setLastSeason(aktuellerMonat);
 
         // Die Rolle erst ganz zum Schluss und bewusst fehlertolerant: ohne gesetzte/vergebbare Rolle darf
         // die Abrechnung nicht scheitern (dann bliebe die Season ewig offen). Steht der Champion
         // schon fest, wird die Rolle nicht an einen Übriggebliebenen weitergereicht.
         return sieger && eingetragen ? sieger.userId : null;
+    }
+
+    // Das beste Team des Monats in die Team-Ruhmeshalle, mit derselben Gleichstandsregel wie beim
+    // Champion (das Los, waehleSieger). Vor TEAM_START wird nichts gekürt, auch wenn (theoretisch) Punkte
+    // da wären. Eine Rolle gibt es nicht, die Leute tragen ihr Team ja schon. Läuft vor dem Reset, der
+    // Schutz gegen doppeltes Eintragen steckt in addRuhmeshalleEintrag.
+    private async rechneTeamsAb(monat: string): Promise<void> {
+        if (!teamwertungLaeuft(monat)) return;
+        const stand = await teamService.holeStand();
+        const sieger = waehleSieger(stand.map(eintrag => ({value: eintrag.team, score: eintrag.punkte})));
+        if (!sieger) {
+            console.log(`Teamwertung ${monat}: keine Punkte, kein Siegerteam.`);
+            return;
+        }
+        const team = sieger.userId as TeamId;
+        const eingetragen = await teamService.addRuhmeshalleEintrag(monat, team, sieger.punkte);
+        console.log(eingetragen
+            ? `Teamwertung ${monat}: Team ${teamVon(team).name} mit ${sieger.punkte} Punkten.`
+            : `Teamwertung ${monat} war bereits eingetragen - Siegerteam bleibt unverändert.`);
     }
 
     // Reset betrifft NUR den Score - Serie und Rekord bleiben unangetastet (der Rekord ist eine
@@ -184,9 +207,13 @@ class PingPongSeasonHandler {
     // allowedMentions ist Pflicht, sonst pingt jede Abfrage sämtliche Ex-Champions.
     async handleRuhmeshalle(interaction: ChatInputCommandInteraction) {
         try {
-            const eintraege = await pingPongService.getRuhmeshalle();
+            const [eintraege, teamEintraege, teams] = await Promise.all([
+                pingPongService.getRuhmeshalle(),
+                teamService.getRuhmeshalle(),
+                teamService.holeTeams(),
+            ]);
 
-            if (eintraege.length === 0) {
+            if (eintraege.length === 0 && teamEintraege.length === 0) {
                 return await interaction.reply({
                     content: 'Die Ruhmeshalle ist noch leer – die erste Season läuft gerade.',
                     allowedMentions: {parse: []},
@@ -194,9 +221,25 @@ class PingPongSeasonHandler {
             }
 
             const namen = await holeAnzeigenamen(interaction.guild, eintraege.map(e => e.userId), 'Ruhmeshalle');
+            const champions = new Map(eintraege.map(eintrag => [eintrag.monat, eintrag]));
+            const siegerteams = new Map(teamEintraege.map(eintrag => [eintrag.monat, eintrag]));
+            // Es kann einen Monat mit Siegerteam, aber ohne Champion geben (Team-Punkte gehen bei
+            // Niederlagen nicht verloren) - deshalb über die Monate beider Listen, jüngster zuerst.
+            const monate = [...new Set([...champions.keys(), ...siegerteams.keys()])].sort((a, b) => b.localeCompare(a));
+
             const zeilen = ['**Ping-Pong-Ruhmeshalle**'];
-            for (const eintrag of eintraege) {
-                const zeile = `${formatMonat(eintrag.monat)}: ${namen.get(eintrag.userId)} mit **${eintrag.punkte}** Punkten`;
+            for (const monat of monate) {
+                const teile: string[] = [];
+                const champion = champions.get(monat);
+                if (champion) {
+                    teile.push(`${namen.get(champion.userId)} mit **${champion.punkte}** Punkten`);
+                }
+                const siegerteam = siegerteams.get(monat);
+                if (siegerteam) {
+                    const team = teams.find(t => t.id === siegerteam.team)!;
+                    teile.push(`${team.emoji} Team ${team.name} mit **${siegerteam.punkte}** Punkten`);
+                }
+                const zeile = `${formatMonat(monat)}: ${teile.join(' · ')}`;
                 // Ganze Monate weglassen statt am Zeichenlimit abzuschneiden; in Redis bleiben sie.
                 if ([...zeilen, zeile].join('\n').length > 1900) {
                     break;

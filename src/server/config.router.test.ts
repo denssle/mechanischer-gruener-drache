@@ -85,6 +85,13 @@ vi.mock('./config.settings.js', () => ({
         {id: 'geloescht', name: null, status: 'warnung'},
     ]),
     fuegeStillenBlahajKanalHinzu: vi.fn(async () => undefined),
+    ladeTeamEmojiFelder: vi.fn(async () => [
+        {id: 'feuer', name: 'Feuer', vorgabe: '🔥', eingabeWert: '', status: 'leer'},
+        {id: 'wasser', name: 'Wasser', vorgabe: '💧', eingabeWert: '🌊', status: 'ok'},
+        {id: 'luft', name: 'Luft', vorgabe: '💨', eingabeWert: '', status: 'leer'},
+        {id: 'erde', name: 'Erde', vorgabe: '🌍', eingabeWert: '', status: 'warnung'},
+    ]),
+    speichereTeamEmoji: vi.fn(async () => undefined),
     holeStillbareKanaele: vi.fn(() => [{id: 'c1', name: 'allgemein'}, {id: 'f1', name: 'ernstes', art: 'Forum'}]),
     istStillbarerKanal: vi.fn((id: string) => ['c1', 'f1'].includes(id)),
     entferneStillenBlahajKanal: vi.fn(async () => undefined)
@@ -116,6 +123,8 @@ import {
     handleBashSpeichern,
     handleBlahajSpeichern,
     handleSportSpeichern,
+    handleTeamEmojisSpeichern,
+    renderTeamEmojis,
     parseIsoDateTime,
     leseMeldung,
     renderConfigSeite,
@@ -894,6 +903,63 @@ describe('config.router', () => {
         });
     });
 
+    describe('Teams', () => {
+        const anfrage = (body: Record<string, string>) => mockRequest({body});
+        const antwort = () => {
+            const res = mockResponse();
+            res.locals.configUserId = '12345';
+            return res;
+        };
+
+        it('speichert alle vier Emojis, leer heißt Vorgabe', async () => {
+            const res = antwort();
+            await handleTeamEmojisSpeichern(anfrage({
+                _csrf: createCsrfToken('12345'), 'emoji-feuer': '🐉', 'emoji-wasser': '', 'emoji-luft': ' :wirbel: ', 'emoji-erde': '',
+            }), res);
+            expect(settings.speichereTeamEmoji).toHaveBeenCalledWith('feuer', '🐉');
+            expect(settings.speichereTeamEmoji).toHaveBeenCalledWith('wasser', null);
+            expect(settings.speichereTeamEmoji).toHaveBeenCalledWith('luft', ':wirbel:');
+            expect(settings.speichereTeamEmoji).toHaveBeenCalledWith('erde', null);
+            expect(res.redirect).toHaveBeenCalledWith('/config?gespeichert=team-emojis#bereich-teams');
+        });
+
+        // Drei von vier zu übernehmen, wäre verwirrender als eine klare Absage.
+        it('lehnt das ganze Formular ab, wenn ein Emoji unbrauchbar ist', async () => {
+            const res = antwort();
+            await handleTeamEmojisSpeichern(anfrage({
+                _csrf: createCsrfToken('12345'), 'emoji-feuer': '🐉', 'emoji-wasser': 'ungueltig',
+            }), res);
+            expect(res.status).toHaveBeenCalledWith(400);
+            expect(res.send.mock.calls[0][0]).toContain('Für Team Wasser');
+            expect(settings.speichereTeamEmoji).not.toHaveBeenCalled();
+        });
+
+        it('prüft das CSRF-Token zuerst', async () => {
+            const res = antwort();
+            await handleTeamEmojisSpeichern(anfrage({_csrf: 'falsch', 'emoji-feuer': '🐉'}), res);
+            expect(res.status).toHaveBeenCalledWith(403);
+            expect(settings.speichereTeamEmoji).not.toHaveBeenCalled();
+        });
+
+        it('zeigt die Vorgabe als Platzhalter und warnt bei einem gelöschten Server-Emoji', () => {
+            const html = renderTeamEmojis([
+                {id: 'feuer', name: 'Feuer', vorgabe: '🔥', eingabeWert: '', status: 'leer'},
+                {id: 'erde', name: 'Erde', vorgabe: '🌍', eingabeWert: '', status: 'warnung'},
+            ], 'tok');
+            expect(html).toContain('action="/config/team-emojis"');
+            expect(html).toContain('name="emoji-feuer"');
+            expect(html).toContain('placeholder="🔥"');
+            expect(html).toContain('gelöscht, es gilt die Vorgabe');
+        });
+
+        it('meldet das Speichern einer Team-Rolle im Teams-Bereich', () => {
+            expect(leseMeldung(mockRequest({query: {gespeichert: 'team-luft'}})))
+                .toEqual({bereich: 'teams', text: 'Rolle für Team Luft gespeichert.', art: 'ok'});
+            expect(leseMeldung(mockRequest({query: {gespeichert: 'team-erde-entfernt'}}))?.text)
+                .toBe('Rolle für Team Erde entfernt.');
+        });
+    });
+
     describe('handleSportSpeichern', () => {
         const anfrage = (body: Record<string, string>) => mockRequest({body});
 
@@ -1367,6 +1433,12 @@ describe('config.router', () => {
         anzahlZitate: 2,
         stilleBlahajKanaele: [],
         stillbareKanaele: [{id: 'c1', name: 'allgemein'}],
+        teamEmojis: [
+            {id: 'feuer' as const, name: 'Feuer', vorgabe: '🔥', eingabeWert: '', status: 'leer' as const},
+            {id: 'wasser' as const, name: 'Wasser', vorgabe: '💧', eingabeWert: '🌊', status: 'ok' as const},
+            {id: 'luft' as const, name: 'Luft', vorgabe: '💨', eingabeWert: ':wirbel:', status: 'ok' as const},
+            {id: 'erde' as const, name: 'Erde', vorgabe: '🌍', eingabeWert: '', status: 'warnung' as const},
+        ],
         csrfToken: 'tok',
     });
 
@@ -1382,7 +1454,7 @@ describe('config.router', () => {
         expect(html).toContain('action="/config/sport"');
         expect(html).toContain('action="/config/morgengruss"');
         // Jeder Bereich hat sein Sprungziel.
-        for (const bereich of ['twitch', 'sport', 'protokoll', 'morgengruss', 'geburtstag', 'spielwelt', 'rollenhinweis', 'pingpong', 'blahaj', 'event']) {
+        for (const bereich of ['twitch', 'sport', 'protokoll', 'morgengruss', 'geburtstag', 'spielwelt', 'rollenhinweis', 'pingpong', 'teams', 'blahaj', 'event']) {
             expect(html).toContain(`id="bereich-${bereich}"`);
         }
         // Ohne Meldung steht keine da.

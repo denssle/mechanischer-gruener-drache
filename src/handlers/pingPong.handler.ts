@@ -55,6 +55,7 @@ import lobbyService from "../services/lobby.service.js";
 import {istBelegt, nacheinander} from "../services/warteschlange.service.js";
 import pingPongSpieleService, {PingPongSpiel} from "../services/pingPongSpiele.service.js";
 import {teileInNachrichten} from "../services/nachricht.service.js";
+import teamService, {teamwertungLaeuft} from "../services/team.service.js";
 
 // Nach jeder Herausforderung darf man erst nach Ablauf dieser Zeit wieder aufschlagen -
 // verhindert, dass jemand den halben Server in Serie herausfordert.
@@ -779,9 +780,9 @@ class PingPongHandler {
         });
 
         const neuerSiegerScore = await this.updateScore(siegerId,
-            Math.max(0, siegerScore + advent.passeAn(siegerId, DUELL_WIN + bonusFuerSieger)));
+            Math.max(0, siegerScore + advent.passeAn(siegerId, DUELL_WIN + bonusFuerSieger)), siegerScore);
         const neuerVerliererScore = await this.updateScore(verliererId,
-            Math.max(0, verliererScore + advent.passeAn(verliererId, -DUELL_LOSS + zusatzFuerVerlierer)));
+            Math.max(0, verliererScore + advent.passeAn(verliererId, -DUELL_LOSS + zusatzFuerVerlierer)), verliererScore);
 
         const serienStand = await this.verarbeiteSerie(siegerId, verliererId);
         const erfolgsZeilen = await pruefeErfolge(matchAnlaesse(serienStand, art, satz,
@@ -1267,7 +1268,7 @@ class PingPongHandler {
             const userId = reihenfolge[platz];
             const vorher = punkteVorher.get(userId)!;
             const neuerScore = await this.updateScore(userId,
-                Math.max(0, vorher + advent.passeAn(userId, punkte[platz])));
+                Math.max(0, vorher + advent.passeAn(userId, punkte[platz])), vorher);
             punkteNachher.set(userId, neuerScore);
 
             // Was wirklich gebucht wurde, nicht die gerechnete Änderung: wer bei 0 steht, las sonst
@@ -1578,7 +1579,8 @@ class PingPongHandler {
         const punkteNachher = new Map<string, number>();
         for (const id of [...sieger, ...verlierer]) {
             const delta = advent.passeAn(id, sieger.includes(id) ? DUELL_WIN : -DUELL_LOSS);
-            const neuerScore = await this.updateScore(id, Math.max(0, punkteVorher.get(id)! + delta));
+            const vorher = punkteVorher.get(id)!;
+            const neuerScore = await this.updateScore(id, Math.max(0, vorher + delta), vorher);
             punkteNachher.set(id, neuerScore);
             punkte.push(`<@${id}>: **${neuerScore}**`);
         }
@@ -1678,22 +1680,32 @@ class PingPongHandler {
     // Punkte ohne Spiel gutschreiben - bisher nur für den Adventskalender (Sterne werden an Heiligabend
     // zu Punkten). Läuft über getScore/updateScore, damit beide Speicherorte des Scores bedient werden.
     async schreibeGut(userId: string, punkte: number): Promise<number> {
-        return nacheinander(PUNKTE_SCHLANGE, async () =>
-            this.updateScore(userId, Math.max(0, await this.getScore(userId) + punkte)));
+        return nacheinander(PUNKTE_SCHLANGE, async () => {
+            const vorher = await this.getScore(userId);
+            return this.updateScore(userId, Math.max(0, vorher + punkte), vorher);
+        });
     }
 
     async getScore(userId: string): Promise<number> {
         const score = await redisService.get(PING_PONG_KEYS.score(userId));
 
         if (!score) {
-            return this.updateScore(userId, 0);
+            return this.updateScore(userId, 0, 0);
         }
         return this.convertScoreToNumber(score);
     }
 
-    async updateScore(userId: string, score: number): Promise<number> {
+    // `vorher` ist Pflicht und nicht optional: aus der Differenz entsteht die Team-Gutschrift (wer Punkte
+    // bekommt, bekommt sie auch fürs Team, siehe team.service). Ein neuer Aufrufer, der den alten Stand
+    // nicht mitgibt, soll am Typ scheitern statt still keine Teampunkte zu vergeben. Alle Aufrufer laufen
+    // in der PUNKTE_SCHLANGE, die Gutschrift damit auch. Scheitert nur sie, zählt das Spiel trotzdem.
+    async updateScore(userId: string, score: number, vorher: number): Promise<number> {
         const newScore: number = this.convertScoreToNumber(await redisService.set(PING_PONG_KEYS.score(userId), score.toString()))
         await this.setHighscore(userId, newScore);
+        if (newScore > vorher) {
+            await teamService.schreibeGut(userId, newScore - vorher, monatsSchluessel(new Date()))
+                .catch(warneUndWeiter(`Ping-Pong: Teampunkte für ${userId} nicht gutgeschrieben`));
+        }
         return newScore;
     }
 
@@ -1708,6 +1720,20 @@ class PingPongHandler {
         await redisService.setSortedSet(PING_PONG_KEYS.highscore, userId, newScore)
     }
 
+    // Der Team-Stand als eine Zeile unter der Bestenliste, z.B. "Teams: 🔥 Feuer 12 · 💧 Wasser 9 · …". Das
+    // Emoji steht nur hier, nicht vor jedem Namen: dort sitzt schon das persönliche Morgengruß-Emoji.
+    // null, solange die Teamwertung nicht läuft (TEAM_START) oder kein Team eine Rolle hat (nicht
+    // eingerichtet). Teams ohne Rolle fehlen in der Zeile.
+    async baueTeamZeile(): Promise<string | null> {
+        if (!teamwertungLaeuft(monatsSchluessel(new Date()))) return null;
+        const [teams, stand] = await Promise.all([teamService.holeTeams(), teamService.holeStand()]);
+        const teile = stand
+            .map(({team, punkte}) => ({team: teams.find(t => t.id === team)!, punkte}))
+            .filter(({team}) => team.rolleId)
+            .map(({team, punkte}) => `${team.emoji} ${team.name} ${punkte}`);
+        return teile.length > 0 ? `Teams: ${teile.join(' · ')}` : null;
+    }
+
     async handlePingPongHighscore(interaction: ChatInputCommandInteraction) {
         try {
             // 0-Punkte-Einträge raus: getScore legt jeden Duell-Teilnehmer im Sorted Set an, und wer
@@ -1718,9 +1744,17 @@ class PingPongHandler {
             // Die Liste nennt die laufende Season - sonst wundert sich am Monatsersten jemand
             // über die plötzlich leere Bestenliste.
             const ueberschrift = `**Bestenliste ${formatMonat(monatsSchluessel(new Date()))}**`;
+            // Ein Fehler beim Team-Stand darf die Bestenliste nicht kosten.
+            const teamZeile = await this.baueTeamZeile().catch(warneUndWeiter('Bestenliste: Team-Stand nicht abrufbar'));
 
             if (highscore.length === 0) {
-                return await interaction.reply(`${ueberschrift}\nNoch keine Punkte in dieser Season – fordert euch heraus!`);
+                // Teampunkte ohne persönliche gibt es: wer gewinnt und danach verliert, steht wieder bei 0,
+                // das Team behält den Punkt. Dann steht der Team-Stand trotzdem da.
+                return await interaction.reply({
+                    content: `${ueberschrift}\nNoch keine Punkte in dieser Season – fordert euch heraus!`
+                        + (teamZeile ? `\n\n${teamZeile}` : ''),
+                    allowedMentions: {parse: []},
+                });
             }
 
             const namen = await holeAnzeigenamen(interaction.guild, highscore.map(item => item.value), 'Bestenliste');
@@ -1749,8 +1783,10 @@ class PingPongHandler {
             // dasselbe Muster wie in der Ruhmeshalle nebenan.
             return await interaction.reply({
                 content: `${ueberschrift}\n${message}\n`
-                    + `Am Monatsende gewinnt Platz eins die Champion-Rolle, danach starten alle wieder bei 0 `
-                    + `(frühere Sieger: \`/pingpong ruhmeshalle\`).`,
+                    + (teamZeile ? `\n${teamZeile}\n` : '')
+                    + `Am Monatsende gewinnt Platz eins die Champion-Rolle`
+                    + (teamZeile ? ` und das beste Team einen Platz in der Ruhmeshalle` : '')
+                    + `, danach starten alle wieder bei 0 (frühere Sieger: \`/pingpong ruhmeshalle\`).`,
                 allowedMentions: {parse: []},
             });
         } catch (error) {
@@ -1875,16 +1911,16 @@ class PingPongHandler {
                 + `(optional mit \`gegner1\`/\`gegner2\`), ohne Partner lost der Bot `
                 + `die Teams aus. Punkte und Siegesserie pro Kopf wie im Duell\n` +
                 `**/pingpong bestenliste** – Die Top 10 der laufenden Season, mit laufender Siegesserie\n` +
-                `**/pingpong ruhmeshalle** – Die Champions der vergangenen Monate\n` +
+                `**/pingpong ruhmeshalle** – Champions und Siegerteams der vergangenen Monate\n` +
                 `**/pingpong serienrekorde** · **/pingpong pechstraehnen** – Die längsten je erreichten Sieges- `
                 + `bzw. Niederlagenserien (übersteht den Reset)\n` +
                 `**/pingpong erfolge** – Freigeschaltete und offene Erfolge, mit \`person\` auch von anderen\n` +
                 `**/pingpong rueckblick** – Dein Ping-Pong-Jahr, schonungslos\n` +
                 `**/pingpong hilfe** – Zeigt diese Übersicht\n\n` +
                 `**Seasons:** Die Punkte laufen monatsweise. Am Monatsende bekommt Platz eins die `
-                + `Champion-Rolle (der bisherige Champion gibt sie ab) und einen Eintrag in der Ruhmeshalle, `
-                + `danach starten alle wieder bei 0. Bei Punktgleichstand entscheidet das Los. `
-                + `Siegesserie und persönlicher Rekord bleiben vom Reset unberührt.`,
+                + `Champion-Rolle und einen Eintrag in der Ruhmeshalle, danach starten alle wieder bei 0. `
+                + `Bei Gleichstand entscheidet das Los.\n`
+                + `**Teams:** Gewonnene Punkte zählen auch fürs Team, das beste kommt in die Ruhmeshalle.`,
             flags: MessageFlags.Ephemeral,
         });
     }

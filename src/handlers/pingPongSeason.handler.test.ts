@@ -36,6 +36,24 @@ vi.mock("../services/pingPong.service.js", async (importOriginal) => {
     };
 });
 
+// teamwertungLaeuft und TEAMS bleiben echt, nur der Speicher ist gemockt (team.service.test.ts prüft ihn).
+const teamMock = vi.hoisted(() => ({
+    holeStand: vi.fn(async (): Promise<{team: string; punkte: number}[]> => []),
+    addRuhmeshalleEintrag: vi.fn(async (..._args: unknown[]) => true),
+    setzePunkteZurueck: vi.fn(async () => undefined),
+    getRuhmeshalle: vi.fn(async (): Promise<{monat: string; team: string; punkte: number}[]> => []),
+    holeTeams: vi.fn(async () => [
+        {id: 'feuer', name: 'Feuer', emoji: '🔥', rolleId: 'r1'},
+        {id: 'wasser', name: 'Wasser', emoji: '💧', rolleId: 'r2'},
+        {id: 'luft', name: 'Luft', emoji: '💨', rolleId: 'r3'},
+        {id: 'erde', name: 'Erde', emoji: '🌍', rolleId: 'r4'},
+    ]),
+}));
+vi.mock("../services/team.service.js", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../services/team.service.js")>(),
+    default: teamMock,
+}));
+
 vi.mock("../../config.json", () => ({default: {GUILD_ID: 'guild-1'}}));
 vi.mock("../client.js", () => ({default: {guilds: {cache: new Map()}}}));
 
@@ -195,6 +213,56 @@ describe('PingPongSeasonHandler', () => {
             expect(redisService.delete).toHaveBeenCalledWith('user-2PING_PONG');
             expect(redisService.delete).toHaveBeenCalledWith('PING_PONG');
             expect(pingPongService.setLastSeason).toHaveBeenCalledWith('2026-07');
+        });
+
+        it('kürt das beste Team in die Team-Ruhmeshalle und setzt die Teampunkte zurück', async () => {
+            vi.setSystemTime(new Date(2027, 1, 1, 0, 0));
+            vi.mocked(pingPongService.getLastSeason).mockResolvedValue('2027-01');
+            teamMock.holeStand.mockResolvedValueOnce([
+                {team: 'wasser', punkte: 12}, {team: 'feuer', punkte: 9}, {team: 'luft', punkte: 0}, {team: 'erde', punkte: 0},
+            ]);
+
+            await pingPongSeasonHandler.rechneSeasonAb();
+
+            expect(teamMock.addRuhmeshalleEintrag).toHaveBeenCalledWith('2027-01', 'wasser', 12);
+            expect(teamMock.setzePunkteZurueck).toHaveBeenCalled();
+            expect(pingPongService.setLastSeason).toHaveBeenCalledWith('2027-02');
+        });
+
+        // Team-Punkte gehen bei Niederlagen nicht verloren: ein Siegerteam ohne Champion ist möglich.
+        it('kürt ein Siegerteam auch in einem Monat ohne Champion', async () => {
+            vi.setSystemTime(new Date(2027, 1, 1, 0, 0));
+            vi.mocked(pingPongService.getLastSeason).mockResolvedValue('2027-01');
+            vi.mocked(redisService.getSortedSetAll).mockResolvedValue([{value: 'user-1', score: 0}] as any);
+            teamMock.holeStand.mockResolvedValueOnce([{team: 'erde', punkte: 1}]);
+
+            await pingPongSeasonHandler.rechneSeasonAb();
+
+            expect(pingPongService.addRuhmeshalleEintrag).not.toHaveBeenCalled();
+            expect(teamMock.addRuhmeshalleEintrag).toHaveBeenCalledWith('2027-01', 'erde', 1);
+        });
+
+        // Sonst kürte die erste Abrechnung ein Dezember-Siegerteam aus den Tagen vor dem Start.
+        it('kürt vor dem Start der Teamwertung kein Siegerteam, räumt aber auf', async () => {
+            vi.setSystemTime(new Date(2027, 0, 1, 0, 0));
+            vi.mocked(pingPongService.getLastSeason).mockResolvedValue('2026-12');
+
+            await pingPongSeasonHandler.rechneSeasonAb();
+
+            expect(teamMock.holeStand).not.toHaveBeenCalled();
+            expect(teamMock.addRuhmeshalleEintrag).not.toHaveBeenCalled();
+            expect(teamMock.setzePunkteZurueck).toHaveBeenCalled();
+        });
+
+        it('kürt ohne Teampunkte kein Siegerteam', async () => {
+            vi.setSystemTime(new Date(2027, 1, 1, 0, 0));
+            vi.mocked(pingPongService.getLastSeason).mockResolvedValue('2027-01');
+            teamMock.holeStand.mockResolvedValueOnce([{team: 'feuer', punkte: 0}, {team: 'wasser', punkte: 0}]);
+
+            await pingPongSeasonHandler.rechneSeasonAb();
+
+            expect(teamMock.addRuhmeshalleEintrag).not.toHaveBeenCalled();
+            expect(pingPongService.setLastSeason).toHaveBeenCalledWith('2027-02');
         });
 
         it('rührt Serie und Rekord beim Reset nicht an', async () => {
@@ -465,9 +533,10 @@ describe('PingPongSeasonHandler', () => {
 
         // Ganze Monate weglassen statt Zeilen abschneiden - Discord lehnt >2000 Zeichen ab.
         it('lässt ältere Monate weg, statt am Zeichenlimit zu scheitern', async () => {
+            // Jeder Monat nur einmal, wie im Hash: user-0 ist der jüngste, user-199 der älteste.
             vi.mocked(pingPongService.getRuhmeshalle).mockResolvedValue(
                 Array.from({length: 200}, (_, i) => ({
-                    monat: `2026-${String((i % 12) + 1).padStart(2, '0')}`,
+                    monat: `${2100 - Math.floor(i / 12)}-${String(12 - (i % 12)).padStart(2, '0')}`,
                     userId: `user-${i}`.padEnd(20, '0'),
                     punkte: 10,
                 }))
@@ -481,6 +550,35 @@ describe('PingPongSeasonHandler', () => {
             // Der jüngste Monat steht drin, der 200. nicht mehr.
             expect(content).toContain('user-0'.padEnd(20, '0'));
             expect(content).not.toContain('user-199');
+        });
+
+        it('nennt Champion und Siegerteam in derselben Monatszeile', async () => {
+            vi.mocked(pingPongService.getRuhmeshalle).mockResolvedValue([{monat: '2027-01', userId: 'user-1', punkte: 12}]);
+            teamMock.getRuhmeshalle.mockResolvedValueOnce([{monat: '2027-01', team: 'feuer', punkte: 40}]);
+            const interaction = mockInteraction();
+
+            await pingPongSeasonHandler.handleRuhmeshalle(interaction);
+
+            expect(interaction.reply.mock.calls[0][0].content)
+                .toContain('Januar 2027: Name-user-1 mit **12** Punkten · 🔥 Team Feuer mit **40** Punkten');
+        });
+
+        it('zeigt einen Monat mit Siegerteam, aber ohne Champion, an der richtigen Stelle', async () => {
+            vi.mocked(pingPongService.getRuhmeshalle).mockResolvedValue([
+                {monat: '2027-03', userId: 'user-1', punkte: 5},
+                {monat: '2027-01', userId: 'user-2', punkte: 7},
+            ]);
+            teamMock.getRuhmeshalle.mockResolvedValueOnce([{monat: '2027-02', team: 'erde', punkte: 3}]);
+            const interaction = mockInteraction();
+
+            await pingPongSeasonHandler.handleRuhmeshalle(interaction);
+
+            const zeilen = interaction.reply.mock.calls[0][0].content.split('\n');
+            expect(zeilen.slice(1)).toEqual([
+                'März 2027: Name-user-1 mit **5** Punkten',
+                'Februar 2027: 🌍 Team Erde mit **3** Punkten',
+                'Januar 2027: Name-user-2 mit **7** Punkten',
+            ]);
         });
 
         it('fängt einen Redis-Fehler ab', async () => {
