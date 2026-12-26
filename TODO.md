@@ -78,7 +78,7 @@ bewusst Abgelehntes nach ganz unten (mit Begründung, damit es nicht erneut aufk
   - **Kleine Ideen für nach dem Release** (2026-12-22, unabhängig von den Stufen, je für sich baubar):
     - [x] **Tierchen-Galerie** (`/tierchen alle`, 2026-12-25): wer welches Tier hat, nur für einen selbst oder mit `zeigen` für alle. Siehe `docs/features/tierchen.md`.
     - [x] **Adoptionstag und Alter** (2026-12-22, noch vor dem Release gebaut, damit der Zeitpunkt von Anfang an gespeichert wird): „Seit N Tagen dabei“ auf der Karte, einmal im Jahr „Heute ist Adoptionstag“. Siehe `docs/features/tierchen.md`.
-    - [ ] **Jahreszeiten-Reaktionen:** zusätzliche Futter- und Streichelzeilen je nach Monat, z.B. im Winter „trägt einen winzigen Schal". Allgemein formulieren, sie müssen wie die übrigen allgemeinen Zeilen zu jeder Art passen, auch zum Stein.
+    - [x] **Jahreszeiten-Reaktionen** (1.130.0, 2026-12-26): eigene Futter- und Streichelzeilen je Jahreszeit, im Winter mit winzigem Schal. Siehe `docs/features/tierchen.md`.
   - **Ascas Ideen fürs Cozy-Game** (Kommentar vom 2026-12-24 an PR #58, eingeordnet am 2026-12-25). Ihr Leitsatz, der für alles hier gilt: „Etwas, das auch nach Monaten noch Spaß macht, ohne dass man das Gefühl hat, sich täglich darum kümmern zu müssen.“
     - [x] **Persönlichkeiten** (1.128.0, 2026-12-25): 16 Stück, aus Person und Art abgeleitet, sichtbar nach 10 Begegnungen, mit eigenen Futter- und Streichelzeilen. Siehe `docs/features/tierchen.md`.
     - [ ] **Persönlichkeiten ausbauen:** Vorlieben und Zufallsereignisse je Persönlichkeit, weiter reiner Flavor.
@@ -91,6 +91,7 @@ bewusst Abgelehntes nach ganz unten (mit Begründung, damit es nicht erneut aufk
     - [ ] **Tierchen-Jahresrückblick** (Idee vom 2026-12-25): Grundlage ist das Protokoll `TIERCHEN:PROTOKOLL:<jahr>` seit 1.124.0, Vorbild `/pingpong rueckblick`.
   - **Ideen aus der Community** (2026-12-25):
     - [x] **Tiere miteinander spielen lassen** (1.129.0, 2026-12-25): Button **Spielen** auf der Karte eines fremden Tiers, mit kleiner Szene und ohne Gewinner. Wer mit wem spielt, wird schon gezählt (`TIERCHEN:SPIELGEFAEHRTEN:<userId>`), Grundlage für Freundschaften und Erfolge. Siehe `docs/features/tierchen.md`.
+    - [x] **Lieblingsspielgefährte** (1.130.0, 2026-12-26): steht ab drei gemeinsamen Spielen auf der Karte, ohne Zahl und ohne Rangliste. Siehe `docs/features/tierchen.md`.
     - [x] **Gassi gehen** (1.129.0, 2026-12-25): Jeder Tag mit Sporteintrag seit der Adoption ist eine Gassirunde, egal ob Kilometer oder Minuten. Siehe `docs/features/tierchen.md`. Kann später Grundlage für den Sport-Bonus in Stufe 2 sein.
   - **Vor dem Bau noch zu entscheiden:** Zahlen (wie viel Training pro Tag, Umrechnung von Sport) und das Verhältnis der Kämpfe zu **Völkern und Klassen** sowie **Teams** weiter oben.
   - **Mitzuziehen:** Spitznamen sind Freitext, also `allowedMentions` einschränken und Markdown entschärfen. Dazu `*.command.test.ts`, `HELP_TEXT` (liegt am 2000-Zeichen-Limit), `src/data/tipps.ts`, eine Feature-Datei unter `docs/features/` samt Index-Zeile und die neuen Redis-Keys in `docs/datenhaltung.md`.

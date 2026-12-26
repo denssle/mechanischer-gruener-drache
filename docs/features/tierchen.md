@@ -31,17 +31,19 @@ Ein Tamagotchi ohne schlechtes Gewissen (Stufe 1, seit 1.123.0, Galerie seit 1.1
   - **Man lernt sie erst kennen:** Ab 10 Begegnungen (`KENNENLERN_BEGEGNUNGEN`) steht „Scheint ziemlich verfressen zu sein.“ auf der Karte. Eine Begegnung ist jedes gezählte Füttern, Streicheln oder Spielen, auch das durch andere. Es verfällt nichts, und die Karte zeigt keinen Fortschritt, sonst würde daraus eine Aufgabe. Gefüttert wird erst seit 1.124.0 gezählt, gestreichelt von Anfang an.
   - **Eigene Futter- und Streichelzeilen** kommen in 30 % der Fälle (`CHANCE_PERSOENLICHKEIT`), auf Kosten der allgemeinen Zeilen, und erst nach dem Kennenlernen, sonst wäre die Persönlichkeit vorher verraten.
   - Vorlieben und Zufallsereignisse sind noch offen, siehe `TODO.md`.
+- **Jahreszeiten** (seit 1.130.0): je acht zusätzliche Futter- und Streichelzeilen für Frühling, Sommer, Herbst und Winter (`src/data/tierchenJahreszeiten.ts`), in 15 % der Fälle (`CHANCE_JAHRESZEIT`) auf Kosten der allgemeinen Zeilen. Art und Persönlichkeit kommen dadurch nicht seltener. Meteorologische Jahreszeiten nach Ortszeit, der Winter beginnt am 1. Dezember. **Keine Feiertage in den Zeilen**: Jede muss drei Monate lang stimmen.
 - **Miteinander spielen** (seit 1.129.0, Community-Idee vom 2026-12-25): Der Button **Spielen** auf der Karte eines fremden Tiers lässt das eigene mitspielen, dazu kommt eine kleine Szene (`SPIEL_ZEILEN`).
   - **Ohne Zustimmung und ohne Ping**, wie das Streicheln. Es gibt **keinen Gewinner**, Kämpfe bleiben Stufe 3.
   - **Gezählt höchstens einmal pro Stunde und Paar**, egal wer von beiden klickt (Marker mit sortierten IDs). Die Szene kommt trotzdem bei jedem Klick.
-  - **Zählt für beide Tiere**, auch als Begegnung fürs Kennenlernen der Persönlichkeit. Mit wem ein Tier wie oft gespielt hat, steht in `TIERCHEN:SPIELGEFAEHRTEN:<userId>`: noch ohne Anzeige, Grundlage für spätere Freundschaften und Erfolge.
+  - **Zählt für beide Tiere**, auch als Begegnung fürs Kennenlernen der Persönlichkeit. Mit wem ein Tier wie oft gespielt hat, steht in `TIERCHEN:SPIELGEFAEHRTEN:<userId>`: Grundlage für den Lieblingsspielgefährten, spätere Freundschaften und Erfolge.
   - Auf der eigenen Karte erklärt der Button nur, wie es geht. Ausblenden lässt er sich dort nicht, dieselbe Karte sehen alle. Wer kein Tier hat, bekommt den Button zum Finden, und aus dem Wald heraus wird nicht gespielt.
   - Die Szenen müssen zu jedem Paar passen, auch zu Stein und Wolke: keine Körperteile, immer beide zusammen.
+- **Lieblingsspielgefährte** (seit 1.130.0): „Spielt am liebsten mit **Wölkchen**, dem Tierchen von **Bernd**.“ steht auf der Karte, sobald zwei Tiere mindestens dreimal gezählt miteinander gespielt haben (`LIEBLING_AB_SPIELEN`), sonst wäre nach dem ersten Klick schon jemand der beste Freund. Bei Gleichstand entscheidet die ID, damit der Name nicht hin und her springt. **Ohne Zahl und ohne Rangliste**, das wäre ein Wettbewerb. Er muss nicht gegenseitig sein. Nach einem Klick auf **Spielen** zeigt die Karte noch den Liebling von vorher, ein Wechsel erscheint beim nächsten Klick.
 - **Gassi gehen** (seit 1.129.0, Community-Idee vom 2026-12-25): Die Sporteinträge des Besitzers stehen als Gassirunden auf der Karte („Schon 12 Runden Gassi gegangen: 48,5 km und 90 Minuten.“), `src/services/gassi.service.ts`.
   - **Ein Tag mit Sporteintrag ist eine Runde**, egal ob Kilometer oder Aktivitätsminuten. So braucht es keine Umrechnung, und „+5 km hin und +5 km zurück“ (zwei Einträge) zählt nicht doppelt.
   - **Berechnet statt gespeichert**, wie bei `/camp`: Korrekturen und Löschungen stimmen sofort. Es zählen Einträge ab dem Zeitpunkt der Adoption. Gelesen wird die Liste der Person (`getUserEntries`), nicht der globale Index, der alle Einträge aller Leute laden würde.
   - **Ohne Sport fehlt die Zeile**, es gibt kein „war noch nie draußen“. Gassi ändert auch nichts an Hunger, Begegnungen oder Persönlichkeit: Sport bleibt Bonus.
   - Scheitert der Abruf, fehlt nur die Zeile (Logzeile per `warneUndWeiter`).
-- **Die allgemeinen Textzeilen und die der Persönlichkeiten müssen zu jeder Art passen**, auch zum Stein und zur Wolke: keine Pfoten, kein Fell.
+- **Die allgemeinen Textzeilen und die der Persönlichkeiten und Jahreszeiten müssen zu jeder Art passen**, auch zum Stein und zur Wolke: keine Pfoten, kein Fell.
 
 Daten: siehe `docs/datenhaltung.md`.

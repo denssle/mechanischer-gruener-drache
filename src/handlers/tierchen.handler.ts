@@ -19,6 +19,7 @@ import {waehleZufaellig} from '../services/zufall.service.js';
 import {formatTag, tagesbeginn} from '../services/zeit.service.js';
 import {teileInNachrichten} from '../services/nachricht.service.js';
 import {FUND_ZEILEN, FUTTER_ZEILEN, SATT_ZEILEN, SPIEL_ZEILEN, STREICHEL_ZEILEN, TAUF_ZEILEN, TIERCHEN_ARTEN, WALD_ZEILEN} from '../data/tierchen.js';
+import {jahreszeitVon, TIERCHEN_JAHRESZEITEN} from '../data/tierchenJahreszeiten.js';
 import {Reaktionen, TIERCHEN_REAKTIONEN} from '../data/tierchenReaktionen.js';
 
 // Bedient wird das Tierchen über Buttons unter `/tierchen anzeigen`, nicht über eigene Befehle
@@ -33,6 +34,8 @@ export const MAX_SPITZNAME = 32;
 export const CHANCE_EIGENE_REAKTION = 0.35;
 // Wie oft eine Zeile zur Persönlichkeit kommt, sobald man sie kennt. Vorher nie, sonst wäre sie verraten.
 export const CHANCE_PERSOENLICHKEIT = 0.3;
+// Wie oft eine Zeile zur Jahreszeit kommt, auf Kosten der allgemeinen.
+export const CHANCE_JAHRESZEIT = 0.15;
 
 export const BUTTON_PREFIX = 'tierchen:';
 export const MODAL_PREFIX = 'tierchen-taufen:';
@@ -92,13 +95,19 @@ export function spielSatz(gast: Tierchen, gastMensch: string, gastgeber: Tierche
     return `${wer} spielt mit ${name(gastgeber) ?? `dem Tierchen von **${besitzer}**`} (${gastgeber.art.name}). ${szene}`;
 }
 
-// Ein Wurf für alles: erst der Anteil der Art, dann der der Persönlichkeit, der Rest ist allgemein.
+// Ein Wurf für alles: erst der Anteil der Art, dann der der Persönlichkeit (vor dem Kennenlernen allgemein),
+// dann der der Jahreszeit, der Rest ist allgemein.
 function waehleReaktion(tierchen: Tierchen, besitzerId: string, anlass: keyof Reaktionen, allgemein: readonly string[]): string {
     const wurf = Math.random();
     const eigene = TIERCHEN_REAKTIONEN[tierchen.art.id]?.[anlass] ?? [];
     if (wurf < CHANCE_EIGENE_REAKTION) return waehleZufaellig(eigene.length > 0 ? eigene : allgemein);
-    const persoenlichkeit = bekanntePersoenlichkeit(tierchen, besitzerId);
-    return waehleZufaellig(persoenlichkeit && wurf < CHANCE_EIGENE_REAKTION + CHANCE_PERSOENLICHKEIT ? persoenlichkeit[anlass] : allgemein);
+    if (wurf < CHANCE_EIGENE_REAKTION + CHANCE_PERSOENLICHKEIT) {
+        return waehleZufaellig(bekanntePersoenlichkeit(tierchen, besitzerId)?.[anlass] ?? allgemein);
+    }
+    if (wurf < CHANCE_EIGENE_REAKTION + CHANCE_PERSOENLICHKEIT + CHANCE_JAHRESZEIT) {
+        return waehleZufaellig(TIERCHEN_JAHRESZEITEN[jahreszeitVon(new Date())][anlass]);
+    }
+    return waehleZufaellig(allgemein);
 }
 
 export function buttonId(aktion: Aktion, besitzerId: string): string {
@@ -157,9 +166,18 @@ export function gassiZeile({runden, kilometer, minuten}: Gassi): string {
     return `Schon ${runden === 1 ? 'eine Runde' : `${zahl(runden)} Runden`} Gassi gegangen: ${strecke}.`;
 }
 
+// Der Lieblingsspielgefährte, bewusst ohne Zahl: daraus soll kein Wettbewerb werden.
+export function lieblingsZeile(spitzname: string | null, mensch: string): string {
+    return spitzname
+        ? `Spielt am liebsten mit **${escapeMarkdown(spitzname, {maskedLink: true})}**, dem Tierchen von **${mensch}**.`
+        : `Spielt am liebsten mit dem Tierchen von **${mensch}**.`;
+}
+
 // Die Karte eines Tierchens: Zustand oben, darunter optional, was zuletzt passiert ist. Jeder Klick
 // baut sie aus dem aktuellen Stand neu, eine veraltete Karte heilt also beim nächsten Klick.
-export function baueKarte(tierchen: Tierchen, besitzerId: string, besitzer: string, zuletzt?: string) {
+// `namen` kommt aus holeNamen und enthält auch den Menschen des Lieblingsspielgefährten.
+export function baueKarte(tierchen: Tierchen, besitzerId: string, namen: Map<string, string>, zuletzt?: string) {
+    const besitzer = namen.get(besitzerId)!;
     const persoenlichkeit = bekanntePersoenlichkeit(tierchen, besitzerId);
     const zeilen = [
         beschreibe(tierchen, besitzer),
@@ -169,6 +187,7 @@ export function baueKarte(tierchen: Tierchen, besitzerId: string, besitzer: stri
         ZUSTAND_ZEILEN[tierchen.zustand],
         tierchen.gestreichelt === 0 ? 'Wurde noch nie gestreichelt.' : `Bisher ${tierchen.gestreichelt}-mal gestreichelt.`,
         ...(tierchen.gespielt > 0 ? [`Schon ${tierchen.gespielt}-mal mit anderen gespielt.`] : []),
+        ...(tierchen.liebling ? [lieblingsZeile(tierchen.liebling.spitzname, namen.get(tierchen.liebling.besitzerId)!)] : []),
         ...(tierchen.gassi ? [gassiZeile(tierchen.gassi)] : []),
     ];
     return {
@@ -178,8 +197,10 @@ export function baueKarte(tierchen: Tierchen, besitzerId: string, besitzer: stri
     };
 }
 
-async function nameVon(guild: Guild | null, userId: string): Promise<string> {
-    return (await holeAnzeigenamen(guild, [userId], 'Tierchen')).get(userId)!;
+// Alle Namen für eine Karte in einem Abruf: fehlen sie im Cache, fragt holeAnzeigenamen Discord nur einmal.
+async function holeNamen(guild: Guild | null, tierchen: Tierchen, userIds: string[]): Promise<Map<string, string>> {
+    const ids = new Set([...userIds, ...(tierchen.liebling ? [tierchen.liebling.besitzerId] : [])]);
+    return holeAnzeigenamen(guild, [...ids], 'Tierchen');
 }
 
 // Die Vorstellung nach dem Finden. Als Funktion ersetzt, nicht als Text: in einem Text-Ersatz liest
@@ -201,7 +222,7 @@ class TierchenHandler {
         // Erst zurückmelden, dann den Namen holen: der kann Discord fragen müssen, und nach 3 Sekunden
         // ist die Interaktion verfallen (Review 2026-12-25).
         await interaction.deferReply({flags: interaction.options.getBoolean('privat') ? MessageFlags.Ephemeral : undefined});
-        return interaction.editReply(baueKarte(tierchen, besitzerId, await nameVon(interaction.guild, besitzerId)));
+        return interaction.editReply(baueKarte(tierchen, besitzerId, await holeNamen(interaction.guild, tierchen, [besitzerId])));
     }
 
     // Die Galerie: wer welches Tierchen hat. Anders als die Karte standardmäßig nur für die Person selbst,
@@ -266,7 +287,7 @@ class TierchenHandler {
         await (interaction.isFromMessage() ? interaction.deferUpdate() : interaction.deferReply());
         await tierchenService.setSpitzname(besitzerId, spitzname);
         const getauft = {...tierchen, spitzname};
-        return interaction.editReply(baueKarte(getauft, besitzerId, await nameVon(interaction.guild, besitzerId),
+        return interaction.editReply(baueKarte(getauft, besitzerId, await holeNamen(interaction.guild, getauft, [besitzerId]),
             `${beschreibe(getauft, '')} ${waehleZufaellig(TAUF_ZEILEN)}`));
     }
 
@@ -284,9 +305,10 @@ class TierchenHandler {
                 return interaction.followUp(nurFuerDich(
                     `Du hast schon ein Tierchen: ${ergebnis.tierchen.art.name}. Getauscht wird nicht, es hat dich längst ins Herz geschlossen.`));
             case 'gefunden': {
-                const name = await nameVon(interaction.guild, interaction.user.id);
+                const namen = await holeNamen(interaction.guild, ergebnis.tierchen, [interaction.user.id]);
+                const name = namen.get(interaction.user.id)!;
                 await interaction.editReply({content: 'Im Gebüsch raschelt es ...', components: []});
-                return interaction.followUp(baueKarte(ergebnis.tierchen, interaction.user.id, name,
+                return interaction.followUp(baueKarte(ergebnis.tierchen, interaction.user.id, namen,
                     `${fundZeile(waehleZufaellig(FUND_ZEILEN), name)} Einen Spitznamen gibt es mit **Taufen**.`));
             }
         }
@@ -301,14 +323,15 @@ class TierchenHandler {
         if (!gefuettert) return interaction.followUp(nurFuerDich('Dieses Tierchen gibt es nicht mehr.'));
 
         const {tierchen, ergebnis} = gefuettert;
-        const besitzer = await nameVon(interaction.guild, besitzerId);
+        const namen = await holeNamen(interaction.guild, tierchen, [besitzerId]);
+        const besitzer = namen.get(besitzerId)!;
         const wer = beschreibe(tierchen, besitzer);
         const zuletzt = ergebnis === 'satt' ? `${wer} ${waehleZufaellig(SATT_ZEILEN)}`
             : ergebnis === 'zurueckgelockt' ? `${wer} ${waehleZufaellig(WALD_ZEILEN)}`
             : `${wer} ${waehleReaktion(tierchen, besitzerId, 'futter', FUTTER_ZEILEN)}`;
         // Ein sattes Tier wurde nicht gefüttert, das zählt auch nicht als Begegnung.
         const aktuell = {...tierchen, zustand: 'satt' as const, begegnungen: tierchen.begegnungen + (ergebnis === 'satt' ? 0 : 1)};
-        return interaction.editReply(baueKarte(aktuell, besitzerId, besitzer, zuletzt));
+        return interaction.editReply(baueKarte(aktuell, besitzerId, namen, zuletzt));
     }
 
     private async streicheln(interaction: ButtonInteraction, besitzerId: string) {
@@ -316,8 +339,7 @@ class TierchenHandler {
         const tierchen = await tierchenService.getTierchen(besitzerId);
         if (!tierchen) return interaction.followUp(nurFuerDich('Dieses Tierchen gibt es nicht mehr.'));
 
-        // Beide Namen in einem Abruf: fehlen sie im Cache, fragt holeAnzeigenamen Discord nur einmal.
-        const namen = await holeAnzeigenamen(interaction.guild, [besitzerId, interaction.user.id], 'Tierchen');
+        const namen = await holeNamen(interaction.guild, tierchen, [besitzerId, interaction.user.id]);
         const besitzer = namen.get(besitzerId)!;
         const streichler = namen.get(interaction.user.id)!;
         if (tierchen.zustand === 'wald') {
@@ -326,7 +348,7 @@ class TierchenHandler {
         const gezaehlt = await tierchenService.streichle(besitzerId, interaction.user.id);
         const neu = gezaehlt ? 1 : 0;
         const aktuell = {...tierchen, gestreichelt: tierchen.gestreichelt + neu, begegnungen: tierchen.begegnungen + neu};
-        return interaction.editReply(baueKarte(aktuell, besitzerId, besitzer,
+        return interaction.editReply(baueKarte(aktuell, besitzerId, namen,
             streichelSatz(tierchen, besitzer, streichler, besitzerId === interaction.user.id,
                 waehleReaktion(tierchen, besitzerId, 'streicheln', STREICHEL_ZEILEN))));
     }
@@ -347,14 +369,14 @@ class TierchenHandler {
             return interaction.followUp(nurFuerDich('Dein Tierchen ist gerade beleidigt im Wald. Füttere es einmal, dann spielt es wieder mit.'));
         }
 
-        const namen = await holeAnzeigenamen(interaction.guild, [besitzerId, gastId], 'Tierchen');
+        const namen = await holeNamen(interaction.guild, gastgeber, [besitzerId, gastId]);
         const besitzer = namen.get(besitzerId)!;
         if (gastgeber.zustand === 'wald') {
             return interaction.followUp(nurFuerDich(`${beschreibe(gastgeber, besitzer)} ist gerade beleidigt im Wald und mag nicht spielen.`));
         }
         const neu = await tierchenService.spiele(besitzerId, gastId) ? 1 : 0;
         const aktuell = {...gastgeber, gespielt: gastgeber.gespielt + neu, begegnungen: gastgeber.begegnungen + neu};
-        return interaction.editReply(baueKarte(aktuell, besitzerId, besitzer,
+        return interaction.editReply(baueKarte(aktuell, besitzerId, namen,
             spielSatz(gast, namen.get(gastId)!, gastgeber, besitzer, waehleZufaellig(SPIEL_ZEILEN))));
     }
 
