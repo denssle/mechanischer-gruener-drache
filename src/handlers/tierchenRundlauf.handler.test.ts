@@ -1,5 +1,5 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
-import {MessageFlags} from 'discord.js';
+import {HTTPError, MessageFlags} from 'discord.js';
 
 // Redis im Speicher: geprüft wird das Zusammenspiel von Runde, Schlange und Pause.
 const redis = vi.hoisted(() => new Map<string, string>());
@@ -36,8 +36,8 @@ const laengster = (texte: readonly string[]) => [...texte].sort((a, b) => b.leng
 
 const klick = (aktion: Parameters<typeof rundlaufId>[0], von: string) => ({
     customId: rundlaufId(aktion, aktion === 'eroeffnen' ? '' : 'runde'), id: 'runde', user: {id: von}, guild: {},
-    message: {id: 'nachricht', edit: vi.fn()},
-    reply: vi.fn(), deferUpdate: vi.fn(), editReply: vi.fn().mockResolvedValue({}), followUp: vi.fn(),
+    message: {id: 'nachricht', edit: vi.fn(), fetch: vi.fn()},
+    deferred: false, reply: vi.fn(), deferUpdate: vi.fn(async function (this: any) { this.deferred = true; }), editReply: vi.fn().mockResolvedValue({}), followUp: vi.fn(),
 } as any);
 const klicke = async (aktion: Parameters<typeof rundlaufId>[0], von: string) => {
     const interaction = klick(aktion, von);
@@ -89,6 +89,14 @@ describe('TierchenRundlaufHandler', () => {
             interaction.followUp.mockRejectedValue(new Error('Discord weg'));
             await expect(tierchenRundlaufHandler.handleButton(interaction)).rejects.toThrow('Discord weg');
             expect(redis.has(PAUSE)).toBe(false);
+            expect(teilnehmer()).toBeNull();
+        });
+
+        it('lässt die Runde nach einem Aussetzer spielbar, sie kann trotzdem im Kanal stehen', async () => {
+            const interaction = klick('eroeffnen', 'chef');
+            interaction.followUp.mockRejectedValue(new HTTPError(503, 'Service Unavailable', 'POST', 'x', {}));
+            await expect(tierchenRundlaufHandler.handleButton(interaction)).rejects.toThrow();
+            expect(teilnehmer()).toEqual(['chef']);
         });
     });
 
@@ -118,6 +126,37 @@ describe('TierchenRundlaufHandler', () => {
             tiere.a = t;
             const interaction = await klicke('beitreten', 'a');
             expect(teilnehmer()).toEqual(['chef']);
+            expect(erste(interaction.followUp).flags).toBe(MessageFlags.Ephemeral);
+        });
+
+        it('verarbeitet Klicks in Klickreihenfolge, auch wenn die erste Bestätigung länger dauert', async () => {
+            runde('chef');
+            const erster = klick('beitreten', 'a');
+            erster.deferUpdate = vi.fn(async () => { await new Promise(fertig => setTimeout(fertig, 20)); erster.deferred = true; });
+            await Promise.all([tierchenRundlaufHandler.handleButton(erster), klicke('verlassen', 'a')]);
+            expect(teilnehmer()).toEqual(['chef']);
+        });
+
+        it('zählt den Klick auch, wenn Discord die Bestätigung nicht annimmt', async () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            runde('chef');
+            const interaction = klick('beitreten', 'a');
+            interaction.deferUpdate = vi.fn().mockRejectedValue(new Error('Unknown interaction'));
+            await tierchenRundlaufHandler.handleButton(interaction);
+            expect(teilnehmer()).toEqual(['chef', 'a']);
+            expect(erste(interaction.message.edit).content).toContain('An der Platte (2)');
+            expect(interaction.editReply).not.toHaveBeenCalled();
+            warn.mockRestore();
+        });
+
+        it.each([
+            ['verlassen, ohne dabei zu sein', 'verlassen', 'a', ['chef']],
+            ['volle Platte', 'beitreten', 'a', ['chef', '1', '2', '3', '4', '5', '6', '7']],
+            ['zu wenige beim Start', 'starten', 'chef', ['chef']],
+        ] as const)('zeichnet die Liste neu, falls sie veraltet dasteht: %s', async (_fall, aktion, von, dabei) => {
+            runde(...dabei);
+            const interaction = await klicke(aktion, von);
+            expect(erste(interaction.editReply).content).toContain(`An der Platte (${dabei.length})`);
             expect(erste(interaction.followUp).flags).toBe(MessageFlags.Ephemeral);
         });
 
@@ -179,6 +218,21 @@ describe('TierchenRundlaufHandler', () => {
             expect(teilnehmer()).toEqual(['chef', 'a', 'b']);
             expect(tierchenService.spieleRundlauf).not.toHaveBeenCalled();
         });
+    });
+
+    it('sagt nach dem Aussortieren, wenn es jetzt zu wenige sind', async () => {
+        runde('chef', 'a', 'b');
+        tiere.b = tier('x', {zustand: 'wald'});
+        expect(erste((await klicke('starten', 'chef')).followUp).content).toContain('zu wenige');
+    });
+
+    it.each([[1, true], [0, false]])('räumt eine eingeschlafene Runde auf, aber keinen fertigen Bericht (%d Buttonreihen)', async (reihen, weg) => {
+        const interaction = klick('beitreten', 'a');
+        const nachricht = {components: Array(reihen).fill({}), edit: vi.fn()};
+        interaction.message.fetch.mockResolvedValue(nachricht);
+        await tierchenRundlaufHandler.handleButton(interaction);
+        expect(nachricht.edit).toHaveBeenCalledTimes(weg ? 1 : 0);
+        expect(erste(interaction.followUp).flags).toBe(MessageFlags.Ephemeral);
     });
 
     it('sagt nur für die eröffnende Person ab', async () => {

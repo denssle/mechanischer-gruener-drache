@@ -107,7 +107,7 @@ steht in [Betrieb](betrieb.md); es enthält dieselben Daten und landet in `~/bac
 | `TIERCHEN:GESTREICHELT_VON:<besitzerId>:<userId>` | Marker, dass diese Person dieses Tierchen gerade gestreichelt hat | 1 Stunde (TTL) | Streichelzahl nicht per Dauerklick hochtreiben |
 | `TIERCHEN:HERAUSGEFORDERT:<vonId>:<anId>` | Marker, dass diese Person jene gerade zum Tierchen-Ping-Pong herausgefordert hat | 10 Minuten (TTL), nach einem Match für beide Richtungen sofort weg | Ping-Bremse |
 | `TIERCHEN:PINGPONG_PAUSE:<userId>` | Marker, dass diese Person gerade irgendwen zum Tierchen-Ping-Pong herausgefordert oder einen Tierchen-Rundlauf eröffnet hat | 30 Sekunden (TTL) | Ping-Bremse, damit niemand den halben Server der Reihe nach anpingt |
-| `TIERCHEN:RUNDLAUF:<id>` | offene Runde: wer sie eröffnet hat und wer mitspielt (User-IDs) | bis zum Spielen oder Absagen, höchstens 7 Tage (TTL) | Tierchen-Rundlauf |
+| `TIERCHEN:RUNDLAUF:<id>` | offene Runde: wer sie eröffnet hat und wer mitspielt (User-IDs) | bis zum Spielen oder Absagen, sonst bis 7 Tage nach der letzten Änderung (TTL) | Tierchen-Rundlauf |
 | `TIERCHEN:PINGPONG_LOCK:<messageId>` | Marker, dass diese Herausforderung schon beantwortet ist | 60 Sekunden (TTL) | Schutz gegen doppelt gespielte Matches |
 | `TIERCHEN:GESPIELT_MIT:<userId>:<userId>` | Marker, dass diese beiden Tierchen gerade miteinander gespielt haben (IDs sortiert) | 1 Stunde (TTL) | Spielzahl nicht per Dauerklick hochtreiben |
 

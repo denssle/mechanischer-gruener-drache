@@ -35,7 +35,7 @@ const DU_GEWINNST = {sieger: 1 as const, verlauf: [
 
 const klick = (customId: string, von: string) => ({
     customId, user: {id: von}, guild: {}, message: {id: 'nachricht', edit: vi.fn()},
-    reply: vi.fn(), deferUpdate: vi.fn(), editReply: vi.fn(), followUp: vi.fn(),
+    deferred: false, reply: vi.fn(), deferUpdate: vi.fn(async function (this: any) { this.deferred = true; }), editReply: vi.fn(), followUp: vi.fn(),
 } as any);
 const erste = (fn: any) => fn.mock.calls[0][0];
 

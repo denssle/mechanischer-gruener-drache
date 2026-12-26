@@ -307,10 +307,14 @@ class TierchenService {
                 if (!await redisService.setIfAbsent(KEYS.gespieltMit(a, b), '1', STREICHEL_PAUSE_SEKUNDEN)) continue;
                 await redisService.incrementHashField(KEYS.spielgefaehrten(a), b);
                 await redisService.incrementHashField(KEYS.spielgefaehrten(b), a);
-                gezaehlt.add(a).add(b);
+                // Gleich hier statt am Ende: bricht Redis mittendrin ab, passen Marker und Zahlen zusammen.
+                for (const id of [a, b]) {
+                    if (gezaehlt.has(id)) continue;
+                    gezaehlt.add(id);
+                    await redisService.incrementHashField(KEYS.spielZahl, id);
+                }
             }
         }
-        for (const id of gezaehlt) await redisService.incrementHashField(KEYS.spielZahl, id);
     }
 
     // Das Protokoll ist Beiwerk: scheitert es, soll der Klick trotzdem klappen.
