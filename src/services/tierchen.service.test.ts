@@ -42,8 +42,12 @@ vi.mock('./redis.service.js', () => {
     };
 });
 
-import tierchenService, {berechneZustand, HUNGRIG_BIS, SATT_BIS, ZUFRIEDEN_BIS} from './tierchen.service.js';
+vi.mock('./gassi.service.js', () => ({holeGassi: vi.fn().mockResolvedValue(null)}));
+
+import {holeGassi} from './gassi.service.js';
+import tierchenService, {berechneZustand, HUNGRIG_BIS, persoenlichkeitVon, SATT_BIS, waehleLiebling, ZUFRIEDEN_BIS} from './tierchen.service.js';
 import {TIERCHEN_ARTEN} from '../data/tierchen.js';
+import {TIERCHEN_PERSOENLICHKEITEN} from '../data/tierchenPersoenlichkeiten.js';
 
 const vergeben = () => speicher.hashes.get('TIERCHEN:VERGEBEN')!;
 
@@ -225,6 +229,88 @@ describe('tierchen.service', () => {
         [HUNGRIG_BIS, 'wald'],
     ])('%d ms nach dem Füttern ist es %s', (vergangen, zustand) => {
         expect(berechneZustand(1000, 1000 + vergangen)).toBe(zustand);
+    });
+
+    it('zählt Spielen für beide Tiere, aber je Paar nur einmal pro Stunde, egal wer klickt', async () => {
+        await tierchenService.suche('a');
+        await tierchenService.suche('b');
+
+        expect(await tierchenService.spiele('a', 'b')).toBe(true);
+        expect(await tierchenService.spiele('a', 'b')).toBe(false);
+        expect(await tierchenService.spiele('b', 'a')).toBe(false);
+        expect(await tierchenService.spiele('a', 'c')).toBe(true);
+
+        expect(await tierchenService.getTierchen('a')).toMatchObject({gespielt: 2, begegnungen: 2});
+        expect(await tierchenService.getTierchen('b')).toMatchObject({gespielt: 1, begegnungen: 1});
+        expect(Object.fromEntries(speicher.hashes.get('TIERCHEN:SPIELGEFAEHRTEN:a')!)).toEqual({b: '1', c: '1'});
+        const gespielt = [...speicher.listen.values()].flat().map(e => JSON.parse(e)).filter(e => e.aktion === 'gespielt');
+        expect(gespielt).toMatchObject([{von: 'b', tier: 'a'}, {von: 'c', tier: 'a'}]);
+    });
+
+    it('kürt den Lieblingsspielgefährten erst ab drei Spielen, mit aktuellem Spitznamen', async () => {
+        await tierchenService.suche('a');
+        await tierchenService.suche('b');
+        await tierchenService.setSpitzname('b', 'Wölkchen');
+        for (let i = 1; i <= 3; i++) {
+            expect((await tierchenService.getTierchen('a'))?.liebling).toBeNull();
+            speicher.locks.clear(); // die Stunde ist um
+            await tierchenService.spiele('a', 'b');
+        }
+
+        expect((await tierchenService.getTierchen('a'))?.liebling).toEqual({besitzerId: 'b', spitzname: 'Wölkchen'});
+    });
+
+    it('nimmt den häufigsten Spielgefährten und bleibt bei Gleichstand bei demselben', () => {
+        // Als Zahl verglichen: als Text wäre "9" größer als "10".
+        expect(waehleLiebling({b: '9', c: '10', d: '2'})).toBe('c');
+        expect(waehleLiebling({b: '4', c: '4'})).toBe('b');
+        expect(waehleLiebling({c: '4', b: '4'})).toBe('b');
+        expect(waehleLiebling({})).toBeNull();
+    });
+
+    it('holt die Gassirunden seit der Adoption', async () => {
+        vi.useFakeTimers({now: new Date('2027-01-10T12:00:00Z')});
+        await tierchenService.suche('a');
+        const gassi = {runden: 2, kilometer: 8, minuten: 30};
+        vi.mocked(holeGassi).mockResolvedValueOnce(gassi);
+
+        expect((await tierchenService.getTierchen('a'))?.gassi).toEqual(gassi);
+        expect(holeGassi).toHaveBeenLastCalledWith('a', Date.parse('2027-01-10T12:00:00Z'));
+    });
+
+    it('zeigt das Tier auch, wenn die Sporteinträge nicht zu laden sind', async () => {
+        await tierchenService.suche('a');
+        const warnung = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.mocked(holeGassi).mockRejectedValueOnce(new Error('Redis weg'));
+
+        expect(await tierchenService.getTierchen('a')).toMatchObject({zustand: 'satt', gassi: null});
+        expect(warnung).toHaveBeenCalled();
+    });
+
+    it('zählt Füttern und Streicheln zusammen als Begegnungen', async () => {
+        await tierchenService.suche('a');
+        expect((await tierchenService.getTierchen('a'))?.begegnungen).toBe(0);
+
+        await tierchenService.fuettere('a');
+        await tierchenService.streichle('a', 'b');
+        await tierchenService.streichle('a', 'b');
+
+        expect((await tierchenService.getTierchen('a'))?.begegnungen).toBe(2);
+    });
+
+    // Feste Werte: ändert sich die Ableitung, bekämen alle Tiere still eine andere Persönlichkeit.
+    it('leitet die Persönlichkeit immer gleich ab', () => {
+        expect(['1', '2', '3'].map(id => persoenlichkeitVon(id, 'kellerassel').id)).toEqual(['eitel', 'verschlafen', 'vornehm']);
+    });
+
+    it('verteilt alle Persönlichkeiten halbwegs gleichmäßig', () => {
+        const anzahl = new Map<string, number>();
+        for (const art of TIERCHEN_ARTEN) {
+            const {id} = persoenlichkeitVon('123456789012345678', art.id);
+            anzahl.set(id, (anzahl.get(id) ?? 0) + 1);
+        }
+        expect(anzahl.size).toBe(TIERCHEN_PERSOENLICHKEITEN.length);
+        expect(Math.min(...anzahl.values())).toBeGreaterThan(TIERCHEN_ARTEN.length / TIERCHEN_PERSOENLICHKEITEN.length / 2);
     });
 
     it('hat nur eindeutige Arten mit Artikel im Namen', () => {

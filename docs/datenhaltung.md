@@ -30,7 +30,7 @@ steht in [Betrieb](betrieb.md); es enthält dieselben Daten und landet in `~/bac
 | `CHARACTER:LINK:<userId>`, `CHARACTER:ALL_LINKS` | öffentlicher LotGD-Charaktername | bis `/charakter entfernen` | `/charakter`, Hervorhebung in `/online`/`/ereignisse` |
 | `TWITCH:USER:*`, `TWITCH:MAPPING:*`, `TWITCH:SUBSCRIPTION:*`, `TWITCH:ALL_LINKS` | Twitch-Login ↔ Discord-User, EventSub-Subscription-IDs | bis `/twitch entfernen` (oder Revocation) | Live-Benachrichtigungen |
 | `TWITCH:NOTIFICATION_CHANNEL`, `TWITCH:NOTIFICATION_ROLE` | Admin-Konfiguration | bis zum Überschreiben | Live-Benachrichtigungen |
-| `SPORT:ENTRY:<id>`, `SPORT:USER:<userId>` | Sport-Einträge: Distanz, optionale Aktivitätsminuten, Aktivität, Datum, optionale Notiz | dauerhaft (bis `/sport loeschen`) | `/sport statistik` |
+| `SPORT:ENTRY:<id>`, `SPORT:USER:<userId>` | Sport-Einträge: Distanz, optionale Aktivitätsminuten, Aktivität, Datum, optionale Notiz | dauerhaft (bis `/sport loeschen`) | `/sport statistik`, Gassirunden auf der Karte von `/tierchen` |
 | `SPORT:ENTRIES` | Globaler Index der Sporteintrags-IDs als Sorted Set; Erfassungszeitpunkt (`createdAt`) als Score | dauerhaft | Zeitlich begrenzte Auswertungen, insbesondere Ressourcenberechnung ab Staffel 2; Prüfung, ob der Mitternachts-Post fällig ist (nur nach Tagen mit Eingabe) |
 | `SPORT:HIGHSCORE`, `SPORT:MILESTONES`, `SPORT:ANNOUNCEMENT_CHANNEL` | Kilometer je User, Meilensteine, Ankündigungskanal | dauerhaft | `/sport gesamt`, Meilenstein-Ankündigungen |
 | `SPORT:MINUTEN` | Aktivitätsminuten je User | dauerhaft | `/sport gesamt` (ab Schritt 2) |
@@ -91,15 +91,18 @@ steht in [Betrieb](betrieb.md); es enthält dieselben Daten und landet in `~/bac
 | `TIERCHEN:VERGEBEN` (Hash Art-ID→User-ID) | wem welches Tierchen gehört | dauerhaft | `/tierchen`, jede Art nur einmal |
 | `TIERCHEN:SPITZNAME` (Hash userId→Text) | selbst gewählter Spitzname des Tierchens | bis zum Überschreiben | `/tierchen` |
 | `TIERCHEN:GEFUETTERT` (Hash userId→Zeitpunkt) | letztes Füttern, keine Historie | bis zum Überschreiben | Hunger berechnen |
-| `TIERCHEN:GESTREICHELT` (Hash userId→Zahl) | wie oft das Tierchen gestreichelt wurde | dauerhaft | `/tierchen anzeigen` |
-| `TIERCHEN:FUETTER_ZAHL` (Hash userId→Zahl) | wie oft jemand das eigene Tierchen gefüttert hat (die Vergabe zählt nicht) | dauerhaft, ab 1.124.0 | spätere Erfolge |
+| `TIERCHEN:GESTREICHELT` (Hash userId→Zahl) | wie oft das Tierchen gestreichelt wurde | dauerhaft | `/tierchen anzeigen`, Kennenlernen der Persönlichkeit |
+| `TIERCHEN:FUETTER_ZAHL` (Hash userId→Zahl) | wie oft jemand das eigene Tierchen gefüttert hat (die Vergabe zählt nicht) | dauerhaft, ab 1.124.0 | Kennenlernen der Persönlichkeit, spätere Erfolge |
 | `TIERCHEN:STREICHEL_ZAHL` (Hash userId→Zahl) | wie oft jemand gestreichelt hat (gezählte, also höchstens einmal pro Stunde und Tier) | dauerhaft, ab 1.124.0 | spätere Erfolge |
 | `TIERCHEN:GESTREICHELTE:<userId>` (Set) | wessen Tierchen die Person schon gestreichelt hat (User-IDs, das eigene inklusive) | dauerhaft, ab 1.124.0 | spätere Erfolge („50 fremde Tiere“) |
-| `TIERCHEN:PROTOKOLL:<jahr>` (Liste) | je Ereignis Zeitpunkt, Aktion (gefunden, gefüttert, zurückgelockt, satt, gestreichelt, getauft), wer geklickt hat, wessen Tier, beim Finden die Art – **keine** Namen, **keine** Spitznamen | dauerhaft (je Jahr eigener Key), ab 1.124.0 | späterer Jahresrückblick |
+| `TIERCHEN:SPIEL_ZAHL` (Hash userId→Zahl) | wie oft das Tierchen mit anderen gespielt hat | dauerhaft, ab 1.129.0 | `/tierchen anzeigen`, Kennenlernen der Persönlichkeit |
+| `TIERCHEN:SPIELGEFAEHRTEN:<userId>` (Hash userId→Zahl) | mit wessen Tierchen das eigene wie oft gespielt hat | dauerhaft, ab 1.129.0 | Lieblingsspielgefährte auf der Karte, spätere Freundschaften und Erfolge |
+| `TIERCHEN:PROTOKOLL:<jahr>` (Liste) | je Ereignis Zeitpunkt, Aktion (gefunden, gefüttert, zurückgelockt, satt, gestreichelt, gespielt, getauft), wer geklickt hat, wessen Tier, beim Finden die Art – **keine** Namen, **keine** Spitznamen | dauerhaft (je Jahr eigener Key), ab 1.124.0 | späterer Jahresrückblick |
 | `TIERCHEN:ADOPTIERT` (Hash userId→Zeitpunkt) | wann das Tierchen zugelaufen ist | dauerhaft, wird nie überschrieben | Alter und Adoptionstag auf der Karte |
 | `TIERCHEN:SUCHE:<userId>` | Marker, dass die Person gerade ein Tierchen sucht | 10 Sekunden (TTL) | Schutz gegen doppelte Vergabe |
 | `TIERCHEN:SATT_GEMERKT:<userId>` | Marker, dass ein satter Fütterversuch schon im Protokoll steht | 1 Stunde (TTL) | Protokoll nicht per Dauerklick aufblähen |
 | `TIERCHEN:GESTREICHELT_VON:<besitzerId>:<userId>` | Marker, dass diese Person dieses Tierchen gerade gestreichelt hat | 1 Stunde (TTL) | Streichelzahl nicht per Dauerklick hochtreiben |
+| `TIERCHEN:GESPIELT_MIT:<userId>:<userId>` | Marker, dass diese beiden Tierchen gerade miteinander gespielt haben (IDs sortiert) | 1 Stunde (TTL) | Spielzahl nicht per Dauerklick hochtreiben |
 
 ## Geburtstage (seit 2026-07-29)
 

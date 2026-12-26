@@ -68,6 +68,6 @@ Ist kein Ankündigungskanal konfiguriert oder abrufbar, bleibt die Stufe ebenfal
 
 ## Befehle
 
-- `/camp ressourcen` – verfügbare und insgesamt gesammelte Ressourcen sowie die nächste Stufe
+- `/camp ressourcen` – verfügbare und insgesamt gesammelte Ressourcen, die nächste Stufe sowie die Umrechnung von Kilometern und Aktivitätsminuten in Camp-Ressourcen
 - `/camp starten` – startet die Camp-Ressourcensammlung, nur für Administratoren
 - `/camp hilfe` – Übersicht der Camp-Befehle

@@ -411,6 +411,31 @@ export const STREICHEL_ZEILEN = [
     'erklärt diese Hand hiermit zur Lieblingshand.',
 ];
 
+// Ganze Sätze hinter "X spielt mit Y." (spielSatz im Handler). Sie müssen zu JEDEM Paar passen, auch zu
+// Stein und Wolke: keine Körperteile, immer beide zusammen ("die beiden", "sie"), und niemand gewinnt.
+export const SPIEL_ZEILEN = [
+    'Verstecken klappt hervorragend: Nach einer Stunde suchen die beiden sich immer noch.',
+    'Die Regeln versteht niemand, aber beide halten sich streng daran.',
+    'Am Ende steht es unentschieden. Worin, ist nicht überliefert.',
+    'Die beiden bauen eine Höhle aus Decken und lassen niemanden mehr rein.',
+    'Es geht wild zu. Eine Vase hat es nicht überlebt.',
+    'Die beiden starren sich so lange an, bis es für alle anderen unangenehm wird.',
+    'Aus Fangen wird Herumliegen, und das können beide sehr gut.',
+    'Irgendwann vergessen beide, was sie eigentlich spielen, und machen trotzdem weiter.',
+    'Die beiden spielen Kaufladen. Ein Blatt kostet jetzt drei Steinchen.',
+    'Es wird getuschelt und gekichert. Worüber, verraten die beiden nicht.',
+    'Die beiden gründen einen Geheimbund. Das Losungswort haben sie schon wieder vergessen.',
+    'Das Spiel heißt „Wer ist länger still?“ und dauert bis zum Abendessen.',
+    'Die beiden teilen sich ein Stöckchen. Friedlich, meistens.',
+    'Danach sind beide müde, schmutzig und sehr zufrieden.',
+    'Die beiden erfinden einen Tanz. Er sieht aus wie ein Missgeschick, ist aber Absicht.',
+    'Sie spielen „Der Boden ist Lava“ und nehmen es ausgesprochen ernst.',
+    'Die beiden schmieden einen Plan. Er hat mit der Keksdose zu tun.',
+    'Beim Abschied tun beide so, als wäre es für immer.',
+    'Sie spielen Drache und Held. Beide wollen der Drache sein.',
+    'Die beiden rollen einen Hügel hinunter und wollen sofort nochmal.',
+];
+
 // Hinter dem Tier, wenn es mit Futter aus dem Wald zurückkommt.
 export const WALD_ZEILEN = [
     'kommt aus dem Wald zurück, frisst alles auf und tut so, als wäre nie etwas gewesen.',
