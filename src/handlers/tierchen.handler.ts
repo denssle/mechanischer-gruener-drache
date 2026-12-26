@@ -56,6 +56,7 @@ export const TIERCHEN_HILFE =
     `- **Füttern** und **Taufen** (Spitzname, jederzeit änderbar) gehen nur beim eigenen Tierchen\n` +
     `- **Streicheln** geht bei allen. Pro Person und Tierchen zählt höchstens ein Streicheln pro Stunde, gefreut wird sich trotzdem jedes Mal\n` +
     `- **Spielen** auf der Karte von jemand anderem: dein Tierchen spielt mit diesem hier. Gezählt wird höchstens einmal pro Stunde und Paar\n` +
+    `Nach dem Füttern bringt es dir manchmal ein **Fundstück** mit. Das neueste hütet es, bis es etwas Besseres findet.\n` +
     `Zum **Gassi gehen** kommt es bei deinem Sport mit: Jeder Tag mit einem Eintrag über \`/sport eintragen\` oder im Sport-Kanal ist eine Runde, egal ob Kilometer oder Minuten.\n` +
     `Jedes Tierchen hat eine eigene Persönlichkeit. Welche, zeigt sich, wenn ihr euch eine Weile kennt.\n` +
     `Wer noch keins hat, bekommt dort den Button **Tierchen finden**: dir läuft ein zufälliges Tier oder Monster zu. Jedes gibt es nur einmal, und du behältst, was du bekommst.\n` +
@@ -188,6 +189,7 @@ export function baueKarte(tierchen: Tierchen, besitzerId: string, namen: Map<str
         tierchen.gestreichelt === 0 ? 'Wurde noch nie gestreichelt.' : `Bisher ${tierchen.gestreichelt}-mal gestreichelt.`,
         ...(tierchen.gespielt > 0 ? [`Schon ${tierchen.gespielt}-mal mit anderen gespielt.`] : []),
         ...(tierchen.liebling ? [lieblingsZeile(tierchen.liebling.spitzname, namen.get(tierchen.liebling.besitzerId)!)] : []),
+        ...(tierchen.fundstueck ? [`Hütet gerade: ${tierchen.fundstueck.name}.`] : []),
         ...(tierchen.gassi ? [gassiZeile(tierchen.gassi)] : []),
     ];
     return {
@@ -322,15 +324,16 @@ class TierchenHandler {
         const gefuettert = await tierchenService.fuettereWennNoetig(besitzerId);
         if (!gefuettert) return interaction.followUp(nurFuerDich('Dieses Tierchen gibt es nicht mehr.'));
 
-        const {tierchen, ergebnis} = gefuettert;
+        const {tierchen, ergebnis, mitgebracht} = gefuettert;
         const namen = await holeNamen(interaction.guild, tierchen, [besitzerId]);
         const besitzer = namen.get(besitzerId)!;
         const wer = beschreibe(tierchen, besitzer);
-        const zuletzt = ergebnis === 'satt' ? `${wer} ${waehleZufaellig(SATT_ZEILEN)}`
+        const reaktion = ergebnis === 'satt' ? `${wer} ${waehleZufaellig(SATT_ZEILEN)}`
             : ergebnis === 'zurueckgelockt' ? `${wer} ${waehleZufaellig(WALD_ZEILEN)}`
             : `${wer} ${waehleReaktion(tierchen, besitzerId, 'futter', FUTTER_ZEILEN)}`;
+        const zuletzt = mitgebracht ? `${reaktion}\nUnd es hat dir etwas mitgebracht: **${mitgebracht.name}**. ${mitgebracht.geschichte}` : reaktion;
         // Ein sattes Tier wurde nicht gefüttert, das zählt auch nicht als Begegnung.
-        const aktuell = {...tierchen, zustand: 'satt' as const, begegnungen: tierchen.begegnungen + (ergebnis === 'satt' ? 0 : 1)};
+        const aktuell = {...tierchen, zustand: 'satt' as const, fundstueck: mitgebracht ?? tierchen.fundstueck, begegnungen: tierchen.begegnungen + (ergebnis === 'satt' ? 0 : 1)};
         return interaction.editReply(baueKarte(aktuell, besitzerId, namen, zuletzt));
     }
 
