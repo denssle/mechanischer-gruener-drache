@@ -311,9 +311,12 @@ describe('TierchenHandler', () => {
 
         it('kommt mit einer Art ohne eigene Reaktionen klar', async () => {
             vi.mocked(tierchenService.getTierchen).mockResolvedValue({...ASSEL, art: {id: 'abgeschafft', name: 'ein Tierchen unbekannter Art'}});
+            // Fester Wurf auf die Zeilen der Art: ohne ihn kam in 15 % der Fälle eine zur Jahreszeit.
+            const zufall = vi.spyOn(Math, 'random').mockReturnValue(0);
             const interaction = klick('streicheln');
 
             await tierchenHandler.handleButton(interaction);
+            zufall.mockRestore();
 
             expect(STREICHEL_ZEILEN.some(zeile => erste(interaction.editReply).content.endsWith(zeile))).toBe(true);
         });
