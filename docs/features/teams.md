@@ -1,6 +1,6 @@
 # Teams (Feuer, Wasser, Luft, Erde)
 
-Vier feste Teams, zunächst nur für Ping-Pong (seit 1.132.0, Idee vom 2026-11-07, durchentschieden am 2026-12-18 und 2026-12-25). Wer Ping-Pong-Punkte bekommt, bekommt sie auch für sein Team, am Monatsende kommt das beste Team in die Ruhmeshalle. **Gezählt wird ab Januar 2027** (`TEAM_START`). Beitreten geht schon vorher.
+Vier feste Teams, zunächst nur für Ping-Pong (seit 1.133.0, Idee vom 2026-11-07, durchentschieden am 2026-12-18 und 2026-12-25). Wer Ping-Pong-Punkte bekommt, bekommt sie auch für sein Team, am Monatsende kommt das beste Team in die Ruhmeshalle. **Gezählt wird ab Januar 2027** (`TEAM_START`). Beitreten geht schon vorher.
 
 ## Entscheidungen
 

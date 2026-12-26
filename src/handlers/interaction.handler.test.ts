@@ -42,6 +42,7 @@ vi.mock('./teamWahl.handler.js', () => ({
         handleButton: vi.fn(),
     }
 }));
+vi.mock('./tierchenPingPong.handler.js', () => ({default: {handleButton: vi.fn()}}));
 
 vi.mock('../services/verspaetung.service.js', () => ({
     beschreibeVerspaetung: vi.fn(() => null),
@@ -62,6 +63,7 @@ import buttonRoleHandler from './buttonRole.handler.js';
 import pingPongHandler from './pingPong.handler.js';
 import tierchenHandler from './tierchen.handler.js';
 import teamWahlHandler from './teamWahl.handler.js';
+import tierchenPingPongHandler from './tierchenPingPong.handler.js';
 import tippService, { kommtTippInFrage } from '../services/tipp.service.js';
 import { beschreibeVerspaetung } from '../services/verspaetung.service.js';
 import { handleInteractionCreate, meldeFehler, zeigeGelegentlichEinenTipp } from './interaction.handler.js';
@@ -116,6 +118,7 @@ describe('interaction.handler', () => {
             expect(pingPongHandler.handleRundlaufButton).toHaveBeenCalledWith(interaction);
             expect(pingPongHandler.handleDoppelButton).toHaveBeenCalledWith(interaction);
             expect(tierchenHandler.handleButton).toHaveBeenCalledWith(interaction);
+            expect(tierchenPingPongHandler.handleButton).toHaveBeenCalledWith(interaction);
             expect(teamWahlHandler.handleButton).toHaveBeenCalledWith(interaction);
         });
 
@@ -251,8 +254,8 @@ describe('interaction.handler', () => {
     });
 
     describe('meldeFehler', () => {
-        const antworten = (status: {deferred: boolean, replied: boolean}) => ({
-            ...status, reply: vi.fn(), editReply: vi.fn(), followUp: vi.fn(),
+        const antworten = (status: {deferred: boolean, replied: boolean, ephemeral?: boolean | null}) => ({
+            ephemeral: status.deferred ? false : null, ...status, reply: vi.fn(), editReply: vi.fn(), followUp: vi.fn(),
         }) as any;
 
         it('antwortet ephemer, wenn noch nichts geantwortet wurde', async () => {
@@ -271,6 +274,16 @@ describe('interaction.handler', () => {
 
             expect(interaction.editReply).toHaveBeenCalledWith(expect.stringContaining('schiefgelaufen'));
             expect(interaction.reply).not.toHaveBeenCalled();
+        });
+
+        // editReply träfe hier die Nachricht mit den Buttons, und der Fehlertext stünde für alle da.
+        it('überschreibt nach deferUpdate nicht die angeklickte Nachricht', async () => {
+            const interaction = antworten({deferred: true, replied: false, ephemeral: null});
+
+            await meldeFehler(interaction);
+
+            expect(interaction.editReply).not.toHaveBeenCalled();
+            expect(interaction.followUp).toHaveBeenCalledWith(expect.objectContaining({flags: MessageFlags.Ephemeral}));
         });
 
         it('hängt sich an eine schon gesendete Antwort', async () => {
