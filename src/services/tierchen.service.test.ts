@@ -349,4 +349,20 @@ describe('tierchen.service', () => {
         expect(new Set(TIERCHEN_ARTEN.map(art => art.name)).size).toBe(TIERCHEN_ARTEN.length);
         for (const {name} of TIERCHEN_ARTEN) expect(name).toMatch(/^(ein|eine|der|die|das|drei) /);
     });
+
+    it('zählt beim Ping-Pong jeden Sieg, das gemeinsame Spielen aber nur einmal pro Stunde', async () => {
+        await tierchenService.suche('a');
+        await tierchenService.suche('b');
+
+        const match = {herausfordererId: 'b', gegnerId: 'a', siegerId: 'a'};
+        await tierchenService.spielePingPong(match);
+        await tierchenService.spielePingPong(match);
+
+        expect(await tierchenService.getTierchen('a')).toMatchObject({pingpongSiege: 2, gespielt: 1, begegnungen: 1});
+        expect(await tierchenService.getTierchen('b')).toMatchObject({pingpongSiege: 0, gespielt: 1, begegnungen: 1});
+        const ereignisse = [...speicher.listen.values()].flat().map(zeile => JSON.parse(zeile));
+        // Angestoßen hat es b, auch wenn a gewonnen hat.
+        expect(ereignisse.filter(e => e.aktion === 'gespielt')).toEqual([expect.objectContaining({von: 'b', tier: 'a'})]);
+        expect(ereignisse.filter(e => e.aktion === 'pingpong')).toEqual([expect.objectContaining({von: 'a', tier: 'b'}), expect.objectContaining({von: 'a', tier: 'b'})]);
+    });
 });

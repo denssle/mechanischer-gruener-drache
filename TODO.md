@@ -62,11 +62,11 @@ bewusst Abgelehntes nach ganz unten (mit Begründung, damit es nicht erneut aufk
     - **Der Bot drängelt nicht:** keine Pings, keine „Dein Tier hat Hunger"-DMs. Der Hunger wird beim Nachschauen aus dem letzten Fütterungszeitpunkt berechnet, ein Hintergrundjob ist nicht nötig.
     - **Streicheln geht auch bei fremden Tieren**, damit es etwas Gemeinsames wird.
     - **Training ist pro Tag gedeckelt**, sonst gewinnt, wer am meisten klickt.
-    - **Kämpfe bleiben offen:** Training hilft spürbar, aber der Underdog braucht eine echte Chance.
+    - **Matches bleiben offen:** Training hilft spürbar, aber der Underdog braucht eine echte Chance.
     - **Sport bringt Futter oder Trainingspunkte**, aber nur als Bonus: auch ohne Sporteintrag muss das Tier satt werden. `/camp` rechnet Sporteinträge schon ähnlich in Ressourcen um.
     - **Das Tier kommt per Zufall** aus einer ganz langen Liste von Tieren und Monstern (300 Einträge in `src/data/tierchen.ts`), man sucht es sich nicht aus. Gern an LotGD angelehnt, z.B. Drachenei, Minitroll, schlecht gelauntes Waldwesen.
     - **Jedes Tier gibt es nur einmal**, doppelt vergeben wird nichts.
-    - **Die Tierart ist nur Flavor:** Die Kellerassel ist genauso stark wie der Drache. Sonst entschiede das Losglück über die Kämpfe.
+    - **Die Tierart ist nur Flavor:** Die Kellerassel ist genauso stark wie der Drache. Sonst entschiede das Losglück über die Matches.
     - **Kein Tauschen, kein Neuwürfeln:** Ein Tier pro Person, und man behält, was man hat. Sonst würfeln alle, bis der Drache kommt. #liebeFürAsseln
     - **Man kann ihm einen Spitznamen geben.**
     - **Grundton: alles super chillig.** Im Zweifel gewinnt die entspanntere Variante.
@@ -74,7 +74,8 @@ bewusst Abgelehntes nach ganz unten (mit Begründung, damit es nicht erneut aufk
   - **Stufenplan:**
     - [x] **Stufe 1 – Tier haben:** zufälliges Tier bekommen, Spitznamen geben, füttern, streicheln, anschauen. Trägt schon für sich.
     - [ ] **Stufe 2 – Training:** wenige Werte (z.B. Kraft, Flinkheit, Sturheit), Tagesdeckel und Sport-Bonus.
-    - [ ] **Stufe 3 – Kämpfe:** Herausforderung per Button nach dem Muster der Ping-Pong-Duelle. Jedes Tier bekommt einen Spezialmove mit eigenem Namen (z.B. „Feuchter Händedruck" für die Kellerassel), auch der ist nur Text ohne Einfluss auf die Stärke. Der teuerste Teil, deshalb erst bauen, wenn nach ein paar Wochen noch gefüttert wird.
+    - [x] **Stufe 3 – Tierchen-Ping-Pong statt Kämpfe** (1.132.0, 2026-12-26): Herausforderung per Button auf der Karte, bis drei Punkte, 50/50, Siege auf der Karte, getrennt von der Bestenliste der Menschen. Siehe `docs/features/tierchen.md`. Kommt das Training (Stufe 2), hilft es spürbar, der Underdog behält aber eine echte Chance (Leitplanke oben).
+    - [ ] **Eigene Spezialschläge je Art** fürs Tierchen-Ping-Pong (z.B. „Feuchter Händedruck“ für die Kellerassel), nur Text ohne Einfluss auf die Stärke. Bei 300 Arten viel Schreibarbeit, geht auch häppchenweise.
   - **Kleine Ideen für nach dem Release** (2026-12-22, unabhängig von den Stufen, je für sich baubar):
     - [x] **Tierchen-Galerie** (`/tierchen alle`, 2026-12-25): wer welches Tier hat, nur für einen selbst oder mit `zeigen` für alle. Siehe `docs/features/tierchen.md`.
     - [x] **Adoptionstag und Alter** (2026-12-22, noch vor dem Release gebaut, damit der Zeitpunkt von Anfang an gespeichert wird): „Seit N Tagen dabei“ auf der Karte, einmal im Jahr „Heute ist Adoptionstag“. Siehe `docs/features/tierchen.md`.
@@ -82,8 +83,8 @@ bewusst Abgelehntes nach ganz unten (mit Begründung, damit es nicht erneut aufk
   - **Ascas Ideen fürs Cozy-Game** (Kommentar vom 2026-12-24 an PR #58, eingeordnet am 2026-12-25). Ihr Leitsatz, der für alles hier gilt: „Etwas, das auch nach Monaten noch Spaß macht, ohne dass man das Gefühl hat, sich täglich darum kümmern zu müssen.“
     - [x] **Persönlichkeiten** (1.128.0, 2026-12-25): 16 Stück, aus Person und Art abgeleitet, sichtbar nach 10 Begegnungen, mit eigenen Futter- und Streichelzeilen. Siehe `docs/features/tierchen.md`.
     - [ ] **Persönlichkeiten ausbauen:** Vorlieben und Zufallsereignisse je Persönlichkeit, weiter reiner Flavor.
-    - [ ] **Bindungslevel**, getrennt vom späteren Tierlevel: wächst durch Füttern, Streicheln, Spielen und **sinkt nie**, auch nicht nach langer Pause. Schaltet Reaktionen, Interaktionen oder kleine Belohnungen frei, damit auch Leute ohne Lust auf Kämpfe ihr Tier weiterentwickeln. Achtung, eingebauter Widerspruch: Alles, was Kümmern belohnt, belohnt auch das tägliche Kümmern. Dagegen: kein Verlust, keine Serien, eher Begegnungen zählen als Klicks pro Tag.
-    - [ ] **Tierlevel** durch Training, Abenteuer und Kämpfe: gehört zu Stufe 2 und 3 oben.
+    - [ ] **Bindungslevel**, getrennt vom späteren Tierlevel: wächst durch Füttern, Streicheln, Spielen und **sinkt nie**, auch nicht nach langer Pause. Schaltet Reaktionen, Interaktionen oder kleine Belohnungen frei, damit auch Leute ohne Lust auf Ping-Pong ihr Tier weiterentwickeln. Achtung, eingebauter Widerspruch: Alles, was Kümmern belohnt, belohnt auch das tägliche Kümmern. Dagegen: kein Verlust, keine Serien, eher Begegnungen zählen als Klicks pro Tag.
+    - [ ] **Tierlevel** durch Training, Abenteuer und Tierchen-Ping-Pong: gehört zu Stufe 2 und 3 oben.
     - [x] **Fundstücke** (1.131.0, 2026-12-26): Beim Füttern bringt das Tier manchmal etwas mit und hütet das neueste Stück, ohne Seltenheitsstufen und ohne Sammlung. Siehe `docs/features/tierchen.md`.
     - [ ] **Mehr Mitbringsel:** Accessoires (Hüte, Halstücher), Spielzeug, Einrichtung, Titel oder neue Interaktionen. Weiter ohne Seltenheitsstufen und ohne Sammelalbum mit Lücken, Lootboxen sind für Ping-Pong verworfen (siehe Verworfen).
     - [ ] **Abenteuer und Erkundungen:** das Tier auf Tour schicken, es kommt mit Fundstücken oder einer kleinen Geschichte zurück, verschiedene Gebiete aus unserer Lore (Wald, Dorf, …) mit eigenen Ereignissen. **Wartetimer sind für Ping-Pong verworfen:** deshalb ohne Ping zurückkommen und warten, bis man das nächste Mal nachschaut, egal wie lange das dauert.
@@ -94,7 +95,8 @@ bewusst Abgelehntes nach ganz unten (mit Begründung, damit es nicht erneut aufk
     - [x] **Tiere miteinander spielen lassen** (1.129.0, 2026-12-25): Button **Spielen** auf der Karte eines fremden Tiers, mit kleiner Szene und ohne Gewinner. Wer mit wem spielt, wird schon gezählt (`TIERCHEN:SPIELGEFAEHRTEN:<userId>`), Grundlage für Freundschaften und Erfolge. Siehe `docs/features/tierchen.md`.
     - [x] **Lieblingsspielgefährte** (1.130.0, 2026-12-26): steht ab drei gemeinsamen Spielen auf der Karte, ohne Zahl und ohne Rangliste. Siehe `docs/features/tierchen.md`.
     - [x] **Gassi gehen** (1.129.0, 2026-12-25): Jeder Tag mit Sporteintrag seit der Adoption ist eine Gassirunde, egal ob Kilometer oder Minuten. Siehe `docs/features/tierchen.md`. Kann später Grundlage für den Sport-Bonus in Stufe 2 sein.
-  - **Vor dem Bau noch zu entscheiden:** Zahlen (wie viel Training pro Tag, Umrechnung von Sport) und das Verhältnis der Kämpfe zu **Völkern und Klassen** sowie **Teams** weiter oben.
+  - [ ] **Tierchen als Zuschauer beim Ping-Pong der Menschen** (Idee vom 2026-12-26, kleine Beigabe zu Stufe 3): Im Ergebnis eines Duells steht ab und zu eine Zeile über das Tierchen einer der beiden Personen, z.B. „Brunhilde (eine leicht feuchte Kellerassel) hat den Ball gefangen und gibt ihn nicht mehr her.“ Selten, nur Flavor ohne Einfluss auf das Ergebnis, denn Buffs und Debuffs sind für Ping-Pong verworfen (siehe Verworfen). Scheitert der Abruf des Tierchens, darf das weder Ergebnis noch Punkte kosten.
+  - **Vor dem Bau noch zu entscheiden:** Zahlen (wie viel Training pro Tag, Umrechnung von Sport) und das Verhältnis des Trainings zu **Völkern und Klassen** sowie **Teams** weiter oben.
   - **Mitzuziehen:** Spitznamen sind Freitext, also `allowedMentions` einschränken und Markdown entschärfen. Dazu `*.command.test.ts`, `HELP_TEXT` (liegt am 2000-Zeichen-Limit), `src/data/tipps.ts`, eine Feature-Datei unter `docs/features/` samt Index-Zeile und die neuen Redis-Keys in `docs/datenhaltung.md`.
 
 ## Erledigt
