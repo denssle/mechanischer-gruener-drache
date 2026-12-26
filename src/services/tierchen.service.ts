@@ -283,10 +283,13 @@ class TierchenService {
 
     // Ein Match im Tierchen-Ping-Pong. Jeder Sieg zählt (beide mussten zustimmen), als gemeinsames Spielen
     // zählt es für beide gleich, mit derselben Stundenpause wie der Button "Spielen".
-    async spielePingPong(siegerId: string, verliererId: string): Promise<void> {
+    async spielePingPong({herausfordererId, gegnerId, siegerId}: {herausfordererId: string; gegnerId: string; siegerId: string}): Promise<void> {
+        const verliererId = siegerId === herausfordererId ? gegnerId : herausfordererId;
         await redisService.incrementHashField(KEYS.pingpongSiege, siegerId);
         await this.protokolliere({zeit: Date.now(), aktion: 'pingpong', von: siegerId, tier: verliererId});
-        await this.spiele(verliererId, siegerId);
+        // Wie beim Button "Spielen": der Gast ist, wer es angestoßen hat, nicht wer gewonnen hat. Eigener
+        // Fehlerfall, denn der Sieg ist hier schon gebucht.
+        await this.spiele(gegnerId, herausfordererId).catch(warneUndWeiter('Tierchen-Ping-Pong: Sieg gezählt, gemeinsames Spielen nicht'));
     }
 
     // Das Protokoll ist Beiwerk: scheitert es, soll der Klick trotzdem klappen.

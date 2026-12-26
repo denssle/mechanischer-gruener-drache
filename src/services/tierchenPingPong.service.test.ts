@@ -1,12 +1,19 @@
-import {afterEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-vi.mock('./redis.service.js', () => ({default: {setIfAbsent: vi.fn().mockResolvedValue(true), delete: vi.fn()}}));
+vi.mock('./redis.service.js', () => ({default: {setIfAbsent: vi.fn(), delete: vi.fn()}}));
 
 import redisService from './redis.service.js';
-import tierchenPingPongService, {GEWINNPUNKTE, HERAUSFORDERUNG_PAUSE_SEKUNDEN, spieleMatch} from './tierchenPingPong.service.js';
+import tierchenPingPongService, {GEWINNPUNKTE, HERAUSFORDERUNG_PAUSE_SEKUNDEN, PERSON_PAUSE_SEKUNDEN, spieleMatch} from './tierchenPingPong.service.js';
 import {PINGPONG_ABLEHNUNGEN, PINGPONG_ENDE_ZEILEN, TIERCHEN_SCHLAEGE} from '../data/tierchenPingPong.js';
 
 describe('tierchenPingPong.service', () => {
+    // Die Marker, die gerade gesetzt sind.
+    let marker: Set<string>;
+    beforeEach(() => {
+        marker = new Set();
+        vi.mocked(redisService.setIfAbsent).mockImplementation(async key => !marker.has(key) && !!marker.add(key));
+        vi.mocked(redisService.delete).mockImplementation(async key => { marker.delete(key); });
+    });
     afterEach(() => { vi.restoreAllMocks(); });
 
     it.each([[0, 0, [3, 0]], [0.99, 1, [0, 3]]])('Wurf %d: Tier %d gewinnt glatt', (wurf, sieger, ergebnis) => {
@@ -30,12 +37,43 @@ describe('tierchenPingPong.service', () => {
         }
     });
 
-    it('bremst Herausforderungen je Richtung und gibt die Revanche wieder frei', async () => {
-        await tierchenPingPongService.darfHerausfordern('a', 'b');
-        await tierchenPingPongService.gibRevancheFrei('a', 'b');
-
+    it('bremst je Paar und je Person', async () => {
+        expect(await tierchenPingPongService.pruefeHerausforderung('a', 'b')).toBe('frei');
         expect(redisService.setIfAbsent).toHaveBeenCalledWith('TIERCHEN:HERAUSGEFORDERT:a:b', '1', HERAUSFORDERUNG_PAUSE_SEKUNDEN);
-        expect(redisService.delete).toHaveBeenCalledWith('TIERCHEN:HERAUSGEFORDERT:a:b');
+        expect(redisService.setIfAbsent).toHaveBeenCalledWith('TIERCHEN:PINGPONG_PAUSE:a', '1', PERSON_PAUSE_SEKUNDEN);
+
+        expect(await tierchenPingPongService.pruefeHerausforderung('a', 'b')).toBe('gerade_erst');
+        // Der Reihe nach andere anpingen geht auch nicht, und c ist danach nicht zehn Minuten gesperrt.
+        expect(await tierchenPingPongService.pruefeHerausforderung('a', 'c')).toBe('pause');
+        expect(marker).not.toContain('TIERCHEN:HERAUSGEFORDERT:a:c');
+        // Andere Leute bremst das nicht, auch nicht in Gegenrichtung.
+        expect(await tierchenPingPongService.pruefeHerausforderung('b', 'a')).toBe('frei');
+    });
+
+    it('lässt "gerade erst" keine Pause für andere Gegner auslösen', async () => {
+        marker.add('TIERCHEN:HERAUSGEFORDERT:a:b');
+        await tierchenPingPongService.pruefeHerausforderung('a', 'b');
+        expect(await tierchenPingPongService.pruefeHerausforderung('a', 'c')).toBe('frei');
+    });
+
+    it('nimmt eine nicht angekommene Herausforderung ganz zurück', async () => {
+        await tierchenPingPongService.pruefeHerausforderung('a', 'b');
+        await tierchenPingPongService.nimmHerausforderungZurueck('a', 'b');
+        expect(marker.size).toBe(0);
+    });
+
+    it('gibt die Revanche in beide Richtungen frei', async () => {
+        await tierchenPingPongService.pruefeHerausforderung('a', 'b');
+        await tierchenPingPongService.pruefeHerausforderung('b', 'a');
+        await tierchenPingPongService.gibRevancheFrei('a', 'b');
+        expect([...marker].filter(key => key.includes('HERAUSGEFORDERT'))).toEqual([]);
+    });
+
+    it('lässt eine Nachricht nur einmal beantworten, bis sie freigegeben wird', async () => {
+        expect(await tierchenPingPongService.beanspruche('n')).toBe(true);
+        expect(await tierchenPingPongService.beanspruche('n')).toBe(false);
+        await tierchenPingPongService.gibFrei('n');
+        expect(await tierchenPingPongService.beanspruche('n')).toBe(true);
     });
 
     it('hat nur eindeutige, ganze Sätze ohne Pronomen fürs Tier und genug Schläge für ein Match', () => {

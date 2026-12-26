@@ -92,9 +92,13 @@ export async function meldeFehler(interaction: RepliableInteraction, ausloeser?:
     if (istAntwortVerbraucht(ausloeser)) return;
     const content = 'Da ist etwas schiefgelaufen. Versuch es gleich nochmal.';
     try {
-        if (interaction.deferred && !interaction.replied) {
+        // Nach deferUpdate (Klick auf eine bestehende Nachricht) bearbeitet editReply DIESE Nachricht: der
+        // Fehlertext überschriebe für alle die Karte oder Herausforderung. discord.js setzt `ephemeral` nur
+        // bei deferReply, nach deferUpdate bleibt es null.
+        const nachDeferUpdate = interaction.deferred && interaction.ephemeral === null;
+        if (interaction.deferred && !interaction.replied && !nachDeferUpdate) {
             await interaction.editReply(content);
-        } else if (interaction.replied) {
+        } else if (interaction.replied || nachDeferUpdate) {
             await interaction.followUp({content, flags: MessageFlags.Ephemeral});
         } else {
             await interaction.reply({content, flags: MessageFlags.Ephemeral});

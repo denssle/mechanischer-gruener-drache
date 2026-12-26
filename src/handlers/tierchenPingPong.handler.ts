@@ -2,7 +2,7 @@ import {ActionRowBuilder, ButtonBuilder, ButtonInteraction, ButtonStyle} from 'd
 import tierchenService, {Tierchen} from '../services/tierchen.service.js';
 import tierchenPingPongService, {spieleMatch} from '../services/tierchenPingPong.service.js';
 import {holeAnzeigenamen} from '../services/anzeigename.service.js';
-import {warneUndWeiter} from '../services/fehler.service.js';
+import {beschreibeFehler, istDiscordAussetzer, warneUndWeiter} from '../services/fehler.service.js';
 import {waehleZufaellig} from '../services/zufall.service.js';
 import {PINGPONG_ABLEHNUNGEN, PINGPONG_ENDE_ZEILEN} from '../data/tierchenPingPong.js';
 import {findenAngebot, nurFuerDich, OHNE_PING, PINGPONG_PREFIX, pingPongId, tierName} from './tierchen.handler.js';
@@ -30,6 +30,26 @@ export function matchBericht(tiere: [Tierchen, Tierchen], menschen: [string, str
         '',
         `${gross(tierName(tiere[sieger], menschen[sieger]))} gewinnt ${Math.max(a, b)}:${Math.min(a, b)}. ${ende}`,
     ].join('\n');
+}
+
+// Schreibt die Antwort über die Herausforderung, danach sind die Buttons weg. Bei einem Aussetzer ist offen,
+// ob sie ankam, deshalb derselbe Inhalt nochmal direkt über die Nachricht (wie schreibeBearbeitung im
+// Ping-Pong der Menschen). Scheitert auch das, wird die Nachricht wieder freigegeben: der nächste Klick
+// darf es neu versuchen, statt "schon entschieden" zu lesen.
+async function beantworte(interaction: ButtonInteraction, content: string): Promise<void> {
+    const inhalt = {content, components: [], allowedMentions: OHNE_PING};
+    try {
+        try {
+            await interaction.editReply(inhalt);
+        } catch (error) {
+            if (!istDiscordAussetzer(error)) throw error;
+            console.warn(`Tierchen-Ping-Pong: Antwort gescheitert, bearbeite die Nachricht direkt: ${beschreibeFehler(error)}`);
+            await interaction.message.edit(inhalt);
+        }
+    } catch (error) {
+        await tierchenPingPongService.gibFrei(interaction.message.id).catch(warneUndWeiter('Tierchen-Ping-Pong: Nachricht nicht freigegeben'));
+        throw error;
+    }
 }
 
 class TierchenPingPongHandler {
@@ -63,17 +83,27 @@ class TierchenPingPongHandler {
         if (gegner.zustand === 'wald') {
             return interaction.followUp(nurFuerDich('Dieses Tierchen ist gerade beleidigt im Wald und mag nicht spielen.'));
         }
-        if (!await tierchenPingPongService.darfHerausfordern(vonId, gegnerId)) {
+        // Vor den Markern: scheitert es hier, ist noch nichts gesperrt.
+        const namen = await holeAnzeigenamen(interaction.guild, [vonId, gegnerId], 'Tierchen-Ping-Pong');
+        const pruefung = await tierchenPingPongService.pruefeHerausforderung(vonId, gegnerId);
+        if (pruefung === 'pause') {
+            return interaction.followUp(nurFuerDich('Immer ein Tierchen nach dem anderen. In einer halben Minute kannst du das nächste herausfordern.'));
+        }
+        if (pruefung === 'gerade_erst') {
             return interaction.followUp(nurFuerDich('Du hast dieses Tierchen gerade erst herausgefordert. Warte ein paar Minuten, dann geht es wieder.'));
         }
 
-        const namen = await holeAnzeigenamen(interaction.guild, [vonId, gegnerId], 'Tierchen-Ping-Pong');
         // Der einzige gewollte Ping bei den Tierchen: ohne ihn bekäme niemand mit, dass jemand wartet.
-        return interaction.followUp({
-            content: `<@${gegnerId}>, ${mitArt(meins, namen.get(vonId)!)} fordert ${mitArt(gegner, namen.get(gegnerId)!)} zum Ping-Pong heraus!`,
-            components: [baueAntwortButtons(vonId, gegnerId)],
-            allowedMentions: {users: [gegnerId]},
-        });
+        try {
+            return await interaction.followUp({
+                content: `<@${gegnerId}>, ${mitArt(meins, namen.get(vonId)!)} fordert ${mitArt(gegner, namen.get(gegnerId)!)} zum Ping-Pong heraus!`,
+                components: [baueAntwortButtons(vonId, gegnerId)],
+                allowedMentions: {users: [gegnerId]},
+            });
+        } catch (error) {
+            await tierchenPingPongService.nimmHerausforderungZurueck(vonId, gegnerId).catch(warneUndWeiter('Tierchen-Ping-Pong: Pause nicht aufgehoben'));
+            throw error;
+        }
     }
 
     private async annehmen(interaction: ButtonInteraction, vonId: string, anId: string) {
@@ -91,13 +121,9 @@ class TierchenPingPongHandler {
         }
         const match = spieleMatch();
         // Erst zeigen, dann buchen: scheitert das Zeigen, bleiben die Buttons, und nichts wurde doppelt gezählt.
-        await interaction.editReply({
-            content: matchBericht([a, b], [namen.get(vonId)!, namen.get(anId)!], match, waehleZufaellig(PINGPONG_ENDE_ZEILEN)),
-            components: [],
-            allowedMentions: OHNE_PING,
-        });
-        const [siegerId, verliererId] = match.sieger === 0 ? [vonId, anId] : [anId, vonId];
-        await tierchenService.spielePingPong(siegerId, verliererId).catch(warneUndWeiter('Tierchen-Ping-Pong nicht gezählt'));
+        await beantworte(interaction, matchBericht([a, b], [namen.get(vonId)!, namen.get(anId)!], match, waehleZufaellig(PINGPONG_ENDE_ZEILEN)));
+        await tierchenService.spielePingPong({herausfordererId: vonId, gegnerId: anId, siegerId: match.sieger === 0 ? vonId : anId})
+            .catch(warneUndWeiter('Tierchen-Ping-Pong nicht gezählt'));
         await tierchenPingPongService.gibRevancheFrei(vonId, anId).catch(warneUndWeiter('Revanche nicht freigegeben'));
     }
 
@@ -113,7 +139,7 @@ class TierchenPingPongHandler {
         const content = userId === anId
             ? `Das Tierchen von **${namen.get(userId)!}** bleibt der Platte fern. ${waehleZufaellig(PINGPONG_ABLEHNUNGEN)}`
             : `**${namen.get(userId)!}** hat die Herausforderung zurückgezogen.`;
-        return interaction.editReply({content, components: [], allowedMentions: OHNE_PING});
+        return beantworte(interaction, content);
     }
 }
 

@@ -236,8 +236,8 @@ describe('interaction.handler', () => {
     });
 
     describe('meldeFehler', () => {
-        const antworten = (status: {deferred: boolean, replied: boolean}) => ({
-            ...status, reply: vi.fn(), editReply: vi.fn(), followUp: vi.fn(),
+        const antworten = (status: {deferred: boolean, replied: boolean, ephemeral?: boolean | null}) => ({
+            ephemeral: status.deferred ? false : null, ...status, reply: vi.fn(), editReply: vi.fn(), followUp: vi.fn(),
         }) as any;
 
         it('antwortet ephemer, wenn noch nichts geantwortet wurde', async () => {
@@ -256,6 +256,16 @@ describe('interaction.handler', () => {
 
             expect(interaction.editReply).toHaveBeenCalledWith(expect.stringContaining('schiefgelaufen'));
             expect(interaction.reply).not.toHaveBeenCalled();
+        });
+
+        // editReply träfe hier die Nachricht mit den Buttons, und der Fehlertext stünde für alle da.
+        it('überschreibt nach deferUpdate nicht die angeklickte Nachricht', async () => {
+            const interaction = antworten({deferred: true, replied: false, ephemeral: null});
+
+            await meldeFehler(interaction);
+
+            expect(interaction.editReply).not.toHaveBeenCalled();
+            expect(interaction.followUp).toHaveBeenCalledWith(expect.objectContaining({flags: MessageFlags.Ephemeral}));
         });
 
         it('hängt sich an eine schon gesendete Antwort', async () => {

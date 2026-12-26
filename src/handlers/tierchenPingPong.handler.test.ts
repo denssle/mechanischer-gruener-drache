@@ -1,5 +1,5 @@
 import {beforeEach, describe, expect, it, vi} from 'vitest';
-import {MessageFlags} from 'discord.js';
+import {HTTPError, MessageFlags} from 'discord.js';
 
 vi.mock('../services/tierchen.service.js', async (original) => ({
     ...await original<typeof import('../services/tierchen.service.js')>(),
@@ -7,7 +7,7 @@ vi.mock('../services/tierchen.service.js', async (original) => ({
 }));
 vi.mock('../services/tierchenPingPong.service.js', async (original) => ({
     ...await original<typeof import('../services/tierchenPingPong.service.js')>(),
-    default: {darfHerausfordern: vi.fn(), gibRevancheFrei: vi.fn(), beanspruche: vi.fn()},
+    default: {pruefeHerausforderung: vi.fn(), nimmHerausforderungZurueck: vi.fn(), gibRevancheFrei: vi.fn(), beanspruche: vi.fn(), gibFrei: vi.fn()},
     spieleMatch: vi.fn(),
 }));
 vi.mock('../services/anzeigename.service.js', () => ({
@@ -34,7 +34,7 @@ const DU_GEWINNST = {sieger: 1 as const, verlauf: [
 ]};
 
 const klick = (customId: string, von: string) => ({
-    customId, user: {id: von}, guild: {}, message: {id: 'nachricht'},
+    customId, user: {id: von}, guild: {}, message: {id: 'nachricht', edit: vi.fn()},
     reply: vi.fn(), deferUpdate: vi.fn(), editReply: vi.fn(), followUp: vi.fn(),
 } as any);
 const erste = (fn: any) => fn.mock.calls[0][0];
@@ -45,7 +45,9 @@ describe('TierchenPingPongHandler', () => {
         tiere = {ich: tier('ein Stein', {spitzname: 'Gün*ther'}), du: tier('eine Wolke')};
         vi.mocked(tierchenService.getTierchen).mockImplementation(async id => tiere[id] ?? null);
         vi.mocked(tierchenService.spielePingPong).mockResolvedValue();
-        vi.mocked(tierchenPingPongService.darfHerausfordern).mockResolvedValue(true);
+        vi.mocked(tierchenPingPongService.pruefeHerausforderung).mockResolvedValue('frei');
+        vi.mocked(tierchenPingPongService.nimmHerausforderungZurueck).mockResolvedValue();
+        vi.mocked(tierchenPingPongService.gibFrei).mockResolvedValue();
         vi.mocked(tierchenPingPongService.beanspruche).mockResolvedValue(true);
         vi.mocked(tierchenPingPongService.gibRevancheFrei).mockResolvedValue();
         vi.mocked(spieleMatch).mockReturnValue(DU_GEWINNST);
@@ -86,13 +88,21 @@ describe('TierchenPingPongHandler', () => {
             ['das andere Tier fehlt', () => { tiere.du = null; }],
             ['das eigene Tier im Wald ist', () => { tiere.ich!.zustand = 'wald'; }],
             ['das andere Tier im Wald ist', () => { tiere.du!.zustand = 'wald'; }],
-            ['gerade erst herausgefordert wurde', () => { vi.mocked(tierchenPingPongService.darfHerausfordern).mockResolvedValue(false); }],
+            ['gerade erst herausgefordert wurde', () => { vi.mocked(tierchenPingPongService.pruefeHerausforderung).mockResolvedValue('gerade_erst'); }],
+            ['gerade jemand anderes herausgefordert wurde', () => { vi.mocked(tierchenPingPongService.pruefeHerausforderung).mockResolvedValue('pause'); }],
         ])('pingt niemanden, wenn %s', async (_grund, vorbereiten) => {
             vorbereiten();
             const antwort = erste((await fordere()).followUp);
             expect(antwort.flags).toBe(MessageFlags.Ephemeral);
             expect(antwort.content).not.toContain('<@');
         });
+    });
+
+    it('sperrt niemanden, wenn die Herausforderung nicht im Kanal ankommt', async () => {
+        const interaction = klick(pingPongId('herausfordern', 'du'), 'ich');
+        interaction.followUp.mockRejectedValue(new Error('Discord weg'));
+        await expect(tierchenPingPongHandler.handleButton(interaction)).rejects.toThrow('Discord weg');
+        expect(tierchenPingPongService.nimmHerausforderungZurueck).toHaveBeenCalledWith('ich', 'du');
     });
 
     describe('annehmen', () => {
@@ -108,7 +118,7 @@ describe('TierchenPingPongHandler', () => {
             expect(antwort.components).toEqual([]);
             expect(antwort.allowedMentions).toEqual({parse: []});
             expect(antwort.content).toContain('**Name-du** gewinnt 3:1.');
-            expect(tierchenService.spielePingPong).toHaveBeenCalledExactlyOnceWith('du', 'ich');
+            expect(tierchenService.spielePingPong).toHaveBeenCalledExactlyOnceWith({herausfordererId: 'ich', gegnerId: 'du', siegerId: 'du'});
             expect(tierchenPingPongService.gibRevancheFrei).toHaveBeenCalledWith('ich', 'du');
         });
 
@@ -133,10 +143,25 @@ describe('TierchenPingPongHandler', () => {
             expect(tierchenService.spielePingPong).not.toHaveBeenCalled();
         });
 
-        it('zählt nichts, wenn das Ergebnis nicht ankommt', async () => {
+        // Bei 5xx kann die erste Antwort angekommen sein: ohne Nachholen stünde das Match da und zählte nicht.
+        it('holt das Ergebnis bei einem Discord-Aussetzer über die Nachricht nach und zählt es', async () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            const interaction = klick(pingPongId('annehmen', 'ich', 'du'), 'du');
+            interaction.editReply.mockRejectedValue(new HTTPError(503, 'Service Unavailable', 'PATCH', 'x', {}));
+
+            await tierchenPingPongHandler.handleButton(interaction);
+
+            expect(erste(interaction.message.edit)).toEqual(erste(interaction.editReply));
+            expect(tierchenService.spielePingPong).toHaveBeenCalledOnce();
+            expect(tierchenPingPongService.gibFrei).not.toHaveBeenCalled();
+            warn.mockRestore();
+        });
+
+        it('zählt nichts und gibt die Nachricht frei, wenn das Ergebnis nicht ankommt', async () => {
             const interaction = klick(pingPongId('annehmen', 'ich', 'du'), 'du');
             interaction.editReply.mockRejectedValue(new Error('Discord weg'));
             await expect(tierchenPingPongHandler.handleButton(interaction)).rejects.toThrow('Discord weg');
+            expect(tierchenPingPongService.gibFrei).toHaveBeenCalledWith('nachricht');
             expect(tierchenService.spielePingPong).not.toHaveBeenCalled();
         });
 
@@ -163,6 +188,13 @@ describe('TierchenPingPongHandler', () => {
         });
     });
 
+    it('gibt die Nachricht auch frei, wenn das Ablehnen nicht ankommt', async () => {
+        const interaction = klick(pingPongId('ablehnen', 'ich', 'du'), 'du');
+        interaction.editReply.mockRejectedValue(new Error('Discord weg'));
+        await expect(tierchenPingPongHandler.handleButton(interaction)).rejects.toThrow('Discord weg');
+        expect(tierchenPingPongService.gibFrei).toHaveBeenCalledWith('nachricht');
+    });
+
     it('schreibt den Spielbericht mit Stand, Schlägen und Sieger', () => {
         expect(matchBericht([tiere.ich!, tiere.du!], ['Anna', 'Bernd'], DU_GEWINNST, 'Ende.').split('\n')).toEqual([
             '**Tierchen-Ping-Pong:** **Gün\\*ther** (ein Stein) gegen das Tierchen von **Bernd** (eine Wolke)',
@@ -179,9 +211,11 @@ describe('TierchenPingPongHandler', () => {
     it('bleibt auch im längsten Fall unter 2000 Zeichen', () => {
         const laengster = [...TIERCHEN_SCHLAEGE].sort((a, b) => b.name.length + b.text.length - a.name.length - a.text.length);
         const art = [...TIERCHEN_ARTEN].sort((a, b) => b.name.length - a.name.length)[0];
-        const t = tier('x', {art, spitzname: '*'.repeat(32)});
+        // Ohne Spitznamen ist es länger ("das Tierchen von …"). Der Name kommt schon entschärft an, also doppelt.
+        const t = tier('x', {art});
+        const mensch = '\\*'.repeat(32);
         const verlauf = [0, 1, 0, 1, 0].map((punktFuer, i) => ({stand: [3, 2] as [number, number], punktFuer: punktFuer as 0 | 1, schlag: laengster[i]}));
         const ende = [...PINGPONG_ENDE_ZEILEN].sort((a, b) => b.length - a.length)[0];
-        expect(matchBericht([t, t], ['', ''], {verlauf, sieger: 0}, ende).length).toBeLessThan(2000);
+        expect(matchBericht([t, t], [mensch, mensch], {verlauf, sieger: 0}, ende).length).toBeLessThan(2000);
     });
 });
