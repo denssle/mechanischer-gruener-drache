@@ -44,9 +44,17 @@ vi.mock('./redis.service.js', () => {
 
 vi.mock('./gassi.service.js', () => ({holeGassi: vi.fn().mockResolvedValue(null)}));
 
+// Standardmäßig bringt es nichts mit, sonst hinge das Protokoll in den Tests vom Zufall ab.
+vi.mock('./fundstueck.service.js', async (original) => ({
+    ...await original<typeof import('./fundstueck.service.js')>(),
+    wuerfleFundstueck: vi.fn().mockReturnValue(null),
+}));
+
 import {holeGassi} from './gassi.service.js';
+import {wuerfleFundstueck} from './fundstueck.service.js';
 import tierchenService, {berechneZustand, HUNGRIG_BIS, persoenlichkeitVon, SATT_BIS, waehleLiebling, ZUFRIEDEN_BIS} from './tierchen.service.js';
 import {TIERCHEN_ARTEN} from '../data/tierchen.js';
+import {TIERCHEN_FUNDSTUECKE} from '../data/tierchenFundstuecke.js';
 import {TIERCHEN_PERSOENLICHKEITEN} from '../data/tierchenPersoenlichkeiten.js';
 
 const vergeben = () => speicher.hashes.get('TIERCHEN:VERGEBEN')!;
@@ -266,6 +274,29 @@ describe('tierchen.service', () => {
         expect(waehleLiebling({b: '4', c: '4'})).toBe('b');
         expect(waehleLiebling({c: '4', b: '4'})).toBe('b');
         expect(waehleLiebling({})).toBeNull();
+    });
+
+    it('merkt sich beim Füttern nur das neueste Fundstück und zählt alle', async () => {
+        vi.useFakeTimers({now: new Date('2027-01-10T12:00:00Z')});
+        const [knopf, socke] = TIERCHEN_FUNDSTUECKE;
+        await tierchenService.suche('a');
+        vi.setSystemTime(new Date('2027-01-11T12:00:00Z'));
+        vi.mocked(wuerfleFundstueck).mockReturnValueOnce(knopf);
+        expect((await tierchenService.fuettereWennNoetig('a'))?.mitgebracht).toBe(knopf);
+        vi.setSystemTime(new Date('2027-01-12T12:00:00Z'));
+        vi.mocked(wuerfleFundstueck).mockReturnValueOnce(socke);
+        await tierchenService.fuettereWennNoetig('a');
+
+        expect(wuerfleFundstueck).toHaveBeenLastCalledWith('knopf');
+        expect((await tierchenService.getTierchen('a'))?.fundstueck).toBe(socke);
+        expect(speicher.hashes.get('TIERCHEN:FUNDSTUECK_ZAHL')!.get('a')).toBe('2');
+        const protokoll = speicher.listen.get('TIERCHEN:PROTOKOLL:2027')!.map(e => JSON.parse(e)).filter(e => e.aktion === 'mitgebracht');
+        expect(protokoll).toMatchObject([{von: 'a', fundstueck: 'knopf'}, {von: 'a', fundstueck: 'socke'}]);
+
+        // Satt gibt es nichts, sonst lohnte sich Dauerklicken.
+        vi.mocked(wuerfleFundstueck).mockClear();
+        expect((await tierchenService.fuettereWennNoetig('a'))?.mitgebracht).toBeNull();
+        expect(wuerfleFundstueck).not.toHaveBeenCalled();
     });
 
     it('holt die Gassirunden seit der Adoption', async () => {
