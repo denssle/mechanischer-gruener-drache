@@ -43,6 +43,7 @@ vi.mock('./teamWahl.handler.js', () => ({
     }
 }));
 vi.mock('./tierchenPingPong.handler.js', () => ({default: {handleButton: vi.fn()}}));
+vi.mock('./tierchenRundlauf.handler.js', () => ({default: {handleButton: vi.fn()}}));
 
 vi.mock('../services/verspaetung.service.js', () => ({
     beschreibeVerspaetung: vi.fn(() => null),
@@ -64,6 +65,7 @@ import pingPongHandler from './pingPong.handler.js';
 import tierchenHandler from './tierchen.handler.js';
 import teamWahlHandler from './teamWahl.handler.js';
 import tierchenPingPongHandler from './tierchenPingPong.handler.js';
+import tierchenRundlaufHandler from './tierchenRundlauf.handler.js';
 import tippService, { kommtTippInFrage } from '../services/tipp.service.js';
 import { beschreibeVerspaetung } from '../services/verspaetung.service.js';
 import { handleInteractionCreate, meldeFehler, zeigeGelegentlichEinenTipp } from './interaction.handler.js';
@@ -119,6 +121,7 @@ describe('interaction.handler', () => {
             expect(pingPongHandler.handleDoppelButton).toHaveBeenCalledWith(interaction);
             expect(tierchenHandler.handleButton).toHaveBeenCalledWith(interaction);
             expect(tierchenPingPongHandler.handleButton).toHaveBeenCalledWith(interaction);
+            expect(tierchenRundlaufHandler.handleButton).toHaveBeenCalledWith(interaction);
             expect(teamWahlHandler.handleButton).toHaveBeenCalledWith(interaction);
         });
 

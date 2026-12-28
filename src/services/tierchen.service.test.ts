@@ -365,4 +365,19 @@ describe('tierchen.service', () => {
         expect(ereignisse.filter(e => e.aktion === 'gespielt')).toEqual([expect.objectContaining({von: 'b', tier: 'a'})]);
         expect(ereignisse.filter(e => e.aktion === 'pingpong')).toEqual([expect.objectContaining({von: 'a', tier: 'b'}), expect.objectContaining({von: 'a', tier: 'b'})]);
     });
+
+    it('zählt einen Rundlauf je Tier nur einmal als Spielen, macht aber alle zu Spielgefährten', async () => {
+        for (const id of ['a', 'b', 'c']) await tierchenService.suche(id);
+
+        await tierchenService.spieleRundlauf(['a', 'b', 'c'], 'b');
+        // Gleich nochmal: der Sieg zählt, das Spielen erst nach der Stundenpause wieder.
+        await tierchenService.spieleRundlauf(['a', 'b', 'c'], 'b');
+
+        expect(await tierchenService.getTierchen('a')).toMatchObject({pingpongSiege: 0, gespielt: 1, begegnungen: 1});
+        expect(await tierchenService.getTierchen('b')).toMatchObject({pingpongSiege: 2, gespielt: 1, begegnungen: 1});
+        expect(Object.fromEntries(speicher.hashes.get('TIERCHEN:SPIELGEFAEHRTEN:a')!)).toEqual({b: '1', c: '1'});
+        const ereignisse = [...speicher.listen.values()].flat().map(zeile => JSON.parse(zeile));
+        expect(ereignisse.filter(e => e.aktion === 'rundlauf')[0]).toMatchObject({von: 'b', tier: 'b', mitspieler: ['a', 'b', 'c']});
+        expect(ereignisse.filter(e => e.aktion === 'gespielt')).toEqual([]);
+    });
 });

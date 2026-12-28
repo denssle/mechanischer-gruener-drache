@@ -7,6 +7,7 @@ import pingPongHandler from "./pingPong.handler.js";
 import tierchenHandler from "./tierchen.handler.js";
 import teamWahlHandler from "./teamWahl.handler.js";
 import tierchenPingPongHandler from "./tierchenPingPong.handler.js";
+import tierchenRundlaufHandler from "./tierchenRundlauf.handler.js";
 import tippService, {kommtTippInFrage} from "../services/tipp.service.js";
 import {beschreibeFehler, fehlerFuersLog, istAntwortVerbraucht} from "../services/fehler.service.js";
 import {beschreibeVerspaetung, interaktionsKennung} from "../services/verspaetung.service.js";
@@ -36,6 +37,7 @@ export async function handleInteractionCreate(interaction: Interaction): Promise
         try {
             await tierchenHandler.handleButton(interaction);
             await tierchenPingPongHandler.handleButton(interaction);
+            await tierchenRundlaufHandler.handleButton(interaction);
         } catch (error) {
             console.error(`Fehler im Button (${interaktionsKennung(interaction)}):`, fehlerFuersLog(error));
             await meldeFehler(interaction, error);

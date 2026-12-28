@@ -61,3 +61,28 @@ export const PINGPONG_ABLEHNUNGEN: readonly string[] = [
     'Es stehen noch wichtige Termine im Laubhaufen an.',
     'Ein andermal gern, heute ist die Luft irgendwie zu rund.',
 ];
+
+// Rundlauf: warum ein Tier raus ist, steht hinter "… ist raus."
+export const RUNDLAUF_RAUS_ZEILEN: readonly string[] = [
+    'Der Ball war schneller. Der Ball ist immer schneller.',
+    'In der Kurve geradeaus gelaufen, so etwas passiert.',
+    'Kurz stehen geblieben, um die Aussicht zu genießen.',
+    'Falsch abgebogen und in der Küche gelandet.',
+    'Der Ball wurde gefangen und sofort adoptiert.',
+    'Unterwegs lag ein Krümel. Prioritäten.',
+    'Einmal zu oft gewunken.',
+    'Die Platte wurde versehentlich zweimal umrundet, der Ball nicht.',
+    'Der Schläger war die ganze Zeit eine Fliegenklatsche.',
+    'Es gab eine Vorfahrtsregel, die niemand kannte.',
+    'Der Punkt war schon eingeplant, nur leider falsch herum.',
+    'Zwischendurch war kurz Mittagspause.',
+    'Der Ball kam mit so viel Schwung, dass Ausweichen klüger war.',
+    'Ein sehr eleganter Fehlschlag, die Jury ist gerührt.',
+];
+
+export const RUNDLAUF_ABSAGEN: readonly string[] = [
+    'Die Platte bleibt heute leer.',
+    'Alle gehen zurück in den Garten.',
+    'Der Ball rollt allein nach Hause.',
+    'Aufgewärmt haben sich trotzdem alle.',
+];

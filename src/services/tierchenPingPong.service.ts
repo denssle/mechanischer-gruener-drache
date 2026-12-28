@@ -46,7 +46,7 @@ class TierchenPingPongService {
     // dran ist, darf sofort ein anderes herausfordern.
     async pruefeHerausforderung(vonId: string, anId: string): Promise<'frei' | 'gerade_erst' | 'pause'> {
         if (!await redisService.setIfAbsent(KEYS.herausgefordert(vonId, anId), '1', HERAUSFORDERUNG_PAUSE_SEKUNDEN)) return 'gerade_erst';
-        if (await redisService.setIfAbsent(KEYS.pause(vonId), '1', PERSON_PAUSE_SEKUNDEN)) return 'frei';
+        if (await this.beginnePause(vonId)) return 'frei';
         await redisService.delete(KEYS.herausgefordert(vonId, anId));
         return 'pause';
     }
@@ -54,7 +54,16 @@ class TierchenPingPongService {
     // Die Herausforderung kam nicht im Kanal an: als wäre nichts gewesen.
     async nimmHerausforderungZurueck(vonId: string, anId: string): Promise<void> {
         await redisService.delete(KEYS.herausgefordert(vonId, anId));
-        await redisService.delete(KEYS.pause(vonId));
+        await this.beendePause(vonId);
+    }
+
+    // Die kurze Pause je Person, geteilt mit dem Eröffnen eines Rundlaufs. false, wenn sie noch läuft.
+    async beginnePause(userId: string): Promise<boolean> {
+        return redisService.setIfAbsent(KEYS.pause(userId), '1', PERSON_PAUSE_SEKUNDEN);
+    }
+
+    async beendePause(userId: string): Promise<void> {
+        await redisService.delete(KEYS.pause(userId));
     }
 
     // Nach einem Match, für beide Richtungen: die andere Person kann kurz vorher selbst (erfolglos)
