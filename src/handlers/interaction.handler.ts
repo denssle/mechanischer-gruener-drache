@@ -5,6 +5,7 @@ import bashHandler from "./bash.handler.js";
 import buttonRoleHandler from "./buttonRole.handler.js";
 import pingPongHandler from "./pingPong.handler.js";
 import tierchenHandler from "./tierchen.handler.js";
+import teamWahlHandler from "./teamWahl.handler.js";
 import tierchenPingPongHandler from "./tierchenPingPong.handler.js";
 import tierchenRundlaufHandler from "./tierchenRundlauf.handler.js";
 import tippService, {kommtTippInFrage} from "../services/tipp.service.js";
@@ -37,6 +38,13 @@ export async function handleInteractionCreate(interaction: Interaction): Promise
             await tierchenHandler.handleButton(interaction);
             await tierchenPingPongHandler.handleButton(interaction);
             await tierchenRundlaufHandler.handleButton(interaction);
+        } catch (error) {
+            console.error(`Fehler im Button (${interaktionsKennung(interaction)}):`, fehlerFuersLog(error));
+            await meldeFehler(interaction, error);
+        }
+        // Die Teamwahl ebenso, eigenes Netz, damit ein Fehler dort das Tierchen nicht mitreißt und umgekehrt.
+        try {
+            await teamWahlHandler.handleButton(interaction);
         } catch (error) {
             console.error(`Fehler im Button (${interaktionsKennung(interaction)}):`, fehlerFuersLog(error));
             await meldeFehler(interaction, error);

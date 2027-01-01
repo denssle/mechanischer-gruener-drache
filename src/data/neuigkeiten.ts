@@ -11,6 +11,13 @@ export interface Neuigkeit {
 
 export const NEUIGKEITEN: Neuigkeit[] = [
     {
+        version: '1.134.0',
+        punkte: [
+            'Es gibt jetzt vier Teams: Feuer, Wasser, Luft und Erde. Ihr sucht euch eins per Button aus und könnt einmal im Monat wechseln. Mitmachen ist freiwillig.',
+            'Ab Januar zählt jeder Ping-Pong-Punkt, den ihr holt, auch für euer Team. Den Stand seht ihr in der Bestenliste, das beste Team des Monats kommt in die Ruhmeshalle.',
+        ],
+    },
+    {
         version: '1.133.0',
         punkte: ['Eure Tierchen können jetzt auch Rundlauf spielen: Klick bei `/tierchen anzeigen` auf deiner eigenen Karte auf **Ping-Pong** und eröffne eine Runde. Ab drei Tierchen geht es rund um die Platte.'],
     },

@@ -37,6 +37,11 @@ vi.mock('./tierchen.handler.js', () => ({
     }
 }));
 
+vi.mock('./teamWahl.handler.js', () => ({
+    default: {
+        handleButton: vi.fn(),
+    }
+}));
 vi.mock('./tierchenPingPong.handler.js', () => ({default: {handleButton: vi.fn()}}));
 vi.mock('./tierchenRundlauf.handler.js', () => ({default: {handleButton: vi.fn()}}));
 
@@ -58,6 +63,7 @@ import bashHandler from './bash.handler.js';
 import buttonRoleHandler from './buttonRole.handler.js';
 import pingPongHandler from './pingPong.handler.js';
 import tierchenHandler from './tierchen.handler.js';
+import teamWahlHandler from './teamWahl.handler.js';
 import tierchenPingPongHandler from './tierchenPingPong.handler.js';
 import tierchenRundlaufHandler from './tierchenRundlauf.handler.js';
 import tippService, { kommtTippInFrage } from '../services/tipp.service.js';
@@ -116,6 +122,18 @@ describe('interaction.handler', () => {
             expect(tierchenHandler.handleButton).toHaveBeenCalledWith(interaction);
             expect(tierchenPingPongHandler.handleButton).toHaveBeenCalledWith(interaction);
             expect(tierchenRundlaufHandler.handleButton).toHaveBeenCalledWith(interaction);
+            expect(teamWahlHandler.handleButton).toHaveBeenCalledWith(interaction);
+        });
+
+        it('meldet einen Fehler in der Teamwahl der klickenden Person', async () => {
+            const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+            vi.mocked(teamWahlHandler.handleButton).mockRejectedValueOnce(new Error('Redis weg'));
+            const interaction = {...buttonInteraction(), deferred: false, replied: false, reply: vi.fn()};
+
+            await handleInteractionCreate(interaction);
+
+            expect(interaction.reply).toHaveBeenCalledWith(expect.objectContaining({flags: MessageFlags.Ephemeral}));
+            error.mockRestore();
         });
 
         it('meldet einen Fehler im Tierchen-Button der klickenden Person', async () => {

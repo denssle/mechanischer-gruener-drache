@@ -17,6 +17,7 @@ import rollenspiel from "./rollenspiel.command.js";
 import geburtstag from "./geburtstag.command.js";
 import bash from "./bash.command.js";
 import tierchen from "./tierchen.command.js";
+import teamwahl from "./teamwahl.command.js";
 
 // Reine Admin-Werkzeuge: stehen bewusst weder in /hilfe noch in den Tipps - wer sie braucht,
 // weiß von ihnen. Die Liste steht hier statt in den Tests, weil sie eine Aussage über die
@@ -25,7 +26,7 @@ import tierchen from "./tierchen.command.js";
 // Sie lässt sich (noch) nicht aus den Command-Definitionen ableiten - die Admin-Prüfung sitzt
 // im jeweiligen Handler (`interaction.memberPermissions`), nicht als
 // setDefaultMemberPermissions am SlashCommandBuilder.
-export const NUR_ADMIN_BEFEHLE = ['diagnose', 'rollenbutton'];
+export const NUR_ADMIN_BEFEHLE = ['diagnose', 'rollenbutton', 'teamwahl'];
 
 export default [
     ping,
@@ -46,5 +47,6 @@ export default [
     rollenspiel,
     geburtstag,
     bash,
-    tierchen
+    tierchen,
+    teamwahl
 ];

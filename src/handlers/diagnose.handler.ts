@@ -1,4 +1,4 @@
-import {ChatInputCommandInteraction, Guild, GuildMember, MessageFlags, PermissionFlagsBits, Role} from 'discord.js';
+import {ChatInputCommandInteraction, escapeMarkdown, Guild, GuildMember, MessageFlags, PermissionFlagsBits, Role} from 'discord.js';
 import client from '../client.js';
 import twitchUserService from '../services/twitch.user.service.js';
 import twitchService from '../services/twitch.service.js';
@@ -14,7 +14,8 @@ import fehlerMeldungService from '../services/fehlerMeldung.service.js';
 import eventService from '../services/event.service.js';
 import characterService, {CharacterLink, findInRoster} from '../services/character.service.js';
 import pingPongService from '../services/pingPong.service.js';
-import {formatMonat} from './pingPongSeason.handler.js';
+import {formatMonat, monatsSchluessel} from './pingPongSeason.handler.js';
+import teamService, {TEAM_START, TeamAnzeige, teamwertungLaeuft} from '../services/team.service.js';
 import {oauthConfigured} from '../services/discordOAuth.service.js';
 import {sessionConfigured} from '../server/config.session.js';
 import {holePersistenz} from '../services/gesundheit.service.js';
@@ -137,6 +138,9 @@ class DiagnoseHandler {
             ? `Ping-Pong-Kanal (Adventskalender, Jahresrückblick): ${await this.pruefeKanal(pingPongKanal)}`
             : 'Ping-Pong-Kanal (Adventskalender, Jahresrückblick): ℹ️ nicht gesetzt (optional)');
         await this.pruefeChampionRolle(lines);
+
+        lines.push('\n**Teams**');
+        await this.pruefeTeams(lines);
 
         lines.push('\n**Verknüpfte Charaktere**');
         await this.pruefeCharaktere(lines);
@@ -310,6 +314,50 @@ class DiagnoseHandler {
         }
         if (me.roles.highest.comparePositionTo(rolle) <= 0) {
             lines.push('⚠️ Die Champion-Rolle steht über meiner Rolle in der Hierarchie – ich kann sie nicht vergeben.');
+        }
+    }
+
+    // Die vier Team-Rollen: gesetzt, vorhanden, vergebbar. Dazu, wer mehr als eine trägt (von Hand
+    // vergeben oder ein Wechsel ist mittendrin gescheitert): diese Leute zählen für kein Team, und im
+    // Discord sieht man davon nichts.
+    private async pruefeTeams(lines: string[]): Promise<void> {
+        lines.push(teamwertungLaeuft(monatsSchluessel(new Date()))
+            ? 'Teamwertung: ✅ läuft'
+            : `Teamwertung: ℹ️ startet ${formatMonat(TEAM_START)}, Beitreten geht schon`);
+
+        const guild = client.guilds.cache.get(config.GUILD_ID);
+        const vorhanden: {team: TeamAnzeige; rolle: Role}[] = [];
+        for (const team of await teamService.holeTeams()) {
+            if (!team.rolleId) {
+                lines.push(`Team ${team.name}: ❌ keine Rolle gesetzt (setzbar auf /config)`);
+                continue;
+            }
+            const rolle = guild?.roles.cache.get(team.rolleId);
+            if (!rolle) {
+                lines.push(`Team ${team.name}: ⚠️ Rolle gesetzt (\`${team.rolleId}\`), aber nicht (mehr) vorhanden`);
+                continue;
+            }
+            lines.push(`Team ${team.name}: ✅ <@&${team.rolleId}>, ${rolle.members.size} Mitglieder`);
+            vorhanden.push({team, rolle});
+        }
+        if (!guild || vorhanden.length === 0) return;
+
+        const me = guild.members.me;
+        if (!me?.permissions.has(PermissionFlagsBits.ManageRoles)) {
+            lines.push('⚠️ Mir fehlt das Recht "Rollen verwalten" – ich kann die Team-Rollen nicht vergeben.');
+        } else {
+            const zuHoch = vorhanden.filter(({rolle}) => me.roles.highest.comparePositionTo(rolle) <= 0);
+            if (zuHoch.length > 0) {
+                lines.push(`⚠️ Über meiner Rolle in der Hierarchie: ${zuHoch.map(({team}) => team.name).join(', ')} – die kann ich nicht vergeben.`);
+            }
+        }
+
+        const rollenIds = vorhanden.map(({rolle}) => rolle.id);
+        const doppelt = [...guild.members.cache.values()]
+            .filter(mitglied => rollenIds.filter(id => mitglied.roles.cache.has(id)).length > 1);
+        if (doppelt.length > 0) {
+            lines.push(`⚠️ Mehr als eine Team-Rolle, zählt deshalb für kein Team: `
+                + doppelt.map(mitglied => escapeMarkdown(mitglied.displayName)).join(', '));
         }
     }
 

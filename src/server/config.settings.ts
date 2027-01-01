@@ -16,6 +16,7 @@ import eventService from '../services/event.service.js';
 import pingPongService from '../services/pingPong.service.js';
 import bashService, {BashAenderung, parseIsoDatum} from '../services/bash.service.js';
 import blahajService from '../services/blahaj.service.js';
+import teamService, {TEAMS, TeamId} from '../services/team.service.js';
 import {ableiteEmoji, GRUSS_EMOJIS} from '../handlers/greeting.handler.js';
 import {EMOJI_SHORTCODES} from '../data/emoji-shortcodes.js';
 
@@ -272,6 +273,14 @@ const ROLLEN_SERVICES: Record<string, RollenService> = {
             ? rollenhinweisService.removeHauptrolle()
             : rollenhinweisService.setHauptrolle(id),
     },
+    // Je Team eine Zeile, Schlüssel team-feuer usw. (die Meldungen im Router hängen daran).
+    ...Object.fromEntries(TEAMS.map(team => [`team-${team.id}`, {
+        label: `Team ${team.name}`,
+        lade: () => teamService.getRolle(team.id),
+        speichere: (id: string | null) => id === null
+            ? teamService.removeRolle(team.id)
+            : teamService.setRolle(team.id, id),
+    }])),
 };
 
 export interface RollenFeld {
@@ -669,4 +678,40 @@ export async function fuegeStillenBlahajKanalHinzu(kanalId: string): Promise<voi
 
 export async function entferneStillenBlahajKanal(kanalId: string): Promise<void> {
     await blahajService.removeStillerKanal(kanalId);
+}
+
+// Das Emoji je Team auf /config. Gespeichert wird dasselbe wie beim Morgengruß (deuteEmojiEingabe:
+// Unicode-Zeichen oder Server-Emoji-ID), leer heißt: die Vorgabe gilt.
+export interface TeamEmojiFeld {
+    id: TeamId;
+    name: string;
+    vorgabe: string;
+    // Was im Textfeld steht: das Zeichen bzw. `:name:` beim Server-Emoji. Leer, wenn nichts gesetzt ist
+    // oder das Server-Emoji gelöscht wurde (dann status 'warnung', der Bot nimmt die Vorgabe).
+    eingabeWert: string;
+    status: FeldStatus;
+}
+
+export async function ladeTeamEmojiFelder(): Promise<TeamEmojiFeld[]> {
+    return Promise.all(TEAMS.map(async (team) => {
+        const gespeichert = await teamService.getEmoji(team.id);
+        const basis = {id: team.id, name: team.name, vorgabe: team.vorgabeEmoji};
+        if (!gespeichert) {
+            return {...basis, eingabeWert: '', status: 'leer' as const};
+        }
+        const emoji = deuteEmoji(gespeichert);
+        switch (emoji.art) {
+            case 'unicode':
+                return {...basis, eingabeWert: emoji.zeichen, status: 'ok' as const};
+            case 'custom':
+                return {...basis, eingabeWert: `:${emoji.name}:`, status: 'ok' as const};
+            case 'unbekannt':
+                return {...basis, eingabeWert: '', status: 'warnung' as const};
+        }
+    }));
+}
+
+// null = Vorgabe (gespeichertes Emoji entfernen).
+export async function speichereTeamEmoji(team: TeamId, wert: string | null): Promise<void> {
+    await (wert === null ? teamService.removeEmoji(team) : teamService.setEmoji(team, wert));
 }

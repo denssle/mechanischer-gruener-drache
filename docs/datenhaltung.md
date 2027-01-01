@@ -53,6 +53,12 @@ steht in [Betrieb](betrieb.md); es enthält dieselben Daten und landet in `~/bac
 | `PING_PONG:SPIELE:<jahr>` (Hash) | je Spiel (Feld = Nachrichten-ID): Zeitpunkt, Spielart, User-IDs der Sieger und Verlierer, Satz, bei Ansage wer angesagt hat, bei Taktik die Aktionen – keine Namen, keine Texte | dauerhaft (je Jahr eigener Key), **nicht** vom Season-Reset betroffen | `/pingpong rueckblick`, Verlaufs-Erfolge (seit 1.122.0, bei jedem Spiel gelesen) |
 | `PING_PONG:RUECKBLICK_ANGEKUENDIGT` | Jahr des zuletzt angekündigten Jahresrückblicks | bis zum Überschreiben | Doppelpost-Schutz, Nachholen |
 | `PING_PONG:KANAL` | Admin-Konfiguration: Ping-Pong-Kanal (dort posten der Adventskalender und die Ankündigung des Jahresrückblicks) | bis zum Überschreiben/Entfernen | `/config` |
+| `TEAM:ROLLE:<team>` | Admin-Konfiguration: Rolle eines der vier Teams (`feuer`, `wasser`, `luft`, `erde`) | bis zum Überschreiben/Entfernen | `/config`, Teamwahl, Wertung |
+| `TEAM:EMOJI:<team>` | Admin-Konfiguration: Emoji eines Teams (Unicode oder Server-Emoji-ID), fehlt = Vorgabe | bis zum Überschreiben/Entfernen | Buttons, Bestenliste, Ruhmeshalle |
+| `TEAM:PUNKTE` (Sorted Set) | Punkte je Team im laufenden Monat, nur Team-IDs | bis zum Season-Reset am Monatsende | Team-Zeile in `/pingpong bestenliste`, Abrechnung |
+| `TEAM:RUHMESHALLE` (Hash) | je Monat: Siegerteam + Punkte | dauerhaft | `/pingpong ruhmeshalle` |
+| `TEAM:BEIGETRETEN` (Set) | User-IDs, die schon einmal über `/teamwahl` einem Team beigetreten sind (welchem steht in der Rolle, nicht hier) | dauerhaft | erster Beitritt frei, Wiedereintritt zählt als Wechsel |
+| `TEAM:WECHSEL` (Hash) | je User-ID der Monat des letzten Wechsels | dauerhaft (wird beim nächsten Wechsel überschrieben) | ein Wechsel pro Monat |
 | `ADVENTSKALENDER:<jahr>:GEPOSTET` (Hash) | je Türchennummer der Zeitpunkt des Posts | dauerhaft (je Jahr eigener Key) | Doppelpost-Schutz, Nachholen/Verlängern |
 | `ADVENTSKALENDER:<jahr>:GESCHAFFT` (Set) | `<Türchen>:<userId>`: wer welches Türchen geschafft hat | dauerhaft (je Jahr eigener Key) | ein Stern je Türchen, „geschafft haben bisher“ im Post |
 | `ADVENTSKALENDER:<jahr>:STERNE` (Sorted Set) | Sterne je User-ID | dauerhaft (je Jahr eigener Key), **nicht** vom Season-Reset betroffen | Zwischenstand und Endstand im Post |
